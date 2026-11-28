@@ -1,7 +1,7 @@
 # Roadmap (remaining work, in priority order)
 
 1. CI green on the branch (API + PostgreSQL). Merge only after that.
-2. Finding A: purchase-cancel costing fix + reconciliation test.
+2. Finding A: done (fix + e2e reconciliation test); keep CI green.
 3. Real-device test pass (Android first) and fix what it reveals.
 4. Incremental sync with a server cursor; background sync; payload size limits.
 5. Audit accounting posting, treasury, payroll, VAT, period closing; add integrity tests (debits = credits per entry,
