@@ -8,10 +8,10 @@ PASS (by reading)
 - Lock order is consistent: every caller of `apply` calls `lockBalances` first (balances sorted, then product).
 - FEFO layer consumption is best-effort for legacy stock.
 
-OPEN (finding A, needs DB test + accounting decision)
-- Purchase cancellation: stock leaves at current average cost; the journal reversal mirrors the original cost; the average
-  is not recomputed. Stock valuation and the INVENTORY ledger account can diverge (example in `MASTER_AUDIT_REPORT.md`).
-  Suggested fix: on purchase cancel, recompute average as `(onHand*avg - qty*originalCost) / (onHand - qty)` when stock
-  remains, and test it against the valuation-vs-ledger reconciliation report.
+RESOLVED (finding A)
+- Purchase cancellation previously let stock valuation and the INVENTORY ledger account diverge. Now the cancelled receipt
+  leaves at its original cost (`removalCost`) and the average is recomputed without it (`averageCostAfterRemoval`, unit-tested
+  in `packages/accounting-engine`). The e2e test 'cancelling a purchase takes its cost out of the average, so stock value
+  keeps equal to the ledger' (`apps/api/test/sales-purchases.e2e.spec.ts`) checks value == ledger movement.
 
 NOT REVIEWED: stock counts, transfers, closing differences, batch/expiry, valuation report SQL.
