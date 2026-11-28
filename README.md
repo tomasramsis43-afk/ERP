@@ -11,23 +11,26 @@ Everything below is covered by automated tests that run in CI on every push (Pos
 |---|---|---|
 | Foundation | Monorepo, Docker, accounting engine (balanced journals, reversal), auth (JWT + rotating refresh), RBAC, append-only audit log | Done, tested |
 | Accounting | Chart of accounts, journals (immutable once posted, corrected by reversal), fiscal periods, ledger, trial balance | Done, tested |
-| Inventory | Products with unit conversion, multi-warehouse stock, weighted-average cost, no negative stock, transfers | Done, tested |
-| Sales / Purchases | Cash and credit invoices, returns (good/damaged), cancellation by reversal, credit limits, landed cost, optional VAT | Done, tested |
+| Inventory | Products with unit conversion, multi-warehouse stock, weighted-average or FIFO valuation, batches with expiry (FEFO), min/max levels, stock counts, approved negative-stock override, transfers | Done, tested (see Known limitations for the open purchase-cancellation costing finding) |
+| Sales / Purchases | Cash and credit invoices, quotations and sales/purchase orders, returns (good/damaged), cancellation by reversal, credit limits with recorded override, discount approval, landed cost, optional VAT, VAT declaration report | Done, tested |
 | Treasury | Cash boxes, banks, vouchers, cheque lifecycle, bank reconciliation | Done, tested |
 | Distribution | Areas, routes, vehicles, representatives, custody, daily closing with stock/cash differences, commissions (no double commission, claw-back) | Done, tested |
 | Reports | Income statement, balance sheet, cash flow, aging, dashboard, Excel export, English PDF export | Done, tested |
 | HR | Employees, attendance, leave, advances, payroll posted to the ledger | Done, tested |
 | Offline sync | Idempotent push/pull API, server-side enforcement, replay safety | Done, tested |
 | Mobile (Expo) | Offline outbox in SQLite, snapshot, sync engine, sale/collection screens, Arabic/English | Logic tested (16 unit tests); **screens are type-checked but have not been run on a device** |
-| Web (Next.js) | Login (httpOnly cookies), dashboard, lists, reports with export, Arabic/English, light/dark | Builds and type-checks; helpers unit-tested; **not exercised in a browser** |
+| Web (Next.js) | Login (httpOnly cookies), dashboard, lists, document creation dialogs (invoices, orders), detail screens, reports with export, Arabic/English, light/dark | Builds and type-checks; helpers unit-tested; **document creation only partially exercised in a browser** |
 | Operations | Dockerfiles, production compose, backup/restore/verify scripts, baseline migration, drift check | Docker builds, backup round trip and schema drift are checked in CI |
 
 ### Known limitations
+See also `docs/STATUS_AND_GAPS.md`, which is updated more often than this file.
+
 - Arabic PDF export is not supported (the PDF library cannot shape Arabic); Arabic reports are exported as Excel. English PDF works.
-- The web app is a read/report-oriented admin console: creating and editing documents (invoices, vouchers, etc.) is done through the API (OpenAPI docs at `/api/docs`) for now.
+- Web document creation dialogs exist but have only been partially exercised in a browser; the OpenAPI docs are at `/api/docs`.
+- Open accounting finding A: cancelling a purchase invoice can make stock valuation and the INVENTORY ledger account diverge (see `docs/INVENTORY_AUDIT.md`).
 - The mobile app has no push notifications, barcode scanning or printing; it needs a real-device test pass before field use.
 - Mobile pull is a full snapshot (no incremental sync); fine for a route's customers and a catalogue, not for very large catalogues.
-- Redis is provisioned in the compose files but no code uses it yet (rate limiting and sessions currently use in-process/PostgreSQL storage, so a multi-instance deployment would need Redis-backed throttling).
+- Rate limiting is Redis-backed when `REDIS_URL` is set and falls back to in-memory otherwise; multi-instance deployments should set `REDIS_URL`.
 - No external services are required beyond PostgreSQL. Optional: SMTP/SMS/payment gateways are not integrated.
 
 ## Stack
