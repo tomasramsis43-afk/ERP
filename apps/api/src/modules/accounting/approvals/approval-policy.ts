@@ -1,4 +1,4 @@
-import { Decimal, dec } from '@erp/accounting-engine';
+import { Decimal, MoneyInput, dec } from '@erp/accounting-engine';
 
 /**
  * Approval policy (maker-checker). Documents at or above a threshold are not posted by their creator alone.
@@ -23,11 +23,11 @@ export function readThreshold(stored: unknown, fallback: string): Decimal {
 }
 
 /** True when the amount is at or above an enabled threshold. */
-export function requiresApproval(amount: Decimal.Value, threshold: Decimal): boolean {
+export function requiresApproval(amount: MoneyInput, threshold: Decimal): boolean {
   return threshold.gt(0) && dec(amount).gte(threshold);
 }
 
 /** Payments and transfers move money out; receipts never wait for approval. */
-export function voucherNeedsApproval(type: string, amount: Decimal.Value, threshold: Decimal): boolean {
+export function voucherNeedsApproval(type: string, amount: MoneyInput, threshold: Decimal): boolean {
   return type !== 'RECEIPT' && requiresApproval(amount, threshold);
 }
