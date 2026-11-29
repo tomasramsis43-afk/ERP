@@ -41,6 +41,11 @@ export default function BranchesPage() {
         { name: 'address', label: tr('العنوان', 'Address'), col: 'col-6' },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-6' },
       ]}
+      canDelete
+      deleteMessage={(r) => tr(
+        `سيتم حذف الفرع «${r.nameAr}» إن لم يكن عليه مستخدمون أو مخازن، وإلا فسيتم إيقافه.`,
+        `Branch "${r.nameAr}" is deleted when it has no users or warehouses; otherwise it is deactivated.`,
+      )}
       createLabel={tr('فرع جديد', 'New branch')}
       emptyTitle={tr('لا توجد فروع', 'No branches')}
     />

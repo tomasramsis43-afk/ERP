@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/components/Providers';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
 import { ResourceForm } from '@/components/ResourcePage';
 import { Badge, Card, DataTable, EmptyState, ErrorNote, IconButton, Loading, PageHeader, Button } from '@/components/ui';
 import { useApi, useOptions } from '@/lib/hooks';
+import { del } from '@/lib/api';
 
 interface Branch { id: string; code: string; nameAr: string; nameEn: string }
 interface Warehouse {
@@ -32,6 +33,30 @@ export default function WarehousesPage() {
   }));
   const [editing, setEditing] = useState<Warehouse | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
+
+  async function remove(w: Warehouse) {
+    const ok = await confirm({
+      title: tr('حذف المخزن', 'Delete warehouse'),
+      message: tr(
+        `سيتم حذف «${w.nameAr}» إن لم يكن به رصيد أو حركات، وإلا فسيتم إيقافه للحفاظ على سجل المخزون.`,
+        `"${w.nameAr}" is deleted when it has no stock or movements; otherwise it is deactivated so stock history stays intact.`,
+      ),
+      confirmLabel: tr('حذف', 'Delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    setDeletingId(w.id);
+    try {
+      const res = await del<{ deleted: boolean; deactivated: boolean }>(`warehouses/${w.id}`);
+      if (res?.deactivated) toast.notify(tr('المخزن مستخدم، تم إيقافه بدلًا من الحذف', 'The warehouse is in use and was deactivated instead'), 'info');
+      else toast.success(tr('تم حذف المخزن', 'Warehouse deleted'));
+      reload();
+    } catch (err) { toast.failure((err as Error).message); }
+    finally { setDeletingId(null); }
+  }
 
   return (
     <>
@@ -76,7 +101,12 @@ export default function WarehousesPage() {
                 header: '',
                 align: 'end',
                 width: '1%',
-                render: (r) => <IconButton icon="edit" title={tr('تعديل', 'Edit')} onClick={() => setEditing(r)} />,
+                render: (r) => (
+                  <div className="row-actions">
+                    <IconButton icon="edit" title={tr('تعديل', 'Edit')} onClick={() => setEditing(r)} />
+                    <IconButton icon="trash" danger title={tr('حذف', 'Delete')} disabled={deletingId === r.id} onClick={() => remove(r)} />
+                  </div>
+                ),
               },
             ]}
             empty={<EmptyState title={tr('لا توجد مخازن', 'No warehouses')} />}

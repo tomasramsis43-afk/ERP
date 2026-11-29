@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PrismaService } from '../../database/prisma.service';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { JournalPostingService, Tx } from '../accounting/journal/journal-posting.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateFinancialAccountDto } from './dto/treasury.dto';
+import { CreateFinancialAccountDto, UpdateFinancialAccountDto } from './dto/treasury.dto';
 
 @Injectable()
 export class FinancialAccountsService {
@@ -27,6 +28,63 @@ export class FinancialAccountsService {
     const fa = await this.prisma.financialAccount.findUnique({ where: { id } });
     if (!fa) throw new NotFoundException('Financial account not found');
     return { ...fa, balance: (await this.glBalance(fa.glAccountId)).toFixed(2) };
+  }
+
+  /** Full ledger statement for a cashbox or bank account with running balance and timestamps. */
+  async statement(id: string, p: { from?: string; to?: string }) {
+    const fa = await this.prisma.financialAccount.findUnique({ where: { id } });
+    if (!fa) throw new NotFoundException('Financial account not found');
+    const acc = await this.prisma.account.findUniqueOrThrow({ where: { id: fa.glAccountId } });
+    const lines = await this.prisma.journalLine.findMany({
+      where: { accountId: fa.glAccountId, entry: { status: 'POSTED' } },
+      include: { entry: { select: { id: true, number: true, entryDate: true, createdAt: true, description: true, source: true, sourceId: true } } },
+      orderBy: [{ entry: { entryDate: 'asc' } }, { entry: { number: 'asc' } }, { id: 'asc' }],
+    });
+    const from = p.from ? new Date(`${p.from}T00:00:00.000Z`) : undefined;
+    const to = p.to ? new Date(`${p.to}T00:00:00.000Z`) : undefined;
+
+    let running = dec(acc.openingDebit.toString()).minus(acc.openingCredit.toString());
+    let opening = running;
+    const rows: {
+      entryId: string;
+      entryNumber: number;
+      entryDate: Date;
+      createdAt: Date;
+      source: string;
+      sourceId: string | null;
+      description: string;
+      debit: string;
+      credit: string;
+      balance: string;
+    }[] = [];
+
+    for (const l of lines) {
+      if (to && l.entry.entryDate > to) continue;
+      const delta = dec(l.debit.toString()).minus(dec(l.credit.toString()));
+      running = running.plus(delta);
+      if (from && l.entry.entryDate < from) {
+        opening = running;
+        continue;
+      }
+      rows.push({
+        entryId: l.entry.id,
+        entryNumber: l.entry.number,
+        entryDate: l.entry.entryDate,
+        createdAt: l.entry.createdAt,
+        source: l.entry.source,
+        sourceId: l.entry.sourceId,
+        description: l.description ?? l.entry.description,
+        debit: l.debit.toString(),
+        credit: l.credit.toString(),
+        balance: running.toFixed(2),
+      });
+    }
+    return {
+      account: { id: fa.id, code: fa.code, kind: fa.kind, nameAr: fa.nameAr, nameEn: fa.nameEn },
+      openingBalance: opening.toFixed(2),
+      rows,
+      closingBalance: running.toFixed(2),
+    };
   }
 
   /** Balance straight from posted journal lines (plus the GL account's own opening balance). */
@@ -101,6 +159,61 @@ export class FinancialAccountsService {
       newData: { code: fa.code, kind: fa.kind, opening: dto.openingBalance ?? '0' } as Prisma.InputJsonValue,
     });
     return fa;
+  }
+
+  /** Edits the display data (never the GL link) and keeps the GL account name in sync. */
+  async update(id: string, dto: UpdateFinancialAccountDto, actorId: string) {
+    const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Financial account not found');
+    const fa = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.financialAccount.update({
+        where: { id },
+        data: {
+          ...(dto.nameAr !== undefined ? { nameAr: dto.nameAr } : {}),
+          ...(dto.nameEn !== undefined ? { nameEn: dto.nameEn } : {}),
+          ...(dto.bankName !== undefined ? { bankName: dto.bankName || null } : {}),
+          ...(dto.accountNumber !== undefined ? { accountNumber: dto.accountNumber || null } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      if (dto.nameAr !== undefined || dto.nameEn !== undefined) {
+        await tx.account.update({
+          where: { id: existing.glAccountId },
+          data: {
+            ...(dto.nameAr !== undefined ? { nameAr: dto.nameAr } : {}),
+            ...(dto.nameEn !== undefined ? { nameEn: dto.nameEn } : {}),
+          },
+        });
+      }
+      return updated;
+    });
+    await this.audit.record({
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'FinancialAccount',
+      entityId: id,
+      oldData: { nameAr: existing.nameAr, nameEn: existing.nameEn, isActive: existing.isActive },
+      newData: dto as unknown as Prisma.InputJsonValue,
+    });
+    return fa;
+  }
+
+  /** Deletes an account that has no movements; otherwise deactivates it so history stays readable. */
+  async remove(id: string, actorId: string) {
+    const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Financial account not found');
+    const balance = await this.glBalance(existing.glAccountId);
+    if (!balance.isZero()) throw new ConflictException('Settle the account balance before deleting it');
+    try {
+      await this.prisma.financialAccount.delete({ where: { id } });
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'FinancialAccount', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.financialAccount.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({ userId: actorId, action: 'DEACTIVATE', entity: 'FinancialAccount', entityId: id, oldData: { code: existing.code } });
+      return { deleted: false, deactivated: true };
+    }
   }
 
   /**

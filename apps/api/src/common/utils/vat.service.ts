@@ -21,7 +21,10 @@ export class VatService {
     return { enabled, rate };
   }
 
-  compute(net: Decimal, cfg: VatConfig): Decimal {
-    return cfg.enabled ? roundMoney(net.times(cfg.rate)) : new Decimal(0);
+  compute(net: Decimal, cfg: VatConfig, overrideEnabled?: boolean): Decimal {
+    const active = overrideEnabled !== undefined ? overrideEnabled : cfg.enabled;
+    if (!active) return new Decimal(0);
+    const rate = cfg.rate.gt(0) ? cfg.rate : new Decimal('0.14');
+    return roundMoney(net.times(rate));
   }
 }

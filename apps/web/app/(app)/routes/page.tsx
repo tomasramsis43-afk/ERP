@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useApp, useToast } from '@/components/Providers';
-import { Button, Card, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Modal, PageHeader, Select, Tabs } from '@/components/ui';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
+import { Button, Card, DataTable, EmptyState, ErrorNote, Field, IconButton, Input, Loading, Modal, PageHeader, Select, Tabs } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
-import { post } from '@/lib/api';
+import { del, patch, post } from '@/lib/api';
 
 interface Area { id: string; level: 'CITY' | 'REGION' | 'DISTRICT'; nameAr: string; nameEn: string; parentId: string | null }
 interface Route { id: string; code: string; nameAr: string; nameEn: string; geoAreaId: string | null; geoArea?: { nameAr: string } | null }
@@ -15,6 +15,7 @@ export default function RoutesPage() {
   const [tab, setTab] = useState<'areas' | 'routes'>('areas');
   const [creatingArea, setCreatingArea] = useState(false);
   const [creatingRoute, setCreatingRoute] = useState(false);
+  const [editingRoute, setEditingRoute] = useState<Route | null>(null);
   const [areaForm, setAreaForm] = useState({ level: 'CITY', nameAr: '', nameEn: '', parentId: '' });
   const [routeForm, setRouteForm] = useState({ code: '', nameAr: '', nameEn: '', geoAreaId: '' });
   const [assignRoute, setAssignRoute] = useState<Route | null>(null);
@@ -29,8 +30,16 @@ export default function RoutesPage() {
     if (creatingArea) setAreaForm({ level: 'CITY', nameAr: '', nameEn: '', parentId: '' });
   }, [creatingArea]);
   useEffect(() => {
-    if (creatingRoute) setRouteForm({ code: '', nameAr: '', nameEn: '', geoAreaId: '' });
-  }, [creatingRoute]);
+    if (creatingRoute && !editingRoute) setRouteForm({ code: '', nameAr: '', nameEn: '', geoAreaId: '' });
+    if (editingRoute) {
+      setRouteForm({
+        code: editingRoute.code,
+        nameAr: editingRoute.nameAr,
+        nameEn: editingRoute.nameEn,
+        geoAreaId: editingRoute.geoAreaId ?? '',
+      });
+    }
+  }, [creatingRoute, editingRoute]);
   useEffect(() => {
     if (assignRoute) setSelectedCusts(new Set());
   }, [assignRoute]);
@@ -55,13 +64,40 @@ export default function RoutesPage() {
     e.preventDefault();
     setBusy(true); setFerr(null);
     try {
-      const payload: Record<string, unknown> = { code: routeForm.code, nameAr: routeForm.nameAr, nameEn: routeForm.nameEn };
-      if (routeForm.geoAreaId) payload.geoAreaId = routeForm.geoAreaId;
-      await post('routes', payload);
+      const payload: Record<string, unknown> = { nameAr: routeForm.nameAr, nameEn: routeForm.nameEn, geoAreaId: routeForm.geoAreaId || undefined };
+      if (editingRoute) {
+        await patch(`routes/${editingRoute.id}`, payload);
+      } else {
+        await post('routes', { ...payload, code: routeForm.code });
+      }
       toast.success(tr('تم حفظ الخط', 'Route saved'));
       setCreatingRoute(false);
+      setEditingRoute(null);
       routes.reload();
     } catch (err) { setFerr((err as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const confirm = useConfirm();
+
+  async function removeRoute(route: Route) {
+    const ok = await confirm({
+      title: tr('حذف خط السير', 'Delete route'),
+      message: tr(
+        'سيتم حذف الخط إن لم يكن عليه عملاء أو مندوبون، وإلا فسيتم إيقافه للحفاظ على سجل الزيارات.',
+        'The route is deleted when unused; otherwise it is deactivated so visit history stays intact.',
+      ),
+      confirmLabel: tr('حذف', 'Delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true); setFerr(null);
+    try {
+      const res = await del<{ deleted: boolean; deactivated: boolean }>(`routes/${route.id}`);
+      if (res?.deactivated) toast.notify(tr('الخط مستخدم، تم إيقافه بدلًا من الحذف', 'The route is in use and was deactivated instead'), 'info');
+      else toast.success(tr('تم حذف الخط', 'Route deleted'));
+      routes.reload();
+    } catch (err) { toast.failure((err as Error).message); }
     finally { setBusy(false); }
   }
 
@@ -135,7 +171,13 @@ export default function RoutesPage() {
                     header: '',
                     align: 'end',
                     width: '1%',
-                    render: (r) => <Button size="sm" variant="ghost" onClick={() => setAssignRoute(r)}>{tr('تعيين عملاء', 'Assign customers')}</Button>,
+                    render: (r) => (
+                      <div className="row-actions">
+                        <Button size="sm" variant="ghost" onClick={() => setAssignRoute(r)}>{tr('تعيين عملاء', 'Assign customers')}</Button>
+                        <IconButton icon="edit" title={tr('تعديل', 'Edit')} onClick={() => { setEditingRoute(r); setCreatingRoute(true); }} />
+                        <IconButton icon="trash" danger title={tr('حذف', 'Delete')} disabled={busy} onClick={() => removeRoute(r)} />
+                      </div>
+                    ),
                   },
                 ]}
                 empty={<EmptyState title={tr('لا توجد خطوط', 'No routes')} />}
@@ -173,15 +215,15 @@ export default function RoutesPage() {
         </form>
       </Modal>
 
-      <Modal open={creatingRoute} onClose={() => setCreatingRoute(false)} title={tr('خط سير جديد', 'New route')} footer={
+      <Modal open={creatingRoute} onClose={() => { setCreatingRoute(false); setEditingRoute(null); }} title={editingRoute ? tr('تعديل خط السير', 'Edit route') : tr('خط سير جديد', 'New route')} footer={
         <>
-          <Button variant="ghost" onClick={() => setCreatingRoute(false)}>{tr('إلغاء', 'Cancel')}</Button>
+          <Button variant="ghost" onClick={() => { setCreatingRoute(false); setEditingRoute(null); }}>{tr('إلغاء', 'Cancel')}</Button>
           <Button type="submit" form="route-form" loading={busy} icon="save">{tr('حفظ', 'Save')}</Button>
         </>
       }>
         <form id="route-form" onSubmit={createRoute}>
           <div className="form-grid">
-            <Field label={tr('الكود', 'Code')} required className="col-4"><Input value={routeForm.code} required onChange={(e) => setRouteForm({ ...routeForm, code: e.target.value })} /></Field>
+            <Field label={tr('الكود', 'Code')} required className="col-4"><Input value={routeForm.code} required disabled={Boolean(editingRoute)} onChange={(e) => setRouteForm({ ...routeForm, code: e.target.value })} /></Field>
             <Field label={tr('المنطقة', 'Area')} className="col-4">
               <Select value={routeForm.geoAreaId} onChange={(e) => setRouteForm({ ...routeForm, geoAreaId: e.target.value })}>
                 <option value="">—</option>

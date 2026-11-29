@@ -472,6 +472,8 @@ model Warehouse {
   transfersTo   StockTransfer[] @relation("TransferTo")
   salesInvoices SalesInvoice[]
   purchaseInvoices PurchaseInvoice[]
+  salesInvoiceLines SalesInvoiceLine[]
+  purchaseInvoiceLines PurchaseInvoiceLine[]
   vehicle Vehicle?
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
@@ -619,6 +621,7 @@ model SalesInvoice {
   kind              SalesDocKind    @default(SALE)
   customerId        String?
   warehouseId       String
+  financialAccountId String?
   invoiceDate       DateTime        @db.Date
   paymentKind       PaymentKind
   status            DocStatus       @default(POSTED)
@@ -643,6 +646,7 @@ model SalesInvoice {
 
   customer  Customer?  @relation(fields: [customerId], references: [id])
   warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
   salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
   creditOverride CreditOverride?
   lines     SalesInvoiceLine[]
@@ -655,22 +659,25 @@ model SalesInvoice {
 }
 
 model SalesInvoiceLine {
-  id         String  @id @default(uuid())
-  invoiceId  String
-  productId  String
-  unitId     String?
-  enteredQty Decimal @db.Decimal(18, 4)
-  baseQty    Decimal @db.Decimal(18, 4)
-  unitPrice  Decimal @db.Decimal(18, 4) // per entered unit
-  discount   Decimal @default(0) @db.Decimal(18, 2)
-  lineNet    Decimal @db.Decimal(18, 2)
-  unitCost   Decimal @default(0) @db.Decimal(18, 4) // per base unit, captured at posting
+  id          String  @id @default(uuid())
+  invoiceId   String
+  productId   String
+  warehouseId String?
+  unitId      String?
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4)
+  unitPrice   Decimal @db.Decimal(18, 4) // per entered unit
+  discount    Decimal @default(0) @db.Decimal(18, 2)
+  lineNet     Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @default(0) @db.Decimal(18, 4) // per base unit, captured at posting
 
-  invoice SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  product Product      @relation(fields: [productId], references: [id])
+  invoice   SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product   Product      @relation(fields: [productId], references: [id])
+  warehouse Warehouse?   @relation(fields: [warehouseId], references: [id])
 
   @@index([invoiceId])
   @@index([productId])
+  @@index([warehouseId])
 }
 
 model PurchaseInvoice {
@@ -679,6 +686,7 @@ model PurchaseInvoice {
   kind           PurchaseDocKind @default(PURCHASE)
   supplierId     String
   warehouseId    String
+  financialAccountId String?
   invoiceDate    DateTime        @db.Date
   paymentKind    PaymentKind
   status         DocStatus       @default(POSTED)
@@ -699,6 +707,7 @@ model PurchaseInvoice {
 
   supplier  Supplier  @relation(fields: [supplierId], references: [id])
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
   purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
   lines     PurchaseInvoiceLine[]
 
@@ -708,21 +717,24 @@ model PurchaseInvoice {
 }
 
 model PurchaseInvoiceLine {
-  id         String  @id @default(uuid())
-  invoiceId  String
-  productId  String
-  unitId     String?
-  enteredQty Decimal @db.Decimal(18, 4)
-  baseQty    Decimal @db.Decimal(18, 4)
-  unitPrice  Decimal @db.Decimal(18, 4) // per entered unit
-  lineNet    Decimal @db.Decimal(18, 2)
-  unitCost   Decimal @default(0) @db.Decimal(18, 4) // landed cost per base unit
+  id          String  @id @default(uuid())
+  invoiceId   String
+  productId   String
+  warehouseId String?
+  unitId      String?
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4)
+  unitPrice   Decimal @db.Decimal(18, 4) // per entered unit
+  lineNet     Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @default(0) @db.Decimal(18, 4) // landed cost per base unit
 
-  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  product Product         @relation(fields: [productId], references: [id])
+  invoice   PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product   Product         @relation(fields: [productId], references: [id])
+  warehouse Warehouse?      @relation(fields: [warehouseId], references: [id])
 
   @@index([invoiceId])
   @@index([productId])
+  @@index([warehouseId])
 }
 
 // ---------------------------------------------------------------
@@ -771,6 +783,8 @@ model FinancialAccount {
   reconciliations BankReconciliation[]
   representative  Representative?
   cashboxClosings CashboxClosing[]
+  salesInvoices   SalesInvoice[]
+  purchaseInvoices PurchaseInvoice[]
 }
 
 /// End-of-day cash count of a cash box against the ledger balance. Differences are posted and need a reason.

@@ -9,7 +9,7 @@ export type IconName =
   | 'more' | 'bank' | 'coins' | 'receipt' | 'transfer' | 'package' | 'clipboard'
   | 'user' | 'key' | 'database' | 'sun' | 'moon' | 'globe' | 'home' | 'trending'
   | 'clock' | 'file' | 'lock' | 'percent' | 'map-pin' | 'route' | 'warehouse'
-  | 'credit-card' | 'printer' | 'save' | 'send' | 'phone' | 'mail';
+  | 'credit-card' | 'printer' | 'save' | 'send' | 'phone' | 'mail' | 'upload';
 
 const P: Record<IconName, React.ReactNode> = {
   dashboard: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
@@ -37,6 +37,7 @@ const P: Record<IconName, React.ReactNode> = {
   check: <path d="m20 6-11 11-5-5" />,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   download: <><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 21h16" /></>,
+  upload: <><path d="M12 21V9" /><path d="m7 14 5-5 5 5" /><path d="M4 3h16" /></>,
   print: <><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></>,
   refresh: <><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></>,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></>,

@@ -329,8 +329,16 @@ export function Qty({ value }: { value: string | number | null | undefined }) {
   return <span className="mono" dir="ltr">{formatQty(value)}</span>;
 }
 
-export function DateText({ value }: { value: string | Date | null | undefined }) {
+export function DateText({ value, time }: { value: string | Date | null | undefined; time?: boolean }) {
   if (!value) return <span className="muted">—</span>;
+  if (time) {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) {
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return <span className="mono" dir="ltr">{formatDate(value)} {hh}:{mm}</span>;
+    }
+  }
   return <span className="mono" dir="ltr">{formatDate(value)}</span>;
 }
 

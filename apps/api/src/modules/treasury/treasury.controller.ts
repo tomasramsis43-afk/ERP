@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -15,6 +15,7 @@ import {
   ReconcileDto,
   ReopenCashboxClosingDto,
   SettleChequeDto,
+  UpdateFinancialAccountDto,
 } from './dto/treasury.dto';
 import { FinancialAccountsService } from './financial-accounts.service';
 import { ReconciliationService } from './reconciliation.service';
@@ -46,10 +47,29 @@ export class TreasuryController {
     return this.accounts.get(id);
   }
 
+  @Get('financial-accounts/:id/statement')
+  @RequirePermissions('treasury:view')
+  accountStatement(@Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.accounts.statement(id, { from, to });
+  }
+
   @Post('financial-accounts')
   @RequirePermissions('treasury:create')
   createAccount(@Body() dto: CreateFinancialAccountDto, @CurrentUser() u: AuthUser) {
     return this.accounts.create(dto, u.id);
+  }
+
+  @Patch('financial-accounts/:id')
+  @RequirePermissions('treasury:update')
+  updateAccount(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFinancialAccountDto, @CurrentUser() u: AuthUser) {
+    return this.accounts.update(id, dto, u.id);
+  }
+
+  /** Deletes a settled account with no movements; otherwise deactivates it. */
+  @Delete('financial-accounts/:id')
+  @RequirePermissions('treasury:delete')
+  removeAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.accounts.remove(id, u.id);
   }
 
   // ---- vouchers --------------------------------------------------------

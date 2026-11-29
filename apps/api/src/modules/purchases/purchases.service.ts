@@ -16,6 +16,7 @@ import { PurchaseOrdersService } from './purchase-orders.service';
 
 interface PricedLine {
   productId: string;
+  warehouseId: string;
   unitId?: string;
   enteredQty: Decimal;
   baseQty: Decimal;
@@ -25,7 +26,16 @@ interface PricedLine {
   expiryDate?: Date;
 }
 
-const INCLUDE = { lines: true, supplier: { select: { code: true, nameAr: true } } } satisfies Prisma.PurchaseInvoiceInclude;
+const INCLUDE = {
+  lines: {
+    include: {
+      product: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+      warehouse: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+    },
+  },
+  supplier: { select: { code: true, nameAr: true } },
+  financialAccount: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+} satisfies Prisma.PurchaseInvoiceInclude;
 
 @Injectable()
 export class PurchasesService {
@@ -82,6 +92,25 @@ export class PurchasesService {
       if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
       if (!supplier || !supplier.isActive) throw new BadRequestException('Supplier not found or inactive');
 
+      let cashGlOverride: string | undefined;
+      let financialAccountId: string | undefined;
+      if (dto.paymentKind === 'CASH' && dto.financialAccountId) {
+        const fa = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId } });
+        if (!fa || !fa.isActive) throw new BadRequestException('Financial account not found or inactive');
+        cashGlOverride = fa.glAccountId;
+        financialAccountId = fa.id;
+      }
+
+      const validWhIds = new Set([warehouse.id]);
+      const extraWhIds = [...new Set(dto.lines.map((l) => l.warehouseId).filter((id): id is string => !!id && !validWhIds.has(id)))];
+      if (extraWhIds.length > 0) {
+        const whs = await tx.warehouse.findMany({ where: { id: { in: extraWhIds }, isActive: true }, select: { id: true } });
+        for (const w of whs) validWhIds.add(w.id);
+        for (const id of extraWhIds) {
+          if (!validWhIds.has(id)) throw new BadRequestException('Line warehouse not found or inactive');
+        }
+      }
+
       const priced: PricedLine[] = [];
       for (const l of dto.lines) {
         const product = await tx.product.findUnique({ where: { id: l.productId }, select: { isActive: true } });
@@ -91,6 +120,7 @@ export class PurchasesService {
         const unitPrice = dec(l.unitPrice);
         priced.push({
           productId: l.productId,
+          warehouseId: l.warehouseId ?? warehouse.id,
           unitId: l.unitId,
           enteredQty,
           baseQty,
@@ -103,7 +133,7 @@ export class PurchasesService {
       if (dto.purchaseOrderId) await this.checkAgainstOrder(tx, kind, dto, supplier.id, warehouse.id, priced);
       const subtotal = priced.reduce((a, l) => a.plus(l.lineNet), new Decimal(0));
       if (subtotal.lte(0)) throw new BadRequestException('Document total must be greater than zero');
-      const vatTotal = this.vat.compute(subtotal, await this.vat.config(tx));
+      const vatTotal = this.vat.compute(subtotal, await this.vat.config(tx), dto.applyVat);
       const total = subtotal.plus(vatTotal);
 
       const invoice = await tx.purchaseInvoice.create({
@@ -111,6 +141,7 @@ export class PurchasesService {
           kind,
           supplierId: supplier.id,
           warehouseId: warehouse.id,
+          financialAccountId,
           invoiceDate: date,
           paymentKind: dto.paymentKind,
           subtotal: subtotal.toFixed(2),
@@ -125,7 +156,7 @@ export class PurchasesService {
         },
       });
 
-      await this.stock.lockBalances(tx, priced.map((l) => ({ warehouseId: warehouse.id, productId: l.productId })));
+      await this.stock.lockBalances(tx, priced.map((l) => ({ warehouseId: l.warehouseId, productId: l.productId })));
       const rows: Prisma.PurchaseInvoiceLineCreateManyInput[] = [];
       let inventoryValue = new Decimal(0); // value credited to / debited from inventory
       for (const [i, l] of priced.entries()) {
@@ -137,7 +168,7 @@ export class PurchasesService {
           await this.stock.apply(tx, {
             type: 'PURCHASE_IN',
             direction: 'IN',
-            warehouseId: warehouse.id,
+            warehouseId: l.warehouseId,
             productId: l.productId,
             quantity: l.baseQty,
             unitCost,
@@ -154,7 +185,7 @@ export class PurchasesService {
           const r = await this.stock.apply(tx, {
             type: 'PURCHASE_RETURN_OUT',
             direction: 'OUT',
-            warehouseId: warehouse.id,
+            warehouseId: l.warehouseId,
             productId: l.productId,
             quantity: l.baseQty,
             movementDate: date,
@@ -169,6 +200,7 @@ export class PurchasesService {
         rows.push({
           invoiceId: invoice.id,
           productId: l.productId,
+          warehouseId: l.warehouseId,
           unitId: l.unitId,
           enteredQty: l.enteredQty.toFixed(4),
           baseQty: l.baseQty.toFixed(4),
@@ -180,7 +212,7 @@ export class PurchasesService {
       await tx.purchaseInvoiceLine.createMany({ data: rows });
       if (dto.purchaseOrderId) await this.orders.refreshStatus(tx, dto.purchaseOrderId);
 
-      const entry = await this.postJournal(tx, kind, invoice.id, invoice.number, date, dto, {
+      const entry = await this.postJournal(tx, kind, invoice.id, invoice.number, date, dto, cashGlOverride, {
         subtotal,
         vat: vatTotal,
         total,
@@ -318,6 +350,7 @@ export class PurchasesService {
     number: number,
     date: Date,
     dto: CreatePurchaseInvoiceDto,
+    cashGlOverride: string | undefined,
     a: { subtotal: Decimal; vat: Decimal; total: Decimal; shipping: Decimal; inventoryValue: Decimal },
     supplierId: string,
     actorId: string,
@@ -327,7 +360,7 @@ export class PurchasesService {
       tx,
     );
     const credit = dto.paymentKind === 'CREDIT';
-    const settle = credit ? acc.PAYABLES : acc.CASH;
+    const settle = credit ? acc.PAYABLES : cashGlOverride ?? acc.CASH;
     const party = credit ? { partyType: 'SUPPLIER' as const, partyId: supplierId } : {};
     const lines: JournalLineInput[] = [];
 

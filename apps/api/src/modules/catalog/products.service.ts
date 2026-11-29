@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { dec } from '@erp/accounting-engine';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -105,6 +106,37 @@ export class ProductsService {
       return product;
     } catch (e) {
       throw this.mapKnownError(e);
+    }
+  }
+
+  /**
+   * Deletes a product that has never been used. A product with stock or history
+   * is deactivated instead, so invoices and valuation stay intact.
+   */
+  async remove(id: string, actorId: string) {
+    const existing = await this.get(id);
+    try {
+      await this.prisma.product.delete({ where: { id } });
+      await this.audit.record({
+        userId: actorId,
+        action: 'DELETE',
+        entity: 'Product',
+        entityId: id,
+        oldData: { code: existing.code, nameAr: existing.nameAr },
+      });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.product.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({
+        userId: actorId,
+        action: 'DEACTIVATE',
+        entity: 'Product',
+        entityId: id,
+        oldData: { code: existing.code, nameAr: existing.nameAr },
+        newData: { reason: 'referenced by history' },
+      });
+      return { deleted: false, deactivated: true };
     }
   }
 

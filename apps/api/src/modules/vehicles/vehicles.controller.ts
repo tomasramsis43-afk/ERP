@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -35,6 +35,13 @@ export class VehiclesController {
   @RequirePermissions('vehicles:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto, @CurrentUser() u: AuthUser) {
     return this.vehicles.update(id, dto, u.id);
+  }
+
+  /** Deletes an unused vehicle (and its empty store); a vehicle with history is deactivated instead. */
+  @Delete(':id')
+  @RequirePermissions('vehicles:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.vehicles.remove(id, u.id);
   }
 
   @Get(':id/expenses')

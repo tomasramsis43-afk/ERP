@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsISO8601,
   IsOptional,
@@ -29,6 +30,10 @@ export class PurchaseLineDto {
   @IsOptional() @IsUUID()
   unitId?: string;
 
+  /** Optional per-line warehouse override; defaults to invoice warehouseId. */
+  @IsOptional() @IsUUID()
+  warehouseId?: string;
+
   /** Per entered unit. */
   @Matches(PRICE)
   unitPrice!: string;
@@ -54,6 +59,14 @@ export class CreatePurchaseInvoiceDto {
 
   @IsUUID()
   warehouseId!: string;
+
+  /** Cashbox or bank account for CASH purchases/returns. */
+  @IsOptional() @IsUUID()
+  financialAccountId?: string;
+
+  /** Explicit per-invoice VAT toggle; when omitted, falls back to system vat.enabled. */
+  @IsOptional() @IsBoolean()
+  applyVat?: boolean;
 
   @IsEnum(PaymentKindDto)
   paymentKind!: PaymentKindDto;
@@ -89,6 +102,14 @@ export class CreatePurchaseOrderDto {
 
   @IsUUID()
   warehouseId!: string;
+
+  /** Cashbox or bank account for CASH purchases/returns. */
+  @IsOptional() @IsUUID()
+  financialAccountId?: string;
+
+  /** Explicit per-invoice VAT toggle; when omitted, falls back to system vat.enabled. */
+  @IsOptional() @IsBoolean()
+  applyVat?: boolean;
 
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;

@@ -10,6 +10,7 @@ import { renderPdf, renderXlsx } from './exporters';
 import { ProfitabilityService } from './profitability.service';
 import { REPORT_NAMES, ReportName, ReportTablesService } from './report-tables.service';
 import { StatementsService } from './statements.service';
+import { TradeReportsService } from './trade-reports.service';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -24,6 +25,7 @@ export class ReportsController {
     private readonly tables: ReportTablesService,
     private readonly profitability: ProfitabilityService,
     private readonly inventoryReports: InventoryReportsService,
+    private readonly trade: TradeReportsService,
   ) {}
 
   @Get('dashboard')
@@ -105,6 +107,70 @@ export class ReportsController {
   @RequirePermissions('reports:view')
   slowMoving(@Query('days') days?: string) {
     return this.inventoryReports.slowMoving(days ? Number(days) : 90);
+  }
+
+  @Get('sales-by-product')
+  @RequirePermissions('reports:view')
+  salesByProduct(
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('customerId') customerId?: string,
+  ) {
+    this.need(from, to);
+    return this.trade.salesByProduct(from, to, warehouseId, customerId);
+  }
+
+  @Get('sales-by-customer')
+  @RequirePermissions('reports:view')
+  salesByCustomer(
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('areaId') areaId?: string,
+    @Query('routeId') routeId?: string,
+  ) {
+    this.need(from, to);
+    return this.trade.salesByCustomer(from, to, areaId, routeId);
+  }
+
+  @Get('sales-by-area')
+  @RequirePermissions('reports:view')
+  salesByArea(@Query('from') from: string, @Query('to') to: string) {
+    this.need(from, to);
+    return this.trade.salesByArea(from, to);
+  }
+
+  @Get('sales-matrix')
+  @RequirePermissions('reports:view')
+  salesMatrix(
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('mode') mode: 'product_area' | 'product_customer' = 'product_area',
+  ) {
+    if (mode !== 'product_area' && mode !== 'product_customer') {
+      throw new BadRequestException('mode must be product_area or product_customer');
+    }
+    this.need(from, to);
+    return this.trade.salesMatrix(from, to, mode);
+  }
+
+  @Get('purchases-by-product')
+  @RequirePermissions('reports:view')
+  purchasesByProduct(
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('supplierId') supplierId?: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    this.need(from, to);
+    return this.trade.purchasesByProduct(from, to, supplierId, warehouseId);
+  }
+
+  @Get('purchases-by-supplier')
+  @RequirePermissions('reports:view')
+  purchasesBySupplier(@Query('from') from: string, @Query('to') to: string) {
+    this.need(from, to);
+    return this.trade.purchasesBySupplier(from, to);
   }
 
   /** `format` is xlsx (default) or pdf; `lang` is ar or en. */

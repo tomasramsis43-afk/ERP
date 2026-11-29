@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsUUID } from 'class-validator';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
@@ -75,6 +75,13 @@ export class RoutesController {
   @RequirePermissions('routes:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRouteDto, @CurrentUser() u: AuthUser) {
     return this.routes.updateRoute(id, dto, u.id);
+  }
+
+  /** Deletes an unused route; a route with customers/representatives is deactivated instead. */
+  @Delete('routes/:id')
+  @RequirePermissions('routes:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.routes.removeRoute(id, u.id);
   }
 
   @Post('routes/:id/customers')

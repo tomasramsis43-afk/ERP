@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -42,6 +42,13 @@ export class PartiesController {
     return this.parties.updateCustomer(id, dto, u.id);
   }
 
+  /** Deletes an unused customer, or deactivates one that has invoices/ledger history. */
+  @Delete('customers/:id')
+  @RequirePermissions('customers:delete')
+  removeCustomer(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.parties.removeCustomer(id, u.id);
+  }
+
   @Get('customers/:id/statement')
   @RequirePermissions('customers:view', 'reports:view')
   customerStatement(@Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
@@ -76,6 +83,13 @@ export class PartiesController {
   @RequirePermissions('suppliers:update')
   updateSupplier(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSupplierDto, @CurrentUser() u: AuthUser) {
     return this.parties.updateSupplier(id, dto, u.id);
+  }
+
+  /** Deletes an unused supplier, or deactivates one that has invoices/ledger history. */
+  @Delete('suppliers/:id')
+  @RequirePermissions('suppliers:delete')
+  removeSupplier(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.parties.removeSupplier(id, u.id);
   }
 
   @Get('suppliers/:id/statement')

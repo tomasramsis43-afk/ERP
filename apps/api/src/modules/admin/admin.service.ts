@@ -22,6 +22,22 @@ export class AdminService {
     return this.prisma.setting.findMany({ orderBy: { key: 'asc' } });
   }
 
+  async companyProfile() {
+    const keys = ['company.nameAr', 'company.nameEn', 'company.address', 'company.phone', 'company.taxNumber', 'company.logo', 'vat.enabled', 'vat.rate'];
+    const rows = await this.prisma.setting.findMany({ where: { key: { in: keys } } });
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    return {
+      nameAr: String(map.get('company.nameAr') ?? ''),
+      nameEn: String(map.get('company.nameEn') ?? ''),
+      address: String(map.get('company.address') ?? ''),
+      phone: String(map.get('company.phone') ?? ''),
+      taxNumber: String(map.get('company.taxNumber') ?? ''),
+      logo: String(map.get('company.logo') ?? ''),
+      vatEnabled: map.get('vat.enabled') === true,
+      vatRate: Number(map.get('vat.rate') ?? 0.14) || 0.14,
+    };
+  }
+
   async updateSettings(items: SettingInput[], actorId: string) {
     if (items.length === 0) return [];
     for (const item of items) {

@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma, WarehouseType } from '@prisma/client';
 import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -87,5 +88,21 @@ export class WarehousesService {
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return w;
+  }
+
+  /** Deletes an empty warehouse; a warehouse with stock/history is deactivated instead. */
+  async remove(id: string, actor: AuthUser) {
+    const existing = await this.prisma.warehouse.findUnique({ where: { id } });
+    if (!existing || (branchScope(actor) && existing.branchId !== branchScope(actor))) throw new NotFoundException('Warehouse not found');
+    try {
+      await this.prisma.warehouse.delete({ where: { id } });
+      await this.audit.record({ userId: actor.id, action: 'DELETE', entity: 'Warehouse', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.warehouse.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({ userId: actor.id, action: 'DEACTIVATE', entity: 'Warehouse', entityId: id, oldData: { code: existing.code } });
+      return { deleted: false, deactivated: true };
+    }
   }
 }

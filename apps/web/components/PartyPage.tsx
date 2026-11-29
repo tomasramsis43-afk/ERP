@@ -8,6 +8,7 @@ import { useApi, useOptions, useUrlParam } from '@/lib/hooks';
 import { formatMoney } from '@/lib/format';
 import { Icon } from './Icon';
 import { VisitsTab } from './VisitsTab';
+import { CompanyProfile, printReportDocument } from './PrintTemplates';
 
 type Kind = 'customers' | 'suppliers';
 
@@ -34,6 +35,7 @@ interface StatementRow {
   entryId: string;
   entryNumber: number;
   entryDate: string;
+  createdAt?: string;
   description: string;
   debit: string;
   credit: string;
@@ -158,6 +160,16 @@ export function PartyPage({ kind }: { kind: Kind }) {
         },
       ]}
       fields={fields}
+      canDelete
+      deleteMessage={(r) => isCustomer
+        ? tr(
+            `سيتم حذف العميل «${r.nameAr}» إن لم تكن له فواتير أو حركات، وإلا فسيتم إيقافه للحفاظ على كشف الحساب.`,
+            `Customer "${r.nameAr}" is deleted when they have no invoices or ledger history; otherwise they are deactivated so the statement stays intact.`,
+          )
+        : tr(
+            `سيتم حذف المورد «${r.nameAr}» إن لم تكن له فواتير أو حركات، وإلا فسيتم إيقافه للحفاظ على كشف الحساب.`,
+            `Supplier "${r.nameAr}" is deleted when they have no invoices or ledger history; otherwise they are deactivated so the statement stays intact.`,
+          )}
       createLabel={isCustomer ? tr('عميل جديد', 'New customer') : tr('مورد جديد', 'New supplier')}
       detailTitle={(r) => `${r.code} · ${lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr}`}
       initialDetailId={initialDetailId}
@@ -177,6 +189,7 @@ function PartyDetail({ kind, party }: { kind: Kind; party: Party }) {
   const [tab, setTab] = useState<'info' | 'statement' | 'aging' | 'visits'>('info');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const company = useApi<CompanyProfile>('company-profile');
   const qs = useMemo(() => {
     const p = new URLSearchParams();
     if (from) p.set('from', from);
@@ -245,10 +258,49 @@ function PartyDetail({ kind, party }: { kind: Kind; party: Party }) {
             </label>
             <div className="spacer" />
             {statement.data ? (
-              <span className="muted">
-                {tr('الرصيد الافتتاحي', 'Opening')}: <Money value={statement.data.openingBalance} /> · {tr('الختامي', 'Closing')}:{' '}
-                <Money value={statement.data.closingBalance} bold />
-              </span>
+              <>
+                <span className="muted">
+                  {tr('الرصيد الافتتاحي', 'Opening')}: <Money value={statement.data.openingBalance} /> · {tr('الختامي', 'Closing')}:{' '}
+                  <Money value={statement.data.closingBalance} bold />
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="print"
+                  onClick={() =>
+                    printReportDocument(
+                      {
+                        title: `${tr('كشف حساب', 'Account Statement')}: ${party.code} · ${party.nameAr}`,
+                        subtitle: `${from || '—'} → ${to || '—'}`,
+                        summary: [
+                          { label: tr('الرصيد الافتتاحي', 'Opening'), value: statement.data!.openingBalance },
+                          { label: tr('الرصيد الختامي', 'Closing'), value: statement.data!.closingBalance },
+                        ],
+                        columns: [
+                          { header: tr('التاريخ والوقت', 'Date & Time') },
+                          { header: tr('القيد', 'Entry') },
+                          { header: tr('البيان', 'Description') },
+                          { header: tr('مدين', 'Debit'), align: 'end' },
+                          { header: tr('دائن', 'Credit'), align: 'end' },
+                          { header: tr('الرصيد', 'Balance'), align: 'end' },
+                        ],
+                        rows: statement.data!.rows.map((r) => [
+                          r.createdAt ? new Date(r.createdAt).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : r.entryDate.slice(0, 10),
+                          `#${r.entryNumber}`,
+                          r.description,
+                          r.debit,
+                          r.credit,
+                          r.balance,
+                        ]),
+                      },
+                      company.data,
+                      lang,
+                    )
+                  }
+                >
+                  {tr('طباعة', 'Print')}
+                </Button>
+              </>
             ) : null}
           </div>
           <ErrorNote error={statement.error} />
@@ -257,7 +309,7 @@ function PartyDetail({ kind, party }: { kind: Kind; party: Party }) {
             <Card>
               <DataTable<StatementRow>
                 columns={[
-                  { key: 'date', header: tr('التاريخ', 'Date'), render: (r) => <DateText value={r.entryDate} />, width: '110px' },
+                  { key: 'date', header: tr('التاريخ والوقت', 'Date & Time'), render: (r) => <DateText value={r.createdAt ?? r.entryDate} time={Boolean(r.createdAt)} />, width: '160px' },
                   { key: 'no', header: tr('القيد', 'Entry'), render: (r) => <span className="mono">#{r.entryNumber}</span>, width: '80px' },
                   { key: 'desc', header: tr('البيان', 'Description'), render: (r) => r.description },
                   { key: 'debit', header: tr('مدين', 'Debit'), align: 'end', render: (r) => <Money value={r.debit} /> },

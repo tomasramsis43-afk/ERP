@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -85,6 +85,13 @@ export class RepresentativesController {
   @RequirePermissions('representatives:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRepresentativeDto, @CurrentUser() u: AuthUser) {
     return this.reps.update(id, dto, u.id);
+  }
+
+  /** Deletes a representative with no history and an empty custody; otherwise deactivates them. */
+  @Delete(':id')
+  @RequirePermissions('representatives:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.reps.remove(id, u.id);
   }
 
   // ---- daily closing: a representative may only touch their own (enforced in the service) ----

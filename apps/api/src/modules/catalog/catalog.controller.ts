@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -70,6 +70,13 @@ export class CatalogController {
   @RequirePermissions('products:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProductDto, @CurrentUser() u: AuthUser) {
     return this.products.update(id, dto, u.id);
+  }
+
+  /** Hard-deletes an unused product; a product with history is deactivated instead. */
+  @Delete('products/:id')
+  @RequirePermissions('products:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.products.remove(id, u.id);
   }
 
   @Get('products/:id/customer-prices')

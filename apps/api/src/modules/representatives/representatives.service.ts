@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -68,6 +69,27 @@ export class RepresentativesService {
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return rep;
+  }
+
+  /** Deletes a representative with no history and an empty custody; otherwise deactivates them. */
+  async remove(id: string, actorId: string) {
+    const existing = await this.prisma.representative.findUnique({
+      where: { id },
+      include: { financialAccount: { select: { glAccountId: true } } },
+    });
+    if (!existing) throw new NotFoundException('Representative not found');
+    const balance = await this.financial.glBalance(existing.financialAccount.glAccountId);
+    if (!balance.isZero()) throw new ConflictException('Close the representative\'s day and settle the custody balance first');
+    try {
+      await this.prisma.representative.delete({ where: { id } });
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'Representative', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.representative.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({ userId: actorId, action: 'DEACTIVATE', entity: 'Representative', entityId: id, oldData: { code: existing.code } });
+      return { deleted: false, deactivated: true };
+    }
   }
 
   async list(p: PageParams, q?: string) {
