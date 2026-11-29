@@ -226,13 +226,45 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     );
   }
 
+  /**
+   * Models without their own branch that inherit it from a parent relation. Chains are followed
+   * (CommissionEntry -> Representative -> FinancialAccount). Every listed relation is OR-ed, so a
+   * Voucher is visible from either the source or the destination cashbox.
+   */
+  private static readonly BRANCH_PARENTS: Record<string, string[]> = {
+    Voucher: ['financialAccount', 'toFinancialAccount'],
+    Cheque: ['financialAccount'],
+    CashboxClosing: ['financialAccount'],
+    BankReconciliation: ['financialAccount'],
+    ReconciledLine: ['reconciliation'],
+    Representative: ['financialAccount'],
+    CommissionEntry: ['representative'],
+    RepClosing: ['representative'],
+    RepClosingLine: ['closing'],
+    JournalLine: ['entry'],
+    PayrollLine: ['run'],
+    EmployeeAdvance: ['employee'],
+    Attendance: ['employee'],
+    LeaveRequest: ['employee'],
+  };
+
+  /** Models that carry their own `branchId` column (User is managed by its own service rules). */
+  private hasOwnBranch(model: string): boolean {
+    return model !== 'User' && !!this.model(model)?.fields.some((f) => f.name === 'branchId' && f.kind === 'scalar');
+  }
+
   /** Branch predicate for a model, or null when the model has no branch dimension. */
-  private branchWhere(model: string, branchId: string): DataObject | null {
+  private branchWhere(model: string, branchId: string, depth = 0): DataObject | null {
+    if (depth > 4) return null;
     if (model === 'Branch') return { id: branchId };
-    if (model === 'Warehouse') return { branchId };
-    const relations = this.warehouseRelations(model);
-    if (relations.length === 0) return null;
-    const filters = relations.map((relation) => ({ [relation.name]: { branchId } }));
+    if (this.hasOwnBranch(model)) return { branchId };
+    const filters: DataObject[] = this.warehouseRelations(model).map((relation) => ({ [relation.name]: { branchId } }));
+    for (const relation of PrismaService.BRANCH_PARENTS[model] ?? []) {
+      const field = this.model(model)?.fields.find((f) => f.kind === 'object' && f.name === relation);
+      const inner = field ? this.branchWhere(field.type, branchId, depth + 1) : null;
+      if (inner) filters.push({ [relation]: inner });
+    }
+    if (filters.length === 0) return null;
     return filters.length === 1 ? filters[0] : { OR: filters };
   }
 
@@ -241,9 +273,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     return branch ? { AND: [base, branch] } : base;
   }
 
-  /** A warehouse created by a branch user always belongs to that branch. */
+  /** A branch-owned record (warehouse, cashbox, journal entry, payroll run, employee) created by a branch user belongs to that branch. */
   private stampBranchCreate(data: unknown, model: string, branchId: string): void {
-    if (model !== 'Warehouse') return;
+    if (!this.hasOwnBranch(model)) return;
     for (const row of asObjects(data)) {
       if (row.branchId === undefined) row.branchId = branchId;
     }
@@ -271,11 +303,39 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         throw new ForbiddenException('A warehouse in this request belongs to another branch');
       }
     }
-    if (model === 'Warehouse') {
+    await this.assertFinancialAccountWrites(model, data, branchId, orgId);
+    if (this.hasOwnBranch(model)) {
       for (const row of asObjects(data)) {
         if (typeof row.branchId === 'string' && row.branchId !== branchId) {
-          throw new ForbiddenException('A warehouse can only belong to your branch');
+          throw new ForbiddenException('A record can only belong to your branch');
         }
+      }
+    }
+  }
+
+  /** A treasury document may only touch cashboxes of the actor's branch; a transfer may end in another branch. */
+  private async assertFinancialAccountWrites(model: string, data: unknown, branchId: string, orgId: string): Promise<void> {
+    const own = new Set<string>();
+    const destinations = new Set<string>();
+    const scalars = (this.model(model)?.fields ?? [])
+      .filter((f) => f.kind === 'scalar' && f.name.toLowerCase().endsWith('financialaccountid'))
+      .map((f) => f.name);
+    for (const row of asObjects(data)) {
+      for (const name of scalars) {
+        const value = row[name];
+        if (typeof value !== 'string') continue;
+        (model === 'Voucher' && name === 'toFinancialAccountId' ? destinations : own).add(value);
+      }
+    }
+    const ids = [...own, ...destinations];
+    if (ids.length === 0) return;
+    const rows = await this.$queryRaw<{ id: string; branchId: string | null }[]>`
+      SELECT "id", "branchId" FROM "FinancialAccount"
+      WHERE "id" IN (${Prisma.join(ids)}) AND "organizationId" = ${orgId}`;
+    if (rows.length !== new Set(ids).size) throw new ForbiddenException('A cashbox in this request belongs to another organization');
+    for (const id of own) {
+      if (rows.find((r) => r.id === id)?.branchId !== branchId) {
+        throw new ForbiddenException('A cashbox in this request belongs to another branch');
       }
     }
   }

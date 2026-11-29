@@ -60,6 +60,32 @@ describe('PrismaService branch scoping', () => {
     });
   });
 
+  it('scopes treasury, ledger and HR records to the actor branch', () => {
+    expect(service['branchWhere']('FinancialAccount', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('JournalEntry', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('PayrollRun', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('Employee', 'b1')).toEqual({ branchId: 'b1' });
+  });
+
+  it('inherits the branch through parent relations', () => {
+    expect(service['branchWhere']('JournalLine', 'b1')).toEqual({ entry: { branchId: 'b1' } });
+    expect(service['branchWhere']('Cheque', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
+    expect(service['branchWhere']('Voucher', 'b1')).toEqual({
+      OR: [{ financialAccount: { branchId: 'b1' } }, { toFinancialAccount: { branchId: 'b1' } }],
+    });
+    expect(service['branchWhere']('PayrollLine', 'b1')).toEqual({ run: { branchId: 'b1' } });
+    expect(service['branchWhere']('Attendance', 'b1')).toEqual({ employee: { branchId: 'b1' } });
+    expect(service['branchWhere']('CommissionEntry', 'b1')).toEqual({
+      representative: { financialAccount: { branchId: 'b1' } },
+    });
+  });
+
+  it('stamps the actor branch on branch-owned records', () => {
+    const row: Record<string, unknown> = {};
+    service['stampBranchCreate'](row, 'JournalEntry', 'b1');
+    expect(row.branchId).toBe('b1');
+  });
+
   it('leaves organization-wide master data unrestricted', () => {
     expect(service['branchWhere']('Customer', 'b1')).toBeNull();
     expect(service['branchWhere']('Product', 'b1')).toBeNull();

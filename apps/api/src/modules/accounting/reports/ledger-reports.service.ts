@@ -96,6 +96,9 @@ export class LedgerReportsService {
     // Raw SQL bypasses Prisma middleware, so the tenant predicate must be added explicitly.
     const tenantId = await this.prisma.tenantId();
     const tenantFilter = tenantId ? Prisma.sql`AND l."organizationId" = ${tenantId}` : Prisma.empty;
+    // Branch users only see ledger lines of entries posted by their own branch.
+    const branchId = this.prisma.branchId();
+    const branchFilter = branchId ? Prisma.sql`AND e."branchId" = ${branchId}` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<LedgerRaw[]>`
       SELECT * FROM (
         SELECT l."id", e."id" AS "entryId", e."number" AS "entryNumber", e."entryDate",
@@ -105,7 +108,7 @@ export class LedgerReportsService {
         FROM "JournalLine" l
         JOIN "JournalEntry" e ON e."id" = l."entryId"
         WHERE l."accountId" = ${accountId} AND e."status" = 'POSTED' AND e."entryDate" <= ${to}
-        ${tenantFilter}
+        ${tenantFilter} ${branchFilter}
       ) t
       WHERE t."entryDate" >= ${from}
       ORDER BY t."entryDate", t."entryNumber", t."id"
