@@ -56,14 +56,28 @@ export class StockService {
     const unique = [...new Map(pairs.map((p) => [`${p.warehouseId}:${p.productId}`, p])).values()].sort((a, b) =>
       `${a.warehouseId}:${a.productId}`.localeCompare(`${b.warehouseId}:${b.productId}`),
     );
+    // Raw SQL bypasses the tenant middleware, so the organization is stamped explicitly from the
+    // warehouse. Without it a non-default tenant's balance would silently land in the default org
+    // and the stock would look empty to its owner.
+    const orgByWarehouse = await this.organizationByWarehouse(tx, unique.map((p) => p.warehouseId));
     for (const p of unique) {
-      await tx.$executeRaw`INSERT INTO "StockBalance" ("warehouseId", "productId", "quantity")
-        VALUES (${p.warehouseId}, ${p.productId}, 0) ON CONFLICT ("warehouseId", "productId") DO NOTHING`;
+      await tx.$executeRaw`INSERT INTO "StockBalance" ("organizationId", "warehouseId", "productId", "quantity")
+        VALUES (${orgByWarehouse.get(p.warehouseId) ?? null}::text, ${p.warehouseId}, ${p.productId}, 0)
+        ON CONFLICT ("warehouseId", "productId") DO NOTHING`;
     }
     for (const p of unique) {
       await tx.$queryRaw`SELECT 1 FROM "StockBalance"
         WHERE "warehouseId" = ${p.warehouseId} AND "productId" = ${p.productId} FOR UPDATE`;
     }
+  }
+
+  /** Organization that owns each warehouse (used by the raw-SQL balance writes). */
+  private async organizationByWarehouse(tx: Tx, warehouseIds: string[]): Promise<Map<string, string | null>> {
+    const ids = [...new Set(warehouseIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await tx.$queryRaw<{ id: string; organizationId: string | null }[]>`
+      SELECT "id", "organizationId" FROM "Warehouse" WHERE "id" IN (${Prisma.join(ids)})`;
+    return new Map(rows.map((r) => [r.id, r.organizationId]));
   }
 
   async apply(tx: Tx, input: ApplyMovementInput) {
@@ -88,10 +102,11 @@ export class StockService {
     if (input.direction === 'IN') {
       unitCost = input.unitCost ? dec(input.unitCost) : avgCost;
       if (input.type !== 'TRANSFER_IN') await this.updateAverageCost(tx, input.productId, avgCost, qty, unitCost);
-      await tx.$executeRaw`INSERT INTO "StockBalance" ("warehouseId", "productId", "quantity")
-        VALUES (${input.warehouseId}, ${input.productId}, ${qty.toFixed(4)}::numeric)
+      await tx.$executeRaw`INSERT INTO "StockBalance" ("organizationId", "warehouseId", "productId", "quantity")
+        VALUES (${warehouse.organizationId ?? null}::text, ${input.warehouseId}, ${input.productId}, ${qty.toFixed(4)}::numeric)
         ON CONFLICT ("warehouseId", "productId")
-        DO UPDATE SET "quantity" = "StockBalance"."quantity" + EXCLUDED."quantity"`;
+        DO UPDATE SET "quantity" = "StockBalance"."quantity" + EXCLUDED."quantity",
+          "organizationId" = COALESCE("StockBalance"."organizationId", EXCLUDED."organizationId")`;
       await tx.stockLayer.create({
         data: {
           productId: input.productId,

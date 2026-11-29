@@ -11,21 +11,21 @@ export class PortalService {
 
   async register(email: string, password: string, customerCode: string, phone: string) {
     // Public registration must resolve the tenant from the customer code before any scoped query.
-    const customer = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+    const customer = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.prisma.customer.findUnique({ where: { code: customerCode } }),
     );
     if (!customer || !customer.isActive) throw new BadRequestException('Customer not found');
     if (customer.phone && customer.phone !== phone) throw new BadRequestException('Phone does not match customer record');
-    const existing = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+    const existing = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
     );
     if (existing) throw new BadRequestException('Email already in use');
-    const role = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+    const role = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.prisma.role.findUnique({ where: { code: 'PORTAL_CUSTOMER' } }),
     );
     if (!role) throw new BadRequestException('Portal role not configured');
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await tenantStorage.run({ organizationId: customer.organizationId, bypass: false }, () =>
+    const user = await tenantStorage.run({ organizationId: customer.organizationId, bypass: false }, async () =>
       this.prisma.user.create({
         data: {
           email: email.toLowerCase(),

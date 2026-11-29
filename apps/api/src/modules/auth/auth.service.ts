@@ -45,7 +45,7 @@ export class AuthService {
 
   /** Authentication lookups must see users across organizations before a tenant context exists. */
   private withoutTenant<T>(work: () => Promise<T>): Promise<T> {
-    return tenantStorage.run({ organizationId: null, bypass: true }, work);
+    return tenantStorage.run({ organizationId: null, bypass: true }, async () => work());
   }
 
   /** Loads the user with flattened roles and permissions; null if inactive/missing. */
@@ -64,7 +64,7 @@ export class AuthService {
 
   async login(email: string, password: string, client: ClientInfo): Promise<TokenPair> {
     const key = email.toLowerCase();
-    const state = await this.prisma.loginAttempt.findUnique({ where: { email: key } });
+    const state = await this.withoutTenant(() => this.prisma.loginAttempt.findUnique({ where: { email: key } }));
     const lockUntil = state?.lockedUntil ?? null;
     if (lockUntil && lockUntil.getTime() > Date.now()) {
       const minutes = Math.ceil((lockUntil.getTime() - Date.now()) / 60_000);
@@ -80,18 +80,22 @@ export class AuthService {
       const priorCount = lockUntil ? 0 : (state?.failedCount ?? 0);
       const failedCount = priorCount + 1;
       const nextLock = failedCount >= AuthService.MAX_ATTEMPTS ? new Date(Date.now() + AuthService.LOCKOUT_MS) : null;
-      await this.prisma.loginAttempt.upsert({
-        where: { email: key },
-        update: { failedCount, lockedUntil: nextLock },
-        create: { email: key, failedCount, lockedUntil: nextLock },
+      await this.withoutTenant(async () => {
+        await this.prisma.loginAttempt.upsert({
+          where: { email: key },
+          update: { failedCount, lockedUntil: nextLock },
+          create: { email: key, failedCount, lockedUntil: nextLock },
+        });
       });
       await this.audit.record({ action: 'LOGIN_FAILED', entity: 'User', newData: { email }, ...client });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     // Success: clear failed attempts.
-    await this.prisma.loginAttempt.deleteMany({ where: { email: key } });
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.withoutTenant(async () => {
+      await this.prisma.loginAttempt.deleteMany({ where: { email: key } });
+      await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    });
     await this.audit.record({ userId: user.id, action: 'LOGIN', entity: 'User', entityId: user.id, ...client });
     return this.issueTokens(user.id, user.email, client);
   }
@@ -153,7 +157,7 @@ export class AuthService {
     if (!user || !user.isActive) throw new BadRequestException('User not found');
     if (newPassword.length < 8) throw new BadRequestException('Password must be at least 8 characters');
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await this.withoutTenant(() => this.prisma.$transaction([
+    await this.withoutTenant(async () => this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
       this.prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
       this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),

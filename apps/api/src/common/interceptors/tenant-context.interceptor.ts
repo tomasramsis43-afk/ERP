@@ -1,6 +1,6 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { AuthUser } from '../decorators/auth.decorators';
+import { AuthUser, branchScope } from '../decorators/auth.decorators';
 import { tenantStorage } from '../../database/tenant-context';
 
 /**
@@ -29,7 +29,7 @@ export class TenantContextInterceptor implements NestInterceptor {
       }));
     }
 
-    const ctx = { organizationId: user.organizationId ?? null, bypass };
+    const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
     return new Observable((subscriber) =>
       tenantStorage.run(ctx, () => next.handle().subscribe(subscriber)),
     );

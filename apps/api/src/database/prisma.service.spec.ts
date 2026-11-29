@@ -40,3 +40,54 @@ describe('PrismaService tenant query rewriting', () => {
     });
   });
 });
+
+describe('PrismaService branch scoping', () => {
+  const service = new PrismaService();
+
+  it('confines documents to the warehouses of the actor branch', () => {
+    expect(service['branchWhere']('SalesInvoice', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
+    expect(service['branchWhere']('StockMovement', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
+  });
+
+  it('scopes warehouses and branches directly', () => {
+    expect(service['branchWhere']('Warehouse', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('Branch', 'b1')).toEqual({ id: 'b1' });
+  });
+
+  it('matches either side of a stock transfer', () => {
+    expect(service['branchWhere']('StockTransfer', 'b1')).toEqual({
+      OR: [{ from: { branchId: 'b1' } }, { to: { branchId: 'b1' } }],
+    });
+  });
+
+  it('leaves organization-wide master data unrestricted', () => {
+    expect(service['branchWhere']('Customer', 'b1')).toBeNull();
+    expect(service['branchWhere']('Product', 'b1')).toBeNull();
+  });
+
+  it('combines the existing predicate with the branch predicate', () => {
+    expect(service['mergeWhere']({ id: 'x' }, { warehouse: { branchId: 'b1' } })).toEqual({
+      AND: [{ id: 'x' }, { warehouse: { branchId: 'b1' } }],
+    });
+    expect(service['mergeWhere']({ id: 'x' }, null)).toEqual({ id: 'x' });
+  });
+
+  it('collects warehouse ids from nested writes', () => {
+    const ids = new Set<string>();
+    service['collectWarehouseIds'](
+      'SalesInvoice',
+      {
+        warehouseId: 'w1',
+        lines: { create: [{ warehouseId: 'w2' }, { warehouseId: 'w3' }] },
+      },
+      ids,
+    );
+    expect([...ids].sort()).toEqual(['w1', 'w2', 'w3']);
+  });
+
+  it('collects a connected warehouse id on update', () => {
+    const ids = new Set<string>();
+    service['collectWarehouseIds']('SalesInvoice', { warehouse: { connect: { id: 'w9' } } }, ids);
+    expect([...ids]).toEqual(['w9']);
+  });
+});

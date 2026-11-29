@@ -45,10 +45,14 @@ export class AdminService {
     for (const item of items) {
       if (!/^[A-Za-z0-9._-]{1,80}$/.test(item.key)) throw new BadRequestException(`Invalid setting key: ${item.key}`);
     }
+    // Settings are per organization. The tenant middleware also scopes reads, but the upsert
+    // selector has to name the composite key explicitly.
+    const organizationId = await this.prisma.tenantId();
+    if (!organizationId) throw new BadRequestException('No organization context');
     const saved = await this.prisma.$transaction(
       items.map((i) =>
         this.prisma.setting.upsert({
-          where: { key: i.key },
+          where: { organizationId_key: { organizationId, key: i.key } },
           update: { value: i.value },
           create: { key: i.key, value: i.value },
         }),

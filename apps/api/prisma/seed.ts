@@ -103,7 +103,7 @@ async function seedAdmin(): Promise<void> {
   });
 }
 
-async function seedCurrencyAndSettings(): Promise<void> {
+async function seedCurrencyAndSettings(organizationId: string): Promise<void> {
   await prisma.currency.upsert({
     where: { code: 'EGP' },
     update: {},
@@ -117,7 +117,11 @@ async function seedCurrencyAndSettings(): Promise<void> {
     'ui.defaultLocale': process.env.DEFAULT_LOCALE ?? 'ar',
   };
   for (const [key, value] of Object.entries(settings)) {
-    await prisma.setting.upsert({ where: { key }, update: {}, create: { key, value: value as never } });
+    await prisma.setting.upsert({
+      where: { organizationId_key: { organizationId, key } },
+      update: {},
+      create: { key, value: value as never },
+    });
   }
 }
 
@@ -151,12 +155,12 @@ async function seedMainCashbox(): Promise<void> {
   });
 }
 
-async function seedFiscalPeriod(): Promise<void> {
+async function seedFiscalPeriod(organizationId: string): Promise<void> {
   const year = new Date().getUTCFullYear();
   const startDate = new Date(Date.UTC(year, 0, 1));
   const endDate = new Date(Date.UTC(year, 11, 31));
   await prisma.fiscalPeriod.upsert({
-    where: { startDate_endDate: { startDate, endDate } },
+    where: { organizationId_startDate_endDate: { organizationId, startDate, endDate } },
     update: {},
     create: { name: `FY ${year}`, startDate, endDate },
   });
@@ -182,21 +186,23 @@ const FINGERPRINT_KEY = 'system.seedFingerprint';
 
 async function main(): Promise<void> {
   const fingerprint = seedFingerprint();
-  const stored = await prisma.setting.findUnique({ where: { key: FINGERPRINT_KEY } });
+  const stored = await prisma.setting.findFirst({ where: { key: FINGERPRINT_KEY } });
   if (stored && stored.value === fingerprint && process.env.SEED_FORCE !== 'true') {
     console.log('Seed already applied for this version, skipping');
     return;
   }
   await seedAccessControl();
   await seedMainBranch();
+  // The default organization is created by seedMainBranch.
+  const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   await seedAdmin();
-  await seedCurrencyAndSettings();
+  await seedCurrencyAndSettings(org.id);
   await seedChartOfAccounts();
   await seedMainCashbox();
-  await seedFiscalPeriod();
+  await seedFiscalPeriod(org.id);
   await applySqlFiles();
   await prisma.setting.upsert({
-    where: { key: FINGERPRINT_KEY },
+    where: { organizationId_key: { organizationId: org.id, key: FINGERPRINT_KEY } },
     update: { value: fingerprint },
     create: { key: FINGERPRINT_KEY, value: fingerprint },
   });

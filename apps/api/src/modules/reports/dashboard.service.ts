@@ -30,6 +30,12 @@ export class DashboardService {
     const tenantId = await this.prisma.tenantId();
     const stockTenant = tenantId ? Prisma.sql`AND b."organizationId" = ${tenantId}` : Prisma.empty;
     const productTenant = tenantId ? Prisma.sql`AND p."organizationId" = ${tenantId}` : Prisma.empty;
+    // Branch-scoped users must not see another branch's stock value in the dashboard either.
+    const branchId = this.prisma.branchId();
+    const stockBranch = branchId
+      ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${branchId})`
+      : Prisma.empty;
+    const stockBranchJoin = stockBranch;
 
     const [salesToday, salesMonth, purchasesMonth, trendRows, prevTrendRows, topCustomers, topProducts, cash, receivable, payable, inventory, lowStock, cheques, salesYesterday, salesPrevMonth, purchasesPrevMonth, paymentMix, topReps] =
       await Promise.all([
@@ -69,11 +75,11 @@ export class DashboardService {
         this.prisma.$queryRaw<{ value: string }[]>`
           SELECT COALESCE(SUM(b."quantity" * p."avgCost"), 0)::text AS value
           FROM "StockBalance" b JOIN "Product" p ON p."id" = b."productId"
-          WHERE TRUE ${stockTenant}`,
+          WHERE TRUE ${stockTenant} ${stockBranch}`,
         this.prisma.$queryRaw<{ count: bigint }[]>`
           SELECT COUNT(*) AS count FROM (
             SELECT p."id" FROM "Product" p
-            LEFT JOIN "StockBalance" b ON b."productId" = p."id"
+            LEFT JOIN "StockBalance" b ON b."productId" = p."id" ${stockBranchJoin}
             WHERE p."isActive" = true AND p."reorderLevel" > 0 ${productTenant}
             GROUP BY p."id", p."reorderLevel"
             HAVING COALESCE(SUM(b."quantity"), 0) < p."reorderLevel") t`,

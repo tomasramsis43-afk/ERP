@@ -90,7 +90,7 @@ export class InventoryReportsService {
   }
 
   private async valuationMethod(): Promise<'FIFO' | 'WEIGHTED_AVERAGE'> {
-    const setting = await this.prisma.setting.findUnique({ where: { key: 'inventory.valuationMethod' } });
+    const setting = await this.prisma.setting.findFirst({ where: { key: 'inventory.valuationMethod' } });
     const value = typeof setting?.value === 'string' ? setting.value.toUpperCase() : '';
     return value === 'FIFO' ? 'FIFO' : 'WEIGHTED_AVERAGE';
   }

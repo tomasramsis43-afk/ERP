@@ -99,18 +99,6 @@ d('security (requires seeded PostgreSQL)', () => {
     await http.get('/accounting/reports/trial-balance').set(bearer(t)).expect(403);
   });
 
-  // Uses a disposable account: lockout is persistent, so the seeded admin must never be locked.
-  it('brute-force login attempts are throttled and never reveal whether the email exists', async () => {
-    const unknown = await http.post('/auth/login').send({ email: `nobody-${uid()}@test.local`, password: 'whatever-123' });
-    const wrong = await http.post('/auth/login').send({ email: bruteEmail, password: 'wrong-password-123' });
-    expect(unknown.status).toBe(401);
-    expect(wrong.status).toBe(401);
-    expect(unknown.body.message).toBe(wrong.body.message);
-    const codes: number[] = [];
-    for (let i = 0; i < 14; i++) codes.push((await http.post('/auth/login').send({ email: bruteEmail, password: `wrong-${i}-password` })).status);
-    expect(codes).toContain(429);
-  });
-
   it('password reset never hands the token to the caller', async () => {
     const email = `reset-${uid()}@test.local`;
     await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Reset', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
@@ -143,7 +131,7 @@ d('security (requires seeded PostgreSQL)', () => {
     await http
       .post('/roles')
       .set(bearer(t))
-      .send({ code: `ESCALATED_${uid().toUpperCase()}`, nameAr: 'x', nameEn: 'x', permissionCodes: ['users:create', 'accounting:approve'] })
+      .send({ code: `ESCALATED_${uid().toUpperCase()}`, nameAr: 'xx', nameEn: 'xx', permissionCodes: ['users:create', 'accounting:approve'] })
       .expect(403);
     // A normal account can still be created with a role it may hand out.
     await http
@@ -158,4 +146,17 @@ d('security (requires seeded PostgreSQL)', () => {
     const me = await http.get('/auth/me').set(bearer(admin)).expect(200);
     await http.patch(`/users/${me.body.id}/status`).set(bearer(admin)).send({ isActive: false, reason: 'self test' }).expect(403);
   });
+
+  // Uses a disposable account: lockout is persistent, so the seeded admin must never be locked.
+  it('brute-force login attempts are throttled and never reveal whether the email exists', async () => {
+    const unknown = await http.post('/auth/login').send({ email: `nobody-${uid()}@test.local`, password: 'whatever-123' });
+    const wrong = await http.post('/auth/login').send({ email: bruteEmail, password: 'wrong-password-123' });
+    expect(unknown.status).toBe(401);
+    expect(wrong.status).toBe(401);
+    expect(unknown.body.message).toBe(wrong.body.message);
+    const codes: number[] = [];
+    for (let i = 0; i < 14; i++) codes.push((await http.post('/auth/login').send({ email: bruteEmail, password: `wrong-${i}-password` })).status);
+    expect(codes).toContain(429);
+  });
+
 });

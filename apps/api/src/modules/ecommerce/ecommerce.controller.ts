@@ -49,7 +49,7 @@ export class EcommerceController {
     if (!req.rawBody) throw new BadRequestException('Raw webhook body unavailable');
 
     // The caller is unauthenticated, so resolve the connection across tenants.
-    const connection = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+    const connection = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.svc.findConnection(connectionId),
     );
     if (!connection || !connection.isActive || !connection.webhookSecret) {
@@ -62,7 +62,7 @@ export class EcommerceController {
     }
 
     // Import with the connection's tenant so created customers/invoices are scoped correctly.
-    return tenantStorage.run({ organizationId: connection.organizationId, bypass: false }, () =>
+    return tenantStorage.run({ organizationId: connection.organizationId, bypass: false }, async () =>
       this.svc.importOrder(connectionId, body),
     );
   }
