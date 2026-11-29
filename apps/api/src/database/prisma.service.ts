@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { tenantStorage } from './tenant-context';
 
@@ -52,9 +52,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
       const args = cloneArgs(params.args ?? {}) as DataObject;
       const action = params.action;
+      const branchId = ctx?.branchId ?? null;
+      const branch = branchId ? this.branchWhere(params.model, branchId) : null;
 
       if (READ_MANY.has(action)) {
-        args.where = { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId };
+        args.where = this.mergeWhere({ ...(asObjects(args.where)[0] ?? {}), organizationId: orgId }, branch);
         return next({ ...params, args });
       }
 
@@ -63,24 +65,33 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         const found = await next({
           ...params,
           action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: { ...flat, organizationId: orgId } },
+          args: { ...args, where: this.mergeWhere({ ...flat, organizationId: orgId }, branch) },
         });
         return found;
       }
 
       if (action === 'create') {
         this.stampCreate(args.data, params.model, orgId);
+        if (branchId) {
+          this.stampBranchCreate(args.data, params.model, branchId);
+          await this.assertBranchWrites(params.model, args.data, branchId, orgId);
+        }
         return next({ ...params, args });
       }
 
       if (action === 'createMany' || action === 'createManyAndReturn') {
         this.stampCreate(args.data, params.model, orgId);
+        if (branchId) {
+          this.stampBranchCreate(args.data, params.model, branchId);
+          await this.assertBranchWrites(params.model, args.data, branchId, orgId);
+        }
         return next({ ...params, args });
       }
 
       if (WRITE_MANY.has(action)) {
-        args.where = { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId };
+        args.where = this.mergeWhere({ ...(asObjects(args.where)[0] ?? {}), organizationId: orgId }, branch);
         this.stampNestedWrites(args.data, params.model, orgId);
+        if (branchId) await this.assertBranchWrites(params.model, args.data, branchId, orgId);
         return next({ ...params, args });
       }
 
@@ -89,7 +100,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         const owned = await next({
           ...params,
           action: 'findFirst',
-          args: { where: { ...uniqueWhere, organizationId: orgId } },
+          args: { where: this.mergeWhere({ ...uniqueWhere, organizationId: orgId }, branch) },
         });
 
         if (action === 'upsert') {
@@ -98,14 +109,20 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           // convert to an explicitly stamped create once ownership is established.
           if (!owned) {
             this.stampCreate(args.create, params.model, orgId);
+            if (branchId) {
+              this.stampBranchCreate(args.create, params.model, branchId);
+              await this.assertBranchWrites(params.model, args.create, branchId, orgId);
+            }
             return next({ ...params, action: 'create', args: upsertCreateArgs(args) });
           }
           this.stampNestedWrites(args.update, params.model, orgId);
+          if (branchId) await this.assertBranchWrites(params.model, args.update, branchId, orgId);
           return next({ ...params, args });
         }
 
         if (!owned) throw new NotFoundException('Record not found in this organization');
         this.stampNestedWrites(args.data, params.model, orgId);
+        if (branchId) await this.assertBranchWrites(params.model, args.data, branchId, orgId);
         return next({ ...params, args });
       }
 
@@ -190,11 +207,145 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
   }
 
+  // ---- branch isolation -------------------------------------------------
+  //
+  // Branch scoping is enforced on the same middleware layer as tenant scoping.
+  // A branch user is confined to the warehouses of their branch, and therefore
+  // to every document that references one. Ids cannot be swapped for another
+  // branch's ids: the predicate is appended to reads, and writes are checked
+  // before they run.
+
+  /** Relation fields that point at a Warehouse (warehouseId, fromWarehouseId, toWarehouseId, ...). */
+  private warehouseRelations(model: string) {
+    const definition = this.model(model);
+    if (!definition) return [];
+    return definition.fields.filter(
+      (field) =>
+        field.kind === 'object' &&
+        (field.relationFromFields ?? []).some((from) => from.toLowerCase().endsWith('warehouseid')),
+    );
+  }
+
+  /** Branch predicate for a model, or null when the model has no branch dimension. */
+  private branchWhere(model: string, branchId: string): DataObject | null {
+    if (model === 'Branch') return { id: branchId };
+    if (model === 'Warehouse') return { branchId };
+    const relations = this.warehouseRelations(model);
+    if (relations.length === 0) return null;
+    const filters = relations.map((relation) => ({ [relation.name]: { branchId } }));
+    return filters.length === 1 ? filters[0] : { OR: filters };
+  }
+
+  /** Combines an existing where with the branch predicate without dropping either side. */
+  private mergeWhere(base: DataObject, branch: DataObject | null): DataObject {
+    return branch ? { AND: [base, branch] } : base;
+  }
+
+  /** A warehouse created by a branch user always belongs to that branch. */
+  private stampBranchCreate(data: unknown, model: string, branchId: string): void {
+    if (model !== 'Warehouse') return;
+    for (const row of asObjects(data)) {
+      if (row.branchId === undefined) row.branchId = branchId;
+    }
+  }
+
+  /** Rejects a write that references a warehouse outside the actor's organization or branch. */
+  private async assertBranchWrites(model: string, data: unknown, branchId: string, orgId: string): Promise<void> {
+    if (model === 'Branch') throw new ForbiddenException('Branch-scoped users cannot create or modify branches');
+    const ids = new Set<string>();
+    this.collectWarehouseIds(model, data, ids);
+    if (ids.size > 0) {
+      const rows = await this.$queryRaw<{ id: string; branchId: string | null }[]>`
+        SELECT "id", "branchId" FROM "Warehouse"
+        WHERE "id" IN (${Prisma.join([...ids])}) AND "organizationId" = ${orgId}`;
+      if (rows.length !== ids.size) throw new ForbiddenException('A warehouse in this request belongs to another organization');
+      if (model === 'StockTransfer') {
+        // A transfer may end in another branch, but it must start in the actor's branch.
+        const sources = new Set<string>();
+        this.collectScalar(data, 'fromWarehouseId', sources);
+        for (const id of sources) {
+          const row = rows.find((r) => r.id === id);
+          if (!row || row.branchId !== branchId) throw new ForbiddenException('A stock transfer must start from your branch');
+        }
+      } else if (rows.some((r) => r.branchId !== branchId)) {
+        throw new ForbiddenException('A warehouse in this request belongs to another branch');
+      }
+    }
+    if (model === 'Warehouse') {
+      for (const row of asObjects(data)) {
+        if (typeof row.branchId === 'string' && row.branchId !== branchId) {
+          throw new ForbiddenException('A warehouse can only belong to your branch');
+        }
+      }
+    }
+  }
+
+  private collectScalar(data: unknown, field: string, out: Set<string>): void {
+    for (const row of asObjects(data)) {
+      const value = row[field];
+      if (typeof value === 'string') out.add(value);
+    }
+  }
+
+  /** Collects every warehouse id referenced by a (possibly nested) write payload. */
+  private collectWarehouseIds(model: string, data: unknown, out: Set<string>, depth = 0): void {
+    if (depth > MAX_RELATION_DEPTH || !data || typeof data !== 'object') return;
+    const definition = this.model(model);
+    if (!definition) return;
+    const warehouseScalars = new Set(
+      this.warehouseRelations(model).flatMap((relation) => relation.relationFromFields ?? []),
+    );
+    for (const row of asObjects(data)) {
+      for (const scalar of warehouseScalars) {
+        const value = row[scalar];
+        if (typeof value === 'string') out.add(value);
+      }
+      for (const [field, value] of Object.entries(row)) {
+        const relation = definition.fields.find((f) => f.kind === 'object' && f.name === field);
+        if (!relation || !value || typeof value !== 'object') continue;
+        const isWarehouseRelation = (relation.relationFromFields ?? []).some((from) =>
+          from.toLowerCase().endsWith('warehouseid'),
+        );
+        for (const operation of asObjects(value)) {
+          if (isWarehouseRelation) {
+            const connect = asObjects(operation.connect)[0];
+            if (typeof connect?.id === 'string') out.add(connect.id);
+            const set = asObjects(operation.set)[0];
+            if (typeof set?.id === 'string') out.add(set.id);
+          }
+          this.collectWarehouseIds(relation.type, operation.create, out, depth + 1);
+          this.collectWarehouseIds(relation.type, (operation.createMany as DataObject | undefined)?.data, out, depth + 1);
+          this.collectWarehouseIds(
+            relation.type,
+            (operation.createManyAndReturn as DataObject | undefined)?.data,
+            out,
+            depth + 1,
+          );
+          for (const item of asObjects(operation.connectOrCreate)) {
+            this.collectWarehouseIds(relation.type, item.create, out, depth + 1);
+          }
+          for (const item of asObjects(operation.upsert)) {
+            this.collectWarehouseIds(relation.type, item.create, out, depth + 1);
+            this.collectWarehouseIds(relation.type, item.update, out, depth + 1);
+          }
+          this.collectWarehouseIds(relation.type, operation.update, out, depth + 1);
+        }
+      }
+    }
+  }
+
   /** Tenant id for raw SQL queries that cannot go through the middleware. Null means explicit bypass. */
   async tenantId(): Promise<string | null> {
     const ctx = tenantStorage.getStore();
     if (ctx?.bypass) return null;
     return ctx?.organizationId ?? (await this.defaultOrgId());
+  }
+
+  /** Branch id for raw SQL queries that cannot go through the middleware. Null means every branch. */
+  branchId(): string | null {
+    const ctx = tenantStorage.getStore();
+    if (!ctx || ctx.bypass) return null;
+    return ctx.branchId ?? null;
   }
 
   /** Background jobs and seed scripts run without a request context; they use the default organization. */

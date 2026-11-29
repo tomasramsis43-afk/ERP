@@ -16,7 +16,7 @@ export class LeaveService {
   ) {}
 
   private async entitlement(): Promise<number> {
-    const s = await this.prisma.setting.findUnique({ where: { key: 'hr.annualLeaveDays' } });
+    const s = await this.prisma.setting.findFirst({ where: { key: 'hr.annualLeaveDays' } });
     return typeof s?.value === 'number' ? s.value : DEFAULT_ANNUAL_DAYS;
   }
 

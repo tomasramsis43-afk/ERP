@@ -85,7 +85,7 @@ export class SalesService {
   }
 
   private async createOnce(kind: SalesDocKind, dto: CreateSalesReturnDto, user: AuthUser) {
-    await this.assertPermissions(dto, user);
+    const discountThreshold = await this.assertPermissions(dto, user);
     const date = toDate(dto.invoiceDate);
     // A representative's documents are always their own (and, via repCustodyAccount, from their own van).
     const scope = await repScope(this.prisma, user);
@@ -119,7 +119,7 @@ export class SalesService {
       const original = kind === 'RETURN' && dto.originalInvoiceId ? await this.loadOriginal(tx, dto) : null;
 
       const order = dto.salesOrderId ? await this.loadOrder(tx, kind, dto, customer?.id, warehouse.id) : null;
-      const priced = await this.priceLines(tx, dto, warehouse, customer?.id, user, kind, order?.agreed);
+      const priced = await this.priceLines(tx, dto, warehouse, customer?.id, user, kind, order?.agreed, discountThreshold);
       if (order) await this.checkOrderQuantities(tx, order.id, priced);
       const subtotal = priced.reduce((a, l) => a.plus(l.lineGross), new Decimal(0));
       const discountTotal = priced.reduce((a, l) => a.plus(l.discount), new Decimal(0));
@@ -358,27 +358,22 @@ export class SalesService {
 
   // ---- internals ------------------------------------------------------
 
-  private async assertPermissions(dto: CreateSalesInvoiceDto, user: AuthUser): Promise<void> {
+  /**
+   * Permission checks that do not depend on prices. Returns the configured discount
+   * approval threshold so pricing can compare base-currency amounts.
+   */
+  private async assertPermissions(dto: CreateSalesInvoiceDto, user: AuthUser): Promise<number> {
     if (dto.paymentKind === 'CREDIT' && !user.permissions.includes('sales:credit_sale')) {
       throw new ForbiddenException('Credit sales require sales:credit_sale');
     }
     if (dto.lines.some((l) => l.discount && Number(l.discount) > 0) && !user.permissions.includes('sales:discount')) {
       throw new ForbiddenException('Discounts require sales:discount');
     }
-    // Large discounts (above the configured fraction of the line gross) need approval.
-    const threshold = await this.discountApprovalThreshold();
-    const needsApproval = dto.lines.some((l) => {
-      const gross = Number(l.quantity) * Number(l.unitPrice ?? 0);
-      const disc = Number(l.discount ?? 0);
-      return gross > 0 && disc / gross > threshold;
-    });
-    if (needsApproval && !user.permissions.includes('sales:approve_discount')) {
-      throw new ForbiddenException('Discounts above the approval threshold require sales:approve_discount');
-    }
+    return this.discountApprovalThreshold();
   }
 
   private async discountApprovalThreshold(): Promise<number> {
-    const setting = await this.prisma.setting.findUnique({ where: { key: 'sales.discountApprovalThreshold' } });
+    const setting = await this.prisma.setting.findFirst({ where: { key: 'sales.discountApprovalThreshold' } });
     const value = Number(setting?.value);
     return Number.isFinite(value) && value >= 0 ? value : 0.05;
   }
@@ -427,7 +422,8 @@ export class SalesService {
     customerId: string | undefined,
     user: AuthUser,
     kind: SalesDocKind,
-    agreed?: Map<string, Decimal>,
+    agreed: Map<string, Decimal> | undefined,
+    discountThreshold: number,
   ) {
     const whMap = new Map<string, { id: string; type: string }>([[headerWarehouse.id, headerWarehouse]]);
     const rate = dec(dto.exchangeRate ?? '1');
@@ -457,9 +453,12 @@ export class SalesService {
         ? await tx.customerPrice.findUnique({ where: { customerId_productId: { customerId, productId: l.productId } } })
         : null;
       const baseDefault = special?.price ?? (dto.priceList === 'WHOLESALE' ? product.wholesalePrice : product.retailPrice);
+      // Product prices are stored in the base currency, and so are the invoice and the ledger.
+      // A document in a foreign currency therefore keeps the base default as-is; only a price
+      // typed by the user is in the document currency and is converted.
       const defaultPrice = dec(baseDefault.toString()).times(factor);
 
-      let unitPrice = defaultPrice.times(rate);
+      let unitPrice = defaultPrice;
       if (l.unitPrice !== undefined) {
         unitPrice = dec(l.unitPrice).times(rate);
         const agreedPrice = agreed?.get(`${l.productId}|${l.unitId ?? ''}`);
@@ -468,8 +467,17 @@ export class SalesService {
         }
       }
       const lineGross = enteredQty.times(unitPrice);
-      const discount = dec(l.discount ?? '0');
+      // The discount is entered in the document currency, like the unit price.
+      const discount = dec(l.discount ?? '0').times(rate);
       if (discount.gt(lineGross)) throw new BadRequestException('Discount cannot exceed the line amount');
+      if (
+        kind === 'SALE' &&
+        lineGross.gt(0) &&
+        discount.div(lineGross).gt(discountThreshold) &&
+        !user.permissions.includes('sales:approve_discount')
+      ) {
+        throw new ForbiddenException('Discounts above the approval threshold require sales:approve_discount');
+      }
       if (kind === 'SALE' && unitPrice.lte(0)) throw new BadRequestException('Price must be greater than zero');
       out.push({
         productId: l.productId,

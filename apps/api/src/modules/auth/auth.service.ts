@@ -23,6 +23,12 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * A real bcrypt hash of a throwaway value. Comparing against it when the account does
+ * not exist keeps login timing (and therefore account existence) from leaking.
+ */
+const DUMMY_PASSWORD_HASH = '$2a$12$aPjnHNL9pFRGMcmKBhOc9.uJZzHYjjDZ5bvWfx3cjq.OY7KQGiDNq';
+
 @Injectable()
 export class AuthService {
   private readonly env = loadEnv();
@@ -39,7 +45,7 @@ export class AuthService {
 
   /** Authentication lookups must see users across organizations before a tenant context exists. */
   private withoutTenant<T>(work: () => Promise<T>): Promise<T> {
-    return tenantStorage.run({ organizationId: null, bypass: true }, work);
+    return tenantStorage.run({ organizationId: null, bypass: true }, async () => work());
   }
 
   /** Loads the user with flattened roles and permissions; null if inactive/missing. */
@@ -58,7 +64,7 @@ export class AuthService {
 
   async login(email: string, password: string, client: ClientInfo): Promise<TokenPair> {
     const key = email.toLowerCase();
-    const state = await this.prisma.loginAttempt.findUnique({ where: { email: key } });
+    const state = await this.withoutTenant(() => this.prisma.loginAttempt.findUnique({ where: { email: key } }));
     const lockUntil = state?.lockedUntil ?? null;
     if (lockUntil && lockUntil.getTime() > Date.now()) {
       const minutes = Math.ceil((lockUntil.getTime() - Date.now()) / 60_000);
@@ -66,24 +72,30 @@ export class AuthService {
     }
 
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { email: key } }));
-    const ok = user?.isActive && (await bcrypt.compare(password, user.passwordHash));
+    // Always run bcrypt (even for an unknown email) so the response time does not reveal which accounts exist.
+    const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    const ok = user?.isActive && passwordOk;
     if (!user || !ok) {
       // An expired lockout starts a fresh counter; a live one cannot be reached here.
       const priorCount = lockUntil ? 0 : (state?.failedCount ?? 0);
       const failedCount = priorCount + 1;
       const nextLock = failedCount >= AuthService.MAX_ATTEMPTS ? new Date(Date.now() + AuthService.LOCKOUT_MS) : null;
-      await this.prisma.loginAttempt.upsert({
-        where: { email: key },
-        update: { failedCount, lockedUntil: nextLock },
-        create: { email: key, failedCount, lockedUntil: nextLock },
+      await this.withoutTenant(async () => {
+        await this.prisma.loginAttempt.upsert({
+          where: { email: key },
+          update: { failedCount, lockedUntil: nextLock },
+          create: { email: key, failedCount, lockedUntil: nextLock },
+        });
       });
       await this.audit.record({ action: 'LOGIN_FAILED', entity: 'User', newData: { email }, ...client });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     // Success: clear failed attempts.
-    await this.prisma.loginAttempt.deleteMany({ where: { email: key } });
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.withoutTenant(async () => {
+      await this.prisma.loginAttempt.deleteMany({ where: { email: key } });
+      await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    });
     await this.audit.record({ userId: user.id, action: 'LOGIN', entity: 'User', entityId: user.id, ...client });
     return this.issueTokens(user.id, user.email, client);
   }
@@ -112,27 +124,40 @@ export class AuthService {
     });
   }
 
-  /** Generates a password-reset token (valid 1 hour). Email delivery is external. */
-  async forgotPassword(email: string): Promise<{ token: string; expiresAt: Date }> {
+  /**
+   * Generates a password-reset token (valid 1 hour) and stores only its SHA-256 hash.
+   *
+   * The token is deliberately NOT returned by the API: returning it would let any anonymous
+   * caller reset any account's password (including the system administrator). Delivery is the
+   * caller's job (email/SMS). `PASSWORD_RESET_EXPOSE_TOKEN=true` is honoured only outside
+   * production so local setups and automated tests can still complete the flow.
+   */
+  async forgotPassword(email: string): Promise<{ ok: true; token?: string; expiresAt?: Date }> {
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
+    const expiresAt = new Date(Date.now() + 3600_000);
     if (!user || !user.isActive) {
-      return { token: '', expiresAt: new Date(Date.now() + 3600_000) };
+      // Same shape and timing for unknown/disabled accounts: no account enumeration.
+      return { ok: true };
     }
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + 3600_000);
-    await this.prisma.passwordResetToken.create({ data: { userId: user.id, token, expiresAt } });
+    // Only the newest link stays valid.
+    await this.prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
+    await this.prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt } });
     await this.audit.record({ userId: user.id, action: 'FORGOT_PASSWORD', entity: 'User', entityId: user.id });
-    return { token, expiresAt };
+    if (process.env.PASSWORD_RESET_EXPOSE_TOKEN === 'true' && this.env.nodeEnv !== 'production') {
+      return { ok: true, token, expiresAt };
+    }
+    return { ok: true };
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
-    const rec = await this.withoutTenant(() => this.prisma.passwordResetToken.findUnique({ where: { token } }));
+    const rec = await this.withoutTenant(() => this.prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) } }));
     if (!rec || rec.usedAt || rec.expiresAt < new Date()) throw new BadRequestException('Invalid or expired reset token');
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: rec.userId } }));
     if (!user || !user.isActive) throw new BadRequestException('User not found');
     if (newPassword.length < 8) throw new BadRequestException('Password must be at least 8 characters');
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await this.withoutTenant(() => this.prisma.$transaction([
+    await this.withoutTenant(async () => this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
       this.prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
       this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),

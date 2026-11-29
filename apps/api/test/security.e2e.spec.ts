@@ -99,6 +99,54 @@ d('security (requires seeded PostgreSQL)', () => {
     await http.get('/accounting/reports/trial-balance').set(bearer(t)).expect(403);
   });
 
+  it('password reset never hands the token to the caller', async () => {
+    const email = `reset-${uid()}@test.local`;
+    await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Reset', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    const res = await http.post('/auth/forgot-password').send({ email }).expect(200);
+    expect(JSON.stringify(res.body)).not.toMatch(/token/i);
+    const unknown = await http.post('/auth/forgot-password').send({ email: `nobody-${uid()}@test.local` }).expect(200);
+    expect(unknown.body).toEqual(res.body);
+    // A guessed token cannot reset anything.
+    await http.post('/auth/reset-password').send({ token: 'x'.repeat(43), newPassword: 'another-password-123' }).expect(400);
+  });
+
+  it('a user manager cannot escalate to SYSTEM_ADMIN nor grant permissions it does not hold', async () => {
+    const roleCode = `USER_MANAGER_${uid().toUpperCase()}`;
+    const created = await http
+      .post('/roles')
+      .set(bearer(admin))
+      .send({ code: roleCode, nameAr: 'مدير مستخدمين', nameEn: 'User manager', permissionCodes: ['users:view', 'users:create', 'roles:view', 'roles:create', 'roles:update'] })
+      .expect(201);
+    const email = `um-${uid()}@test.local`;
+    await http.post('/users').set(bearer(admin)).send({ email, fullName: 'UM', password: 'long-password-123', roleCodes: [roleCode] }).expect(201);
+    const t = (await http.post('/auth/login').send({ email, password: 'long-password-123' }).expect(200)).body.accessToken;
+
+    // Handing out the system administrator role is refused.
+    await http
+      .post('/users')
+      .set(bearer(t))
+      .send({ email: `esc-${uid()}@test.local`, fullName: 'Esc', password: 'long-password-123', roleCodes: ['SYSTEM_ADMIN'] })
+      .expect(403);
+    // Granting permissions it does not hold is refused.
+    await http
+      .post('/roles')
+      .set(bearer(t))
+      .send({ code: `ESCALATED_${uid().toUpperCase()}`, nameAr: 'xx', nameEn: 'xx', permissionCodes: ['users:create', 'accounting:approve'] })
+      .expect(403);
+    // A normal account can still be created with a role it may hand out.
+    await http
+      .post('/users')
+      .set(bearer(t))
+      .send({ email: `ok-${uid()}@test.local`, fullName: 'Ok', password: 'long-password-123', roleCodes: [roleCode] })
+      .expect(201);
+    expect(created.body.id).toBeTruthy();
+  });
+
+  it('cannot deactivate your own account', async () => {
+    const me = await http.get('/auth/me').set(bearer(admin)).expect(200);
+    await http.patch(`/users/${me.body.id}/status`).set(bearer(admin)).send({ isActive: false, reason: 'self test' }).expect(403);
+  });
+
   // Uses a disposable account: lockout is persistent, so the seeded admin must never be locked.
   it('brute-force login attempts are throttled and never reveal whether the email exists', async () => {
     const unknown = await http.post('/auth/login').send({ email: `nobody-${uid()}@test.local`, password: 'whatever-123' });
@@ -110,4 +158,5 @@ d('security (requires seeded PostgreSQL)', () => {
     for (let i = 0; i < 14; i++) codes.push((await http.post('/auth/login').send({ email: bruteEmail, password: `wrong-${i}-password` })).status);
     expect(codes).toContain(429);
   });
+
 });

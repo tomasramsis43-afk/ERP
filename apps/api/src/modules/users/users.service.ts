@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { assertCanAssignRoles, isSystemAdmin } from '../../common/access-control';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -51,10 +52,16 @@ export class UsersService {
     if (await this.prisma.user.findUnique({ where: { email } })) {
       throw new ConflictException('Email already in use');
     }
-    const roles = await this.prisma.role.findMany({ where: { code: { in: dto.roleCodes } } });
+    const roles = await this.prisma.role.findMany({
+      where: { code: { in: dto.roleCodes } },
+      include: { permissions: { include: { permission: true } } },
+    });
     if (roles.length !== new Set(dto.roleCodes).size) {
       throw new NotFoundException('One or more roles do not exist');
     }
+    // No privilege escalation: only a system administrator can hand out SYSTEM_ADMIN, and
+    // nobody can grant permissions they do not hold themselves.
+    assertCanAssignRoles(actor, roles.map((r) => ({ code: r.code, permissions: r.permissions.map((p) => p.permission.code) })));
     const user = await this.prisma.user.create({
       data: {
         email,
@@ -78,8 +85,15 @@ export class UsersService {
   }
 
   async setActive(id: string, isActive: boolean, reason: string, actor: AuthUser) {
-    const existing = await this.prisma.user.findUnique({ where: { id }, select: { isActive: true, branchId: true } });
+    if (id === actor.id && !isActive) throw new ForbiddenException('You cannot deactivate your own account');
+    const existing = await this.prisma.user.findUnique({
+      where: { id },
+      select: { isActive: true, branchId: true, roles: { select: { role: { select: { code: true } } } } },
+    });
     if (!existing || (branchScope(actor) && existing.branchId !== branchScope(actor))) throw new NotFoundException('User not found');
+    // Only a system administrator may deactivate another system administrator.
+    const targetIsAdmin = existing.roles.some((r) => r.role.code === 'SYSTEM_ADMIN');
+    if (targetIsAdmin && !isSystemAdmin(actor)) throw new ForbiddenException('Only a system administrator can change another administrator');
     const user = await this.prisma.user.update({ where: { id }, data: { isActive }, select: PUBLIC_SELECT });
     await this.audit.record({
       userId: actor.id,

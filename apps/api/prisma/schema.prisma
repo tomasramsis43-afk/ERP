@@ -172,10 +172,15 @@ model Currency {
   isBase   Boolean @default(false)
 }
 
+/// Settings are per organization: two tenants can hold different VAT rates, thresholds, etc.
 model Setting {
-  key       String   @id
-  value     Json
-  updatedAt DateTime @updatedAt
+  /// Organization that owns this setting.
+  organizationId String   @default(dbgenerated("default_org_id()"))
+  key            String
+  value          Json
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, key])
 }
 
 enum PeriodStatus {
@@ -184,15 +189,17 @@ enum PeriodStatus {
 }
 
 model FiscalPeriod {
-  id        String       @id @default(uuid())
-  name      String
-  startDate DateTime     @db.Date
-  endDate   DateTime     @db.Date
-  status    PeriodStatus @default(OPEN)
+  id             String       @id @default(uuid())
+  /// Fiscal periods are per organization: closing December for one tenant must not close it for another.
+  organizationId String       @default(dbgenerated("default_org_id()"))
+  name           String
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  status         PeriodStatus @default(OPEN)
 
   entries JournalEntry[]
 
-  @@unique([startDate, endDate])
+  @@unique([organizationId, startDate, endDate])
 }
 
 enum AccountType {
@@ -1912,7 +1919,8 @@ model Organization {
 model PasswordResetToken {
   id        String   @id @default(uuid())
   userId    String
-  token     String   @unique
+  /// SHA-256 of the token sent to the user. The raw token is never stored.
+  tokenHash String   @unique
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())
