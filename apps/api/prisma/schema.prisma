@@ -20,14 +20,19 @@ model User {
   locale       String    @default("ar")
   lastLoginAt  DateTime?
   branchId     String?
+  partyType    String?
+  partyId      String?
+  organizationId String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   branch        Branch?       @relation(fields: [branchId], references: [id])
+  organization  Organization? @relation(fields: [organizationId], references: [id])
   roles         UserRole[]
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
   representative Representative?
+  passwordResetTokens PasswordResetToken[]
 
   @@index([isActive])
 }
@@ -50,10 +55,13 @@ model Branch {
   nameEn    String
   address   String?
   isActive  Boolean  @default(true)
+  organizationId String?
   createdAt DateTime @default(now())
 
   users      User[]
   warehouses Warehouse[]
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
 
   @@index([isActive])
 }
@@ -135,6 +143,8 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([userId, createdAt])
   @@index([createdAt])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -204,9 +214,15 @@ model Account {
   children Account[] @relation("AccountTree")
   lines    JournalLine[]
   recurringLines RecurringJournalLine[]
+  assets FixedAsset[] @relation("AssetAccount")
+  assetDepreciationExpenses FixedAsset[] @relation("AssetDepreciationExpenseAccount")
+  assetAccumulatedDepreciations FixedAsset[] @relation("AssetAccumulatedDepreciationAccount")
+  budgets Budget[]
 
   @@index([parentId])
   @@index([type])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum EntryStatus {
@@ -218,6 +234,9 @@ model JournalEntry {
   id             String      @id @default(uuid())
   number         Int         @unique @default(autoincrement())
   entryDate      DateTime    @db.Date
+  /// Presentation currency of the source document. All `JournalLine` amounts stay in the base currency (EGP).
+  currency       String      @default("EGP")
+  exchangeRate   Decimal     @default(1) @db.Decimal(18, 6)
   description    String
   status         EntryStatus @default(DRAFT)
   source         String      @default("MANUAL") // MANUAL | SALES_INVOICE | PURCHASE_INVOICE | ...
@@ -239,6 +258,8 @@ model JournalEntry {
   @@index([entryDate])
   @@index([source, sourceId])
   @@index([status])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model JournalLine {
@@ -258,6 +279,8 @@ model JournalLine {
   @@index([entryId])
   @@index([accountId])
   @@index([partyType, partyId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// A reusable balanced entry template posted on a schedule (rent, salaries, accruals...).
@@ -277,6 +300,8 @@ model RecurringJournal {
   lines RecurringJournalLine[]
 
   @@index([isActive, nextRunDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model RecurringJournalLine {
@@ -291,6 +316,8 @@ model RecurringJournalLine {
   account  Account          @relation(fields: [accountId], references: [id])
 
   @@index([templateId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -305,6 +332,8 @@ model Unit {
 
   baseProducts Product[]     @relation("ProductBaseUnit")
   productUnits ProductUnit[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model ProductCategory {
@@ -318,6 +347,8 @@ model ProductCategory {
   products Product[]
 
   @@index([parentId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Product {
@@ -360,6 +391,8 @@ model Product {
   @@index([nameEn])
   purchaseOrderLines PurchaseOrderLine[]
   salesOrderLines SalesOrderLine[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// Additional selling/buying units. factor = number of BASE units in one of this unit
@@ -375,6 +408,8 @@ model ProductUnit {
   unit    Unit    @relation(fields: [unitId], references: [id])
 
   @@unique([productId, unitId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model CustomerPrice {
@@ -387,6 +422,8 @@ model CustomerPrice {
   product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -424,6 +461,8 @@ model Customer {
   @@index([routeId])
   @@index([representativeId])
   salesOrders SalesOrder[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Supplier {
@@ -442,6 +481,8 @@ model Supplier {
 
   @@index([nameAr])
   purchaseOrders PurchaseOrder[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -472,9 +513,14 @@ model Warehouse {
   transfersTo   StockTransfer[] @relation("TransferTo")
   salesInvoices SalesInvoice[]
   purchaseInvoices PurchaseInvoice[]
+  salesInvoiceLines SalesInvoiceLine[]
+  purchaseInvoiceLines PurchaseInvoiceLine[]
   vehicle Vehicle?
+  ecommerceConnections EcommerceConnection[]
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model StockBalance {
@@ -488,6 +534,8 @@ model StockBalance {
 
   @@id([warehouseId, productId])
   @@index([productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// Cost layer for FIFO valuation. Each inbound movement creates a layer; outbound
@@ -511,6 +559,8 @@ model StockLayer {
 
   @@index([productId, warehouseId, receivedAt])
   @@index([source, sourceId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum MovementType {
@@ -548,6 +598,8 @@ model StockMovement {
 
   @@index([productId, warehouseId, movementDate])
   @@index([source, sourceId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum TransferStatus {
@@ -569,6 +621,8 @@ model StockTransfer {
   from  Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
   to    Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
   lines StockTransferLine[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model StockTransferLine {
@@ -582,6 +636,8 @@ model StockTransferLine {
   product  Product       @relation(fields: [productId], references: [id])
 
   @@index([transferId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -619,6 +675,7 @@ model SalesInvoice {
   kind              SalesDocKind    @default(SALE)
   customerId        String?
   warehouseId       String
+  financialAccountId String?
   invoiceDate       DateTime        @db.Date
   paymentKind       PaymentKind
   status            DocStatus       @default(POSTED)
@@ -635,14 +692,23 @@ model SalesInvoice {
   representativeId  String?
   /// Set when this invoice fulfils (part of) a sales order.
   salesOrderId      String?
+  currency          String          @default("EGP")
+  exchangeRate      Decimal         @default(1) @db.Decimal(18, 6)
   note              String?
   cancelReason      String?
   cancelledAt       DateTime?
   createdById       String?
   createdAt         DateTime        @default(now())
 
+  /// Egyptian Tax Authority e-invoicing
+  etaUuid        String?
+  etaStatus      String?
+  etaSubmittedAt DateTime?
+  etaResponse    Json?
+
   customer  Customer?  @relation(fields: [customerId], references: [id])
   warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
   salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
   creditOverride CreditOverride?
   lines     SalesInvoiceLine[]
@@ -652,25 +718,33 @@ model SalesInvoice {
   @@index([invoiceDate])
   @@index([representativeId, invoiceDate])
   @@index([originalInvoiceId])
+  @@index([etaUuid])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model SalesInvoiceLine {
-  id         String  @id @default(uuid())
-  invoiceId  String
-  productId  String
-  unitId     String?
-  enteredQty Decimal @db.Decimal(18, 4)
-  baseQty    Decimal @db.Decimal(18, 4)
-  unitPrice  Decimal @db.Decimal(18, 4) // per entered unit
-  discount   Decimal @default(0) @db.Decimal(18, 2)
-  lineNet    Decimal @db.Decimal(18, 2)
-  unitCost   Decimal @default(0) @db.Decimal(18, 4) // per base unit, captured at posting
+  id          String  @id @default(uuid())
+  invoiceId   String
+  productId   String
+  warehouseId String?
+  unitId      String?
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4)
+  unitPrice   Decimal @db.Decimal(18, 4) // per entered unit
+  discount    Decimal @default(0) @db.Decimal(18, 2)
+  lineNet     Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @default(0) @db.Decimal(18, 4) // per base unit, captured at posting
 
-  invoice SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  product Product      @relation(fields: [productId], references: [id])
+  invoice   SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product   Product      @relation(fields: [productId], references: [id])
+  warehouse Warehouse?   @relation(fields: [warehouseId], references: [id])
 
   @@index([invoiceId])
   @@index([productId])
+  @@index([warehouseId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model PurchaseInvoice {
@@ -679,6 +753,7 @@ model PurchaseInvoice {
   kind           PurchaseDocKind @default(PURCHASE)
   supplierId     String
   warehouseId    String
+  financialAccountId String?
   invoiceDate    DateTime        @db.Date
   paymentKind    PaymentKind
   status         DocStatus       @default(POSTED)
@@ -688,6 +763,8 @@ model PurchaseInvoice {
   total          Decimal         @db.Decimal(18, 2) // owed to supplier (excludes shipping paid to carrier)
   supplierRef    String?
   idempotencyKey String          @unique
+  currency       String          @default("EGP")
+  exchangeRate   Decimal         @default(1) @db.Decimal(18, 6)
   journalEntryId String?
   /// Set when this invoice records the receipt of (part of) a purchase order.
   purchaseOrderId String?
@@ -697,32 +774,47 @@ model PurchaseInvoice {
   createdById    String?
   createdAt      DateTime        @default(now())
 
+  /// Egyptian Tax Authority e-invoicing
+  etaUuid        String?
+  etaStatus      String?
+  etaSubmittedAt DateTime?
+  etaResponse    Json?
+
   supplier  Supplier  @relation(fields: [supplierId], references: [id])
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
   purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
   lines     PurchaseInvoiceLine[]
 
   @@index([purchaseOrderId])
   @@index([supplierId, invoiceDate])
   @@index([invoiceDate])
+  @@index([etaUuid])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model PurchaseInvoiceLine {
-  id         String  @id @default(uuid())
-  invoiceId  String
-  productId  String
-  unitId     String?
-  enteredQty Decimal @db.Decimal(18, 4)
-  baseQty    Decimal @db.Decimal(18, 4)
-  unitPrice  Decimal @db.Decimal(18, 4) // per entered unit
-  lineNet    Decimal @db.Decimal(18, 2)
-  unitCost   Decimal @default(0) @db.Decimal(18, 4) // landed cost per base unit
+  id          String  @id @default(uuid())
+  invoiceId   String
+  productId   String
+  warehouseId String?
+  unitId      String?
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4)
+  unitPrice   Decimal @db.Decimal(18, 4) // per entered unit
+  lineNet     Decimal @db.Decimal(18, 2)
+  unitCost    Decimal @default(0) @db.Decimal(18, 4) // landed cost per base unit
 
-  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  product Product         @relation(fields: [productId], references: [id])
+  invoice   PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product   Product         @relation(fields: [productId], references: [id])
+  warehouse Warehouse?      @relation(fields: [warehouseId], references: [id])
 
   @@index([invoiceId])
   @@index([productId])
+  @@index([warehouseId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -744,6 +836,8 @@ model CreditOverride {
   invoice SalesInvoice @relation(fields: [invoiceId], references: [id])
 
   @@index([customerId, createdAt])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum FinancialAccountKind {
@@ -771,6 +865,10 @@ model FinancialAccount {
   reconciliations BankReconciliation[]
   representative  Representative?
   cashboxClosings CashboxClosing[]
+  salesInvoices   SalesInvoice[]
+  purchaseInvoices PurchaseInvoice[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// End-of-day cash count of a cash box against the ledger balance. Differences are posted and need a reason.
@@ -794,6 +892,8 @@ model CashboxClosing {
   financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id])
 
   @@index([financialAccountId, closingDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum VoucherType {
@@ -832,6 +932,8 @@ model Voucher {
   @@index([partyType, partyId])
   @@index([representativeId, voucherDate])
   @@index([vehicleId, voucherDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum ChequeDirection {
@@ -870,6 +972,8 @@ model Cheque {
 
   @@index([direction, status, dueDate])
   @@index([partyType, partyId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model BankReconciliation {
@@ -884,6 +988,8 @@ model BankReconciliation {
   lines            ReconciledLine[]
 
   @@index([financialAccountId, statementDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// A journal line can be reconciled once (journal lines themselves stay immutable).
@@ -895,6 +1001,8 @@ model ReconciledLine {
   reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
 
   @@index([reconciliationId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -922,6 +1030,8 @@ model GeoArea {
 
   @@index([parentId])
   @@index([level])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Route {
@@ -937,6 +1047,8 @@ model Route {
   representatives Representative[]
   vehicles        Vehicle[]
   visits          RouteVisit[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum VisitOutcome {
@@ -967,6 +1079,8 @@ model RouteVisit {
   @@index([visitDate])
   @@index([routeId, visitDate])
   @@index([customerId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Vehicle {
@@ -984,6 +1098,8 @@ model Vehicle {
   route          Route?          @relation(fields: [routeId], references: [id])
   warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
   representative Representative?
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Representative {
@@ -1009,6 +1125,8 @@ model Representative {
   commissionRules  CommissionRule[]
   commissionEntries CommissionEntry[]
   visits           RouteVisit[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum CommissionBasis {
@@ -1032,6 +1150,8 @@ model CommissionRule {
   representative Representative? @relation(fields: [representativeId], references: [id])
 
   @@index([basis, isActive])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 /// One row per commissioned document. sourceKey is unique, so a document is never commissioned twice.
@@ -1052,6 +1172,8 @@ model CommissionEntry {
 
   @@index([representativeId, paidAt])
   @@index([sourceType, sourceId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model RepClosing {
@@ -1078,6 +1200,8 @@ model RepClosing {
   lines          RepClosingLine[]
 
   @@unique([representativeId, closingDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model RepClosingLine {
@@ -1097,6 +1221,8 @@ model RepClosingLine {
   closing RepClosing @relation(fields: [closingId], references: [id], onDelete: Cascade)
 
   @@index([closingId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ============================================================================
@@ -1141,6 +1267,8 @@ model Employee {
   jobTitle   String?
   phone      String?
   hireDate   DateTime @db.Date
+  /// Set when the employee is terminated; end-of-service gratuity is calculated from hireDate to this date.
+  terminationDate DateTime? @db.Date
   baseSalary Decimal  @db.Decimal(18, 2)
   allowance  Decimal  @default(0) @db.Decimal(18, 2)
   isActive   Boolean  @default(true)
@@ -1151,6 +1279,8 @@ model Employee {
   leaves       LeaveRequest[]
   advances     EmployeeAdvance[]
   payrollLines PayrollLine[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model Attendance {
@@ -1166,6 +1296,8 @@ model Attendance {
 
   @@unique([employeeId, date])
   @@index([date])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model LeaveRequest {
@@ -1184,6 +1316,8 @@ model LeaveRequest {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, fromDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model EmployeeAdvance {
@@ -1203,6 +1337,8 @@ model EmployeeAdvance {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, status])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model PayrollRun {
@@ -1212,6 +1348,8 @@ model PayrollRun {
   status           PayrollStatus @default(POSTED)
   totalGross       Decimal       @db.Decimal(18, 2)
   totalDeductions  Decimal       @db.Decimal(18, 2)
+  /// Employer's social-insurance contribution (expense, not deducted from net pay).
+  totalEmployerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
   totalNet         Decimal       @db.Decimal(18, 2)
   journalEntryId   String?
   paymentVoucherId String?
@@ -1219,6 +1357,8 @@ model PayrollRun {
   createdAt        DateTime      @default(now())
 
   lines PayrollLine[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model PayrollLine {
@@ -1230,12 +1370,17 @@ model PayrollLine {
   absentDays       Int
   absenceDeduction Decimal @db.Decimal(18, 2)
   advanceDeduction Decimal @db.Decimal(18, 2)
+  socialInsurance  Decimal @default(0) @db.Decimal(18, 2)
+  employerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
+  incomeTax        Decimal @default(0) @db.Decimal(18, 2)
   netPay           Decimal @db.Decimal(18, 2)
 
   run      PayrollRun @relation(fields: [runId], references: [id])
   employee Employee   @relation(fields: [employeeId], references: [id])
 
   @@unique([runId, employeeId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 // ============================================================================
@@ -1262,6 +1407,8 @@ model SyncOperation {
   receivedAt      DateTime   @default(now())
 
   @@index([userId, receivedAt])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum StockCountStatus {
@@ -1287,6 +1434,8 @@ model StockCount {
   lines     StockCountLine[]
 
   @@index([warehouseId, status])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model StockCountLine {
@@ -1302,6 +1451,8 @@ model StockCountLine {
   product    Product    @relation(fields: [productId], references: [id])
 
   @@unique([stockCountId, productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum PurchaseOrderStatus {
@@ -1333,6 +1484,8 @@ model PurchaseOrder {
   invoices  PurchaseInvoice[]
 
   @@index([supplierId, status])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model PurchaseOrderLine {
@@ -1350,6 +1503,8 @@ model PurchaseOrderLine {
 
   @@index([purchaseOrderId])
   @@index([productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 enum SalesOrderKind {
@@ -1387,6 +1542,8 @@ model SalesOrder {
   invoices  SalesInvoice[]
 
   @@index([customerId, status])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }
 
 model SalesOrderLine {
@@ -1405,4 +1562,165 @@ model SalesOrderLine {
 
   @@index([salesOrderId])
   @@index([productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+// ============================================================================
+// E-commerce integration
+// ============================================================================
+
+model EcommerceConnection {
+  id            String   @id @default(uuid())
+  platform      String
+  storeName     String
+  storeUrl      String?
+  apiKey        String?
+  apiSecret     String?
+  webhookSecret String?
+  warehouseId   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
+  orders    EcommerceOrder[]
+
+  @@index([platform, isActive])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+model EcommerceOrder {
+  id             String   @id @default(uuid())
+  connectionId   String
+  platform       String
+  remoteOrderId  String
+  remoteNumber   String?
+  status         String   @default("PENDING")
+  localInvoiceId String?
+  customerName   String?
+  customerPhone  String?
+  customerEmail  String?
+  total          Decimal  @db.Decimal(18, 2)
+  currency       String   @default("EGP")
+  payload        Json?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  connection EcommerceConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, remoteOrderId])
+  @@index([status, createdAt])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+// ============================================================================
+// Multi-tenant (SaaS)
+// ============================================================================
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  plan      String   @default("FREE")
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users    User[]
+  branches Branch[]
+
+  @@index([status])
+}
+// ============================================================================
+// Password reset (portal + users)
+// ============================================================================
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+// ============================================================================
+// Advanced accounting: fixed assets, budgets and multi-currency GL metadata
+// ============================================================================
+
+enum FixedAssetStatus {
+  ACTIVE
+  DISPOSED
+}
+
+model FixedAsset {
+  id                        String          @id @default(uuid())
+  code                      String          @unique
+  nameAr                    String
+  nameEn                    String?
+  category                  String?
+  purchaseDate              DateTime        @db.Date
+  cost                      Decimal         @db.Decimal(18, 2)
+  salvageValue              Decimal         @default(0) @db.Decimal(18, 2)
+  usefulLifeMonths          Int
+  accumulatedDepreciation   Decimal         @default(0) @db.Decimal(18, 2)
+  status                    FixedAssetStatus @default(ACTIVE)
+  disposalDate              DateTime?       @db.Date
+  assetAccountId            String
+  depreciationExpenseAccountId String
+  accumulatedDepreciationAccountId String
+  acquisitionEntryId        String?
+  createdById               String?
+  createdAt                 DateTime        @default(now())
+
+  assetAccount            Account @relation("AssetAccount", fields: [assetAccountId], references: [id])
+  depreciationExpenseAccount Account @relation("AssetDepreciationExpenseAccount", fields: [depreciationExpenseAccountId], references: [id])
+  accumulatedDepreciationAccount Account @relation("AssetAccumulatedDepreciationAccount", fields: [accumulatedDepreciationAccountId], references: [id])
+  depreciation            AssetDepreciation[]
+
+  @@index([status, purchaseDate])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+model AssetDepreciation {
+  id          String      @id @default(uuid())
+  assetId     String
+  /// "YYYY-MM"
+  period      String
+  amount      Decimal     @db.Decimal(18, 2)
+  journalEntryId String   @unique
+  createdAt   DateTime    @default(now())
+
+  asset FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, period])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+model Budget {
+  id          String      @id @default(uuid())
+  /// Calendar year the budget applies to.
+  year        Int
+  /// 1..12; 0 means an annual budget.
+  month       Int
+  accountId   String
+  amount      Decimal     @db.Decimal(18, 2)
+  note        String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@unique([year, month, accountId])
+  @@index([year, month])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
 }

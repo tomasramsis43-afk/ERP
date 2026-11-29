@@ -66,6 +66,11 @@ function RepsList() {
         { name: 'userId', label: tr('مستخدم تطبيق المندوب', 'Mobile-app login'), type: 'select', options: users.options, hideInEdit: true, col: 'col-4' },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
       ]}
+      canDelete
+      deleteMessage={(r) => tr(
+        `سيتم حذف المندوب «${r.nameAr}» إن لم تكن له حركات وكانت عهدته صفرًا، وإلا فسيتم إيقافه.`,
+        `Representative "${r.nameAr}" is deleted when they have no history and a zero custody; otherwise they are deactivated.`,
+      )}
       createLabel={tr('مندوب جديد', 'New representative')}
       initialDetailId={initialDetailId}
       renderDetail={(r) => <RepDetail rep={r} />}

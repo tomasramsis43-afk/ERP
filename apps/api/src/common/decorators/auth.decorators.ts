@@ -23,6 +23,8 @@ export interface AuthUser {
   permissions: string[];
   /** The user's home branch; ignored for system-wide roles. */
   branchId: string | null;
+  /** Tenant owner of every record created/read by this user. */
+  organizationId: string | null;
 }
 
 /** System administrators and general managers always see every branch. */

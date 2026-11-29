@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -11,6 +11,7 @@ import {
   PayCommissionsDto,
   UpdateRepresentativeDto,
 } from './dto/representatives.dto';
+import { MonitorService } from './monitor.service';
 import { RepresentativesService } from './representatives.service';
 
 @ApiTags('representatives')
@@ -21,7 +22,15 @@ export class RepresentativesController {
     private readonly reps: RepresentativesService,
     private readonly closing: ClosingService,
     private readonly commissions: CommissionsService,
+    private readonly monitor: MonitorService,
   ) {}
+
+  /** Declared before any `:id` route so "monitor" is not parsed as an id. */
+  @Get('monitor')
+  @RequirePermissions('representatives:view')
+  monitorDay(@Query('date') date?: string) {
+    return this.monitor.day(date);
+  }
 
   @Get()
   @RequirePermissions('representatives:view')
@@ -76,6 +85,13 @@ export class RepresentativesController {
   @RequirePermissions('representatives:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRepresentativeDto, @CurrentUser() u: AuthUser) {
     return this.reps.update(id, dto, u.id);
+  }
+
+  /** Deletes a representative with no history and an empty custody; otherwise deactivates them. */
+  @Delete(':id')
+  @RequirePermissions('representatives:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.reps.remove(id, u.id);
   }
 
   // ---- daily closing: a representative may only touch their own (enforced in the service) ----

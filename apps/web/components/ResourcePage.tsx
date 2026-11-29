@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { post, patch } from '@/lib/api';
+import { del, post, patch } from '@/lib/api';
 import { useDebounced, usePaged, Paged } from '@/lib/hooks';
 import { queryString } from '@/lib/format';
-import { useApp, useToast } from './Providers';
-import { Button, Column, DataTable, ErrorNote, Field, Input, Modal, Pagination, Select, Textarea, Check, PageHeader, Card } from './ui';
+import { useApp, useConfirm, useToast } from './Providers';
+import { Button, Column, DataTable, ErrorNote, Field, IconButton, Input, Modal, Pagination, Select, Textarea, Check, PageHeader, Card } from './ui';
 
 export interface FieldDef {
   name: string;
@@ -41,6 +41,10 @@ export interface ResourcePageProps<T> {
   onRowClick?: (row: T) => void;
   canCreate?: boolean;
   canEdit?: boolean;
+  /** Shows a delete action. Unused records are deleted; records with history are deactivated. */
+  canDelete?: boolean;
+  /** Extra explanation shown in the delete confirmation dialog. */
+  deleteMessage?: (row: T) => string;
   editLabel?: string;
   toEditValues?: (row: T) => Record<string, unknown>;
   pageSize?: number;
@@ -73,6 +77,8 @@ export function ResourcePage<T extends { id: string }>({
   onRowClick,
   canCreate = true,
   canEdit = true,
+  canDelete = false,
+  deleteMessage,
   editLabel,
   toEditValues,
   pageSize: initialPageSize = 25,
@@ -88,6 +94,8 @@ export function ResourcePage<T extends { id: string }>({
 }: ResourcePageProps<T>) {
   const { tr } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [q, setQ] = useState('');
@@ -124,8 +132,37 @@ export function ResourcePage<T extends { id: string }>({
     onChanged?.();
   }
 
+  async function remove(row: T) {
+    const ok = await confirm({
+      title: tr('حذف السجل', 'Delete record'),
+      message:
+        deleteMessage?.(row) ??
+        tr(
+          'سيتم حذف السجل نهائيًا إن لم يكن مستخدمًا. إذا كانت له حركات مرتبطة فسيتم إيقافه بدلًا من الحذف للحفاظ على السجل المحاسبي.',
+          'The record is deleted permanently when unused. If it has linked transactions it is deactivated instead, so the accounting history stays intact.',
+        ),
+      confirmLabel: tr('حذف', 'Delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    setDeletingId(row.id);
+    try {
+      const res = await del<{ deleted: boolean; deactivated: boolean }>(`${endpoint}/${row.id}`);
+      if (res?.deactivated) {
+        toast.notify(tr('السجل له حركات مرتبطة، تم إيقافه بدلًا من الحذف', 'The record has history and was deactivated instead of deleted'), 'info');
+      } else {
+        toast.success(tr('تم حذف السجل', 'Record deleted'));
+      }
+      refresh();
+    } catch (err) {
+      toast.failure((err as Error).message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   const allColumns = useMemo(() => {
-    if (!rowActions) return columns;
+    if (!rowActions && !canDelete) return columns;
     return [
       ...columns,
       {
@@ -135,12 +172,21 @@ export function ResourcePage<T extends { id: string }>({
         width: '1%',
         render: (row: T) => (
           <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-            {rowActions(row)}
+            {rowActions?.(row)}
+            {canDelete ? (
+              <IconButton
+                icon="trash"
+                danger
+                title={tr('حذف', 'Delete')}
+                disabled={deletingId === row.id}
+                onClick={() => remove(row)}
+              />
+            ) : null}
           </div>
         ),
       },
     ];
-  }, [columns, rowActions]);
+  }, [columns, rowActions, canDelete, deletingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

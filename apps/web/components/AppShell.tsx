@@ -32,7 +32,10 @@ const NAV: NavGroup[] = [
     ar: 'المبيعات',
     en: 'Sales',
     items: [
-      { href: '/sales', ar: 'فواتير ومرتجعات البيع', en: 'Sales & returns', icon: 'cart', perm: 'sales:view' },
+      { href: '/sales', ar: 'فواتير ومرتجعات البيع', en: 'Sales & returns', icon: 'cart', perm: 'sales:view', exact: true },
+      { href: '/pos', ar: 'نقطة البيع (POS)', en: 'Point of sale (POS)', icon: 'cart', perm: 'sales:create' },
+      { href: '/sales/orders', ar: 'عروض وأوامر البيع', en: 'Quotes & orders', icon: 'clipboard', perm: 'sales:view' },
+      { href: '/ecommerce', ar: 'التجارة الإلكترونية', en: 'E-commerce', icon: 'cart', perm: 'sales:view' },
       { href: '/customers', ar: 'العملاء', en: 'Customers', icon: 'users', perm: 'customers:view' },
     ],
   },
@@ -40,7 +43,9 @@ const NAV: NavGroup[] = [
     ar: 'المشتريات',
     en: 'Purchasing',
     items: [
-      { href: '/purchases', ar: 'فواتير ومرتجعات الشراء', en: 'Purchases & returns', icon: 'truck', perm: 'purchases:view' },
+      { href: '/purchases', ar: 'فواتير ومرتجعات الشراء', en: 'Purchases & returns', icon: 'truck', perm: 'purchases:view', exact: true },
+      { href: '/purchases/orders', ar: 'أوامر الشراء', en: 'Purchase orders', icon: 'clipboard', perm: 'purchases:view' },
+      { href: '/ai', ar: 'الذكاء الاصطناعي / OCR', en: 'AI / OCR', icon: 'chart', perm: 'purchases:view' },
       { href: '/suppliers', ar: 'الموردون', en: 'Suppliers', icon: 'building', perm: 'suppliers:view' },
     ],
   },
@@ -51,14 +56,16 @@ const NAV: NavGroup[] = [
       { href: '/products', ar: 'الأصناف', en: 'Products', icon: 'box', perm: 'products:view' },
       { href: '/catalog', ar: 'الوحدات والتصنيفات', en: 'Units & categories', icon: 'package', perm: 'products:view' },
       { href: '/warehouses', ar: 'المخازن', en: 'Warehouses', icon: 'warehouse', perm: 'inventory:view' },
-      { href: '/inventory', ar: 'أرصدة وحركة المخزون', en: 'Stock & movements', icon: 'layers', perm: 'inventory:view' },
+      { href: '/inventory', ar: 'أرصدة وحركة المخزون', en: 'Stock & movements', icon: 'layers', perm: 'inventory:view', exact: true },
       { href: '/inventory/batches', ar: 'الباتشات والصلاحية', en: 'Batches & expiry', icon: 'layers', perm: 'inventory:view' },
+      { href: '/inventory/counts', ar: 'الجرد المخزني', en: 'Stock counts', icon: 'clipboard', perm: 'inventory:view' },
     ],
   },
   {
     ar: 'التوزيع والمناديب',
     en: 'Distribution',
     items: [
+      { href: '/representatives/monitor', ar: 'متابعة المناديب', en: 'Rep monitoring', icon: 'eye', perm: 'representatives:view' },
       { href: '/representatives', ar: 'المناديب والعهد', en: 'Representatives', icon: 'id', perm: 'representatives:view' },
       { href: '/commission-rules', ar: 'قواعد العمولات', en: 'Commission rules', icon: 'id', perm: 'representatives:view' },
       { href: '/vehicles', ar: 'السيارات والمصروفات', en: 'Vehicles', icon: 'truck', perm: 'vehicles:view' },
@@ -79,6 +86,8 @@ const NAV: NavGroup[] = [
       { href: '/accounting/opening-balances', ar: 'الأرصدة الافتتاحية', en: 'Opening balances', icon: 'clipboard', perm: 'accounting:approve' },
       { href: '/accounting/recurring', ar: 'القيود الدورية', en: 'Recurring journals', icon: 'clipboard', perm: 'accounting:approve' },
       { href: '/accounting/ledger', ar: 'ميزان المراجعة والأستاذ', en: 'Trial balance & ledger', icon: 'chart', perm: 'accounting:view' },
+      { href: '/accounting/assets', ar: 'الأصول الثابتة والإهلاك', en: 'Fixed assets & depreciation', icon: 'book', perm: 'accounting:view' },
+      { href: '/accounting/budgets', ar: 'الموازنات والمقارنة', en: 'Budgets & variance', icon: 'chart', perm: 'accounting:view' },
       { href: '/accounting/year-end', ar: 'الإقفال السنوي', en: 'Year-end closing', icon: 'lock', perm: 'accounting:approve' },
     ],
   },
@@ -104,7 +113,9 @@ const NAV: NavGroup[] = [
 
 const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/dashboard', ar: 'لوحة التحكم', en: 'Dashboard' },
+  { prefix: '/sales/orders', ar: 'عروض وأوامر البيع', en: 'Quotes & orders' },
   { prefix: '/sales', ar: 'المبيعات', en: 'Sales' },
+  { prefix: '/purchases/orders', ar: 'أوامر الشراء', en: 'Purchase orders' },
   { prefix: '/purchases', ar: 'المشتريات', en: 'Purchases' },
   { prefix: '/customers', ar: 'العملاء', en: 'Customers' },
   { prefix: '/suppliers', ar: 'الموردون', en: 'Suppliers' },
@@ -112,7 +123,9 @@ const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/catalog', ar: 'الوحدات والتصنيفات', en: 'Units & categories' },
   { prefix: '/warehouses', ar: 'المخازن', en: 'Warehouses' },
   { prefix: '/inventory/batches', ar: 'الباتشات والصلاحية', en: 'Batches & expiry' },
+  { prefix: '/inventory/counts', ar: 'الجرد المخزني', en: 'Stock counts' },
   { prefix: '/inventory', ar: 'المخزون', en: 'Inventory' },
+  { prefix: '/representatives/monitor', ar: 'متابعة المناديب', en: 'Rep monitoring' },
   { prefix: '/representatives', ar: 'المناديب', en: 'Representatives' },
   { prefix: '/commission-rules', ar: 'قواعد العمولات', en: 'Commission rules' },
   { prefix: '/vehicles', ar: 'السيارات', en: 'Vehicles' },
@@ -123,6 +136,8 @@ const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/accounting/recurring', ar: 'القيود الدورية', en: 'Recurring journals' },
   { prefix: '/accounting/journal', ar: 'القيود اليومية', en: 'Journal entries' },
   { prefix: '/accounting/ledger', ar: 'ميزان المراجعة والأستاذ', en: 'Trial balance' },
+  { prefix: '/accounting/assets', ar: 'الأصول الثابتة', en: 'Fixed assets' },
+  { prefix: '/accounting/budgets', ar: 'الموازنات', en: 'Budgets' },
   { prefix: '/accounting/year-end', ar: 'الإقفال السنوي', en: 'Year-end closing' },
   { prefix: '/reports', ar: 'التقارير', en: 'Reports' },
   { prefix: '/hr', ar: 'الموارد البشرية', en: 'Human resources' },
@@ -153,7 +168,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleNav = useMemo(
     () =>
-      NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || !me || can(me, i.perm)) })).filter((g) => g.items.length > 0),
+      // Never show protected navigation before permissions are loaded (fail closed).
+      NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || (!!me && can(me, i.perm))) })).filter((g) => g.items.length > 0),
     [me],
   );
 
@@ -183,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="nav-group" key={group.ar}>
               <div className="nav-group-title">{tr(group.ar, group.en)}</div>
               {group.items.map((item) => {
-                const active = item.href === '/dashboard' || item.href === '/reports' ? path === item.href : path.startsWith(item.href);
+                const active = item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives' ? path === item.href : path.startsWith(item.href);
                 return (
                   <Link key={item.href} href={item.href} className={`nav-item${active ? ' active' : ''}`}>
                     <Icon name={item.icon} />

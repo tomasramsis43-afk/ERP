@@ -40,6 +40,11 @@ export default function VehiclesPage() {
           { name: 'insuranceExpiry', label: tr('انتهاء التأمين', 'Insurance expiry'), type: 'date', col: 'col-4' },
           { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
         ]}
+        canDelete
+        deleteMessage={(r) => tr(
+          `سيتم حذف السيارة «${r.plateNumber}» ومخزنها إن لم يكن مستخدمًا، وإلا فسيتم إيقافها.`,
+          `Vehicle "${r.plateNumber}" and its empty store are deleted when unused; otherwise it is deactivated.`,
+        )}
         createLabel={tr('سيارة جديدة', 'New vehicle')}
         rowActions={(r) => (
           <>

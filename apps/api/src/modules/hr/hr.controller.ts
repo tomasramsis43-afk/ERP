@@ -8,6 +8,8 @@ import {
   CreateAdvanceDto,
   CreateEmployeeDto,
   DecideLeaveDto,
+  EndOfServiceDto,
+  EndOfServicePreviewDto,
   PayPayrollDto,
   RecordAttendanceDto,
   RequestLeaveDto,
@@ -129,5 +131,18 @@ export class HrController {
   @RequirePermissions('hr:approve', 'treasury:create')
   pay(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayPayrollDto, @CurrentUser() u: AuthUser) {
     return this.payroll.pay(id, dto, u.id);
+  }
+
+  // ---- Egyptian end-of-service ----
+  @Post('employees/:id/end-of-service/preview')
+  @RequirePermissions('hr:view')
+  previewEndOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServicePreviewDto) {
+    return this.payroll.previewEndOfService(id, dto.terminationDate);
+  }
+
+  @Post('employees/:id/end-of-service')
+  @RequirePermissions('hr:approve', 'accounting:create')
+  endOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServiceDto, @CurrentUser() u: AuthUser) {
+    return this.payroll.endOfService(id, dto, u.id);
   }
 }

@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -30,13 +30,16 @@ import { useApi, useDebounced, usePaged, useMe, can } from '@/lib/hooks';
 import { get, post, uuid } from '@/lib/api';
 import { queryString, today } from '@/lib/format';
 import { ProductPicker, ProductLite } from './ProductPicker';
+import { CompanyProfile, printInvoiceDocument } from './PrintTemplates';
 
 type Side = 'sales' | 'purchases';
 
 interface PartyRef { code: string; nameAr: string }
+interface NamedRef { id: string; code: string; nameAr: string; nameEn?: string }
 interface InvoiceLine {
   id: string;
   productId: string;
+  warehouseId?: string | null;
   unitId: string | null;
   enteredQty: string;
   baseQty: string;
@@ -44,12 +47,15 @@ interface InvoiceLine {
   discount: string;
   lineNet: string;
   unitCost: string;
+  product?: NamedRef;
+  warehouse?: NamedRef | null;
 }
 interface Invoice {
   id: string;
   number: number;
   kind: 'SALE' | 'PURCHASE' | 'RETURN';
   invoiceDate: string;
+  createdAt?: string;
   paymentKind: 'CASH' | 'CREDIT';
   status: 'POSTED' | 'CANCELLED';
   subtotal: string;
@@ -61,10 +67,16 @@ interface Invoice {
   cancelReason?: string | null;
   customer?: PartyRef | null;
   supplier?: PartyRef | null;
+  financialAccount?: NamedRef | null;
   lines?: InvoiceLine[];
   representativeId?: string | null;
   warehouseId?: string;
+  etaUuid?: string | null;
+  etaStatus?: string | null;
+  etaSubmittedAt?: string;
 }
+
+interface FinAccOption { id: string; code: string; kind: 'CASHBOX' | 'BANK'; nameAr: string; nameEn: string; isActive: boolean }
 
 interface Option { id: string; nameAr: string; nameEn?: string; code?: string }
 
@@ -248,6 +260,7 @@ export function InvoicePage({ side }: { side: Side }) {
 interface DraftLine {
   key: string;
   product: ProductLite | null;
+  warehouseId: string;
   unitId: string;
   qty: string;
   price: string;
@@ -257,8 +270,8 @@ interface DraftLine {
   expiryDate: string;
 }
 
-function emptyLine(): DraftLine {
-  return { key: uuid(), product: null, unitId: '', qty: '1', price: '', priceTouched: false, discount: '0', batchNo: '', expiryDate: '' };
+function emptyLine(warehouseId = ''): DraftLine {
+  return { key: uuid(), product: null, warehouseId, unitId: '', qty: '1', price: '', priceTouched: false, discount: '0', batchNo: '', expiryDate: '' };
 }
 
 function InvoiceForm({
@@ -282,6 +295,8 @@ function InvoiceForm({
 
   const parties = useApi<{ items: Option[] }>(`${isSales ? 'customers' : 'suppliers'}?pageSize=100`);
   const warehouses = useApi<Option[]>('warehouses');
+  const finAccounts = useApi<FinAccOption[]>('financial-accounts');
+  const companyProfile = useApi<CompanyProfile>('company-profile');
   const reps = useApi<{ items: Option[] }>(isSales ? 'representatives?pageSize=100' : null);
   const [repDetail, setRepDetail] = useState<{ vehicle?: { warehouseId: string } | null } | null>(null);
 
@@ -289,6 +304,8 @@ function InvoiceForm({
   const [partyId, setPartyId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [paymentKind, setPaymentKind] = useState<'CASH' | 'CREDIT'>('CASH');
+  const [financialAccountId, setFinancialAccountId] = useState('');
+  const [applyVat, setApplyVat] = useState(false);
   const [priceList, setPriceList] = useState<'RETAIL' | 'WHOLESALE'>('RETAIL');
   const [representativeId, setRepresentativeId] = useState('');
   const [note, setNote] = useState('');
@@ -296,18 +313,29 @@ function InvoiceForm({
   const [negativeStockReason, setNegativeStockReason] = useState('');
   const [supplierRef, setSupplierRef] = useState('');
   const [shippingCost, setShippingCost] = useState('');
+  const [currency, setCurrency] = useState('EGP');
+  const [exchangeRate, setExchangeRate] = useState('1');
   const [originalInvoiceId, setOriginalInvoiceId] = useState('');
   const [condition, setCondition] = useState<'GOOD' | 'DAMAGED'>('GOOD');
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const activeCashAccounts = useMemo(
+    () => (finAccounts.data ?? []).filter((a) => a.isActive).sort((a, b) => (a.kind === 'CASHBOX' ? -1 : 1) - (b.kind === 'CASHBOX' ? -1 : 1)),
+    [finAccounts.data],
+  );
+
   useEffect(() => {
     if (!open) return;
     setDate(today());
     setPartyId('');
-    setWarehouseId('');
+    const firstWh = (warehouses.data ?? [])[0]?.id ?? '';
+    setWarehouseId(firstWh);
     setPaymentKind('CASH');
+    const firstCash = activeCashAccounts.find((a) => a.kind === 'CASHBOX')?.id ?? activeCashAccounts[0]?.id ?? '';
+    setFinancialAccountId(firstCash);
+    setApplyVat(Boolean(companyProfile.data?.vatEnabled));
     setPriceList('RETAIL');
     setRepresentativeId('');
     setNote('');
@@ -315,12 +343,28 @@ function InvoiceForm({
     setNegativeStockReason('');
     setSupplierRef('');
     setShippingCost('');
+    setCurrency('EGP');
+    setExchangeRate('1');
     setOriginalInvoiceId('');
     setCondition('GOOD');
-    setLines([emptyLine()]);
+    setLines([emptyLine(firstWh)]);
     setError(null);
     setRepDetail(null);
-  }, [open]);
+  }, [open]); // eslint-disable-line
+
+  useEffect(() => {
+    if (open && !financialAccountId && activeCashAccounts.length > 0) {
+      setFinancialAccountId(activeCashAccounts.find((a) => a.kind === 'CASHBOX')?.id ?? activeCashAccounts[0].id);
+    }
+  }, [open, activeCashAccounts, financialAccountId]);
+
+  useEffect(() => {
+    if (open && !warehouseId && (warehouses.data ?? []).length > 0) {
+      const id = warehouses.data![0].id;
+      setWarehouseId(id);
+      setLines((ls) => ls.map((l) => (l.warehouseId ? l : { ...l, warehouseId: id })));
+    }
+  }, [open, warehouses.data, warehouseId]);
 
   useEffect(() => {
     if (!representativeId) {
@@ -332,7 +376,11 @@ function InvoiceForm({
       .then((r) => {
         if (stale) return;
         setRepDetail(r);
-        if (r.vehicle?.warehouseId) setWarehouseId(r.vehicle.warehouseId);
+        if (r.vehicle?.warehouseId) {
+          const whId = r.vehicle.warehouseId;
+          setWarehouseId(whId);
+          setLines((ls) => ls.map((l) => ({ ...l, warehouseId: whId })));
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -340,6 +388,12 @@ function InvoiceForm({
     };
   }, [representativeId]);
 
+  const factorOf = (line: DraftLine): number => {
+    if (!line.product) return 1;
+    if (!line.unitId || line.unitId === line.product.baseUnitId) return 1;
+    const u = line.product.units?.find((x) => x.unitId === line.unitId);
+    return u ? Number(u.factor) : 1;
+  };
   const defaultPrice = (line: DraftLine): number => {
     if (!line.product) return 0;
     const factor = factorOf(line);
@@ -348,20 +402,23 @@ function InvoiceForm({
       : Number(line.product.purchasePrice);
     return base * factor;
   };
-  const factorOf = (line: DraftLine): number => {
-    if (!line.product) return 1;
-    if (!line.unitId || line.unitId === line.product.baseUnitId) return 1;
-    const u = line.product.units?.find((x) => x.unitId === line.unitId);
-    return u ? Number(u.factor) : 1;
-  };
   const priceOf = (line: DraftLine): number => (line.priceTouched ? Number(line.price || 0) : defaultPrice(line));
   const lineTotal = (line: DraftLine) => Math.max(0, Number(line.qty || 0) * priceOf(line) - (isSales ? Number(line.discount || 0) : 0));
 
+  const vatRate = companyProfile.data?.vatRate && companyProfile.data.vatRate > 0 ? companyProfile.data.vatRate : 0.14;
   const totals = useMemo(() => {
     const subtotal = lines.reduce((a, l) => a + Number(l.qty || 0) * priceOf(l), 0);
     const discount = isSales ? lines.reduce((a, l) => a + Number(l.discount || 0), 0) : 0;
-    return { subtotal, discount, total: subtotal - discount };
-  }, [lines, priceList, isSales]); // eslint-disable-line
+    const net = Math.max(0, subtotal - discount);
+    const vat = applyVat ? Number((net * vatRate).toFixed(2)) : 0;
+    return { subtotal, discount, net, vat, total: net + vat };
+  }, [lines, priceList, isSales, applyVat, vatRate]); // eslint-disable-line
+
+  function handleHeaderWarehouseChange(newWhId: string) {
+    const oldWhId = warehouseId;
+    setWarehouseId(newWhId);
+    setLines((ls) => ls.map((l) => (!l.warehouseId || l.warehouseId === oldWhId ? { ...l, warehouseId: newWhId } : l)));
+  }
 
   function setLine(key: string, patch: Partial<DraftLine>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -385,17 +442,23 @@ function InvoiceForm({
       const valid = lines.filter((l) => l.product && Number(l.qty) > 0);
       if (valid.length === 0) throw new Error(tr('أضف صنفًا واحدًا على الأقل', 'Add at least one product'));
       if (!warehouseId) throw new Error(tr('اختر المخزن', 'Choose a warehouse'));
+      if (paymentKind === 'CASH' && !representativeId && !financialAccountId && activeCashAccounts.length > 0) {
+        throw new Error(tr('اختر الخزنة للنقدي', 'Choose a cashbox for cash payment'));
+      }
       if (!isSales && !partyId) throw new Error(tr('اختر المورد', 'Choose a supplier'));
       const payload: Record<string, unknown> = {
         idempotencyKey: uuid(),
         invoiceDate: date,
         paymentKind,
         warehouseId,
+        applyVat,
+        ...(paymentKind === 'CASH' && !representativeId && financialAccountId ? { financialAccountId } : {}),
         note: note || undefined,
         ...(isSales && !isReturn && paymentKind === 'CREDIT' && creditOverrideReason.trim() ? { creditOverrideReason: creditOverrideReason.trim() } : {}),
         ...(isSales && negativeStockReason.trim() ? { negativeStockReason: negativeStockReason.trim() } : {}),
         lines: valid.map((l) => ({
           productId: l.product!.id,
+          ...(l.warehouseId && l.warehouseId !== warehouseId ? { warehouseId: l.warehouseId } : {}),
           quantity: l.qty,
           ...(l.unitId && l.unitId !== l.product!.baseUnitId ? { unitId: l.unitId } : {}),
           ...(isSales
@@ -422,8 +485,17 @@ function InvoiceForm({
         payload.supplierId = partyId;
         if (supplierRef) payload.supplierRef = supplierRef;
         if (!isReturn && shippingCost) payload.shippingCost = shippingCost;
+        if (!isReturn && currency && currency !== 'EGP') payload.currency = currency;
+        if (!isReturn && currency && currency !== 'EGP') payload.exchangeRate = exchangeRate;
       }
       const endpoint = isReturn ? `${side}/returns` : `${side}/invoices`;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const { enqueue } = await import('@/lib/offlineQueue');
+        await enqueue({ method: 'POST', url: `/api/proxy/${endpoint}`, body: payload });
+        toast.success(tr('تم حفظ المستند محليًا — سيتم المزامنة عند عودة الاتصال', 'Document saved offline — will sync when online'));
+        onSaved();
+        return;
+      }
       const saved = await post<Invoice>(endpoint, payload);
       toast.success(`${tr('تم حفظ المستند', 'Document saved')} #${saved.number} · ${saved.total}`);
       onSaved();
@@ -471,8 +543,8 @@ function InvoiceForm({
               ))}
             </Select>
           </Field>
-          <Field label={tr('المخزن', 'Warehouse')} required className="col-4">
-            <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} required>
+          <Field label={tr('المخزن الافتراضي', 'Default warehouse')} required className="col-4">
+            <Select value={warehouseId} onChange={(e) => handleHeaderWarehouseChange(e.target.value)} required>
               <option value="">—</option>
               {warehouseOptions.map((w) => (
                 <option key={w.id} value={w.id}>{w.code} · {lang === 'ar' ? w.nameAr : w.nameEn}</option>
@@ -485,6 +557,24 @@ function InvoiceForm({
               <option value="CASH">{tr('نقدي', 'Cash')}</option>
               <option value="CREDIT" disabled={!isSales || !can(me, 'sales:credit_sale')}>{tr('آجل', 'Credit')}</option>
             </Select>
+          </Field>
+
+          {paymentKind === 'CASH' && !representativeId ? (
+            <Field label={tr('الخزنة / الحساب المالي', 'Cashbox / Account')} required className="col-3">
+              <Select value={financialAccountId} onChange={(e) => setFinancialAccountId(e.target.value)} required>
+                <option value="">—</option>
+                {activeCashAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
+
+          <Field label={tr('الضريبة (VAT)', 'VAT')} className="col-3">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 8, cursor: 'pointer', background: 'var(--surface)' }}>
+              <input type="checkbox" checked={applyVat} onChange={(e) => setApplyVat(e.target.checked)} />
+              <span>{tr(`تطبيق ضريبة ${(vatRate * 100).toFixed(0)}%`, `Apply ${(vatRate * 100).toFixed(0)}% VAT`)}</span>
+            </label>
           </Field>
 
           {isSales ? (
@@ -523,6 +613,14 @@ function InvoiceForm({
               <Field label={tr('مصاريف الشحن', 'Shipping cost')} className="col-3">
                 <Input type="number" min="0" step="0.01" dir="ltr" value={shippingCost} disabled={isReturn} onChange={(e) => setShippingCost(e.target.value)} />
               </Field>
+              <Field label={tr('العملة', 'Currency')} className="col-3">
+                <Input value={currency} disabled={isReturn} onChange={(e) => setCurrency(e.target.value.toUpperCase())} dir="ltr" />
+              </Field>
+              {currency && currency !== 'EGP' ? (
+                <Field label={tr('سعر الصرف', 'Exchange rate')} className="col-3">
+                  <Input type="number" min="0" step="0.000001" dir="ltr" value={exchangeRate} disabled={isReturn} onChange={(e) => setExchangeRate(e.target.value)} />
+                </Field>
+              ) : null}
               <Field label={tr('ملاحظات', 'Notes')} className="col-3">
                 <Input value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
@@ -553,8 +651,9 @@ function InvoiceForm({
           <table className="table">
             <thead>
               <tr>
-                <th style={{ minWidth: 240 }}>{tr('الصنف', 'Product')}</th>
-                <th style={{ width: 120 }}>{tr('الوحدة', 'Unit')}</th>
+                <th style={{ minWidth: 230 }}>{tr('الصنف', 'Product')}</th>
+                <th style={{ minWidth: 145 }}>{tr('المخزن', 'Warehouse')}</th>
+                <th style={{ width: 115 }}>{tr('الوحدة', 'Unit')}</th>
                 <th style={{ width: 100 }}>{tr('الكمية', 'Qty')}</th>
                 <th style={{ width: 120 }}>{tr('السعر', 'Price')}</th>
                 {isSales ? <th style={{ width: 110 }}>{tr('خصم', 'Discount')}</th> : null}
@@ -572,6 +671,17 @@ function InvoiceForm({
                       value={line.product}
                       onPick={(p) => pickProduct(line.key, p)}
                     />
+                  </td>
+                  <td>
+                    <Select
+                      value={line.warehouseId || warehouseId}
+                      disabled={Boolean(representativeId)}
+                      onChange={(e) => setLine(line.key, { warehouseId: e.target.value })}
+                    >
+                      {warehouseOptions.map((w) => (
+                        <option key={w.id} value={w.id}>{w.code} · {lang === 'ar' ? w.nameAr : w.nameEn}</option>
+                      ))}
+                    </Select>
                   </td>
                   <td>
                     <Select
@@ -652,7 +762,7 @@ function InvoiceForm({
             </tbody>
           </table>
         </div>
-        <Button variant="ghost" size="sm" icon="plus" type="button" className="mt-8" onClick={() => setLines((ls) => [...ls, emptyLine()])}>
+        <Button variant="ghost" size="sm" icon="plus" type="button" className="mt-8" onClick={() => setLines((ls) => [...ls, emptyLine(warehouseId)])}>
           {tr('إضافة بند', 'Add line')}
         </Button>
 
@@ -660,11 +770,12 @@ function InvoiceForm({
           items={[
             { label: tr('الإجمالي قبل الخصم', 'Subtotal'), value: <Money value={totals.subtotal.toFixed(2)} /> },
             ...(isSales ? [{ label: tr('الخصومات', 'Discounts'), value: <Money value={totals.discount.toFixed(2)} /> }] : []),
+            { label: tr('الصافي قبل الضريبة', 'Net'), value: <Money value={totals.net.toFixed(2)} /> },
+            { label: tr('الضريبة', 'VAT'), value: <Money value={totals.vat.toFixed(2)} /> },
             ...(!isSales && shippingCost ? [{ label: tr('الشحن', 'Shipping'), value: <Money value={shippingCost} /> }] : []),
-            { label: tr('الصافي', 'Net'), value: <Money value={totals.total.toFixed(2)} bold /> },
+            { label: tr('الإجمالي النهائي', 'Grand Total'), value: <Money value={totals.total.toFixed(2)} bold /> },
           ]}
         />
-        <div className="hint mt-8">{tr('يُحسب ضريبة القيمة المضافة تلقائيًا حسب إعدادات النظام عند الترحيل.', 'VAT is applied automatically from system settings on posting.')}</div>
 
         {error ? <div className="mt-16"><ErrorNote error={error} /></div> : null}
       </form>
@@ -676,17 +787,84 @@ function InvoiceForm({
 
 function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: string; onClose: () => void; onChanged: () => void }) {
   const { tr, lang } = useApp();
+  const toast = useToast();
   const me = useMe();
   const { data, error, loading } = useApi<Invoice>(`${side}/invoices/${id}`);
+  const company = useApi<CompanyProfile>('company-profile');
+  const etaConfig = useApi<{ configured: boolean }>('eta/config');
+  const waConfig = useApi<{ configured: boolean }>('whatsapp/config');
   const [cancelling, setCancelling] = useState(false);
+  const [submittingEta, setSubmittingEta] = useState(false);
   const isSales = side === 'sales';
   const party = data ? (isSales ? data.customer : data.supplier) : null;
+
+  function doPrint(mode: 'a4' | 'receipt') {
+    if (!data) return;
+    printInvoiceDocument(
+      {
+        number: data.number,
+        kind: data.kind,
+        side,
+        invoiceDate: data.invoiceDate,
+        createdAt: data.createdAt,
+        paymentKind: data.paymentKind,
+        status: data.status,
+        subtotal: data.subtotal,
+        discountTotal: data.discountTotal,
+        vatTotal: data.vatTotal,
+        total: data.total,
+        shippingCost: data.shippingCost,
+        note: data.note,
+        partyName: party ? `${party.code} · ${party.nameAr}` : undefined,
+        cashboxName: data.financialAccount ? (lang === 'ar' ? data.financialAccount.nameAr : data.financialAccount.nameEn ?? data.financialAccount.nameAr) : undefined,
+        lines: (data.lines ?? []).map((l) => ({
+          code: l.product?.code ?? l.productId.slice(0, 8),
+          name: l.product ? (lang === 'ar' ? l.product.nameAr : l.product.nameEn ?? l.product.nameAr) : l.productId.slice(0, 8),
+          warehouse: l.warehouse ? (lang === 'ar' ? l.warehouse.nameAr : l.warehouse.nameEn ?? l.warehouse.nameAr) : undefined,
+          qty: l.enteredQty,
+          unitPrice: l.unitPrice,
+          discount: l.discount,
+          lineNet: l.lineNet,
+        })),
+      },
+      company.data,
+      mode,
+      lang,
+    );
+  }
+
+  async function submitEta() {
+    if (!data) return;
+    setSubmittingEta(true);
+    try {
+      await post(`eta/invoices/${data.id}/submit`, {});
+      toast.success(tr('تم إرسال الفاتورة إلى مصلحة الضرائب', 'Invoice submitted to the Tax Authority'));
+      onChanged();
+    } catch (err) {
+      toast.failure((err as Error).message);
+    } finally {
+      setSubmittingEta(false);
+    }
+  }
 
   return (
     <Modal open onClose={onClose} title={data ? `${tr('مستند', 'Document')} #${data.number}` : tr('مستند', 'Document')} size="xl"
       footer={
         <>
-          <Button variant="ghost" icon="print" onClick={() => window.print()}>{tr('طباعة', 'Print')}</Button>
+          <Button variant="ghost" icon="print" onClick={() => doPrint('a4')} disabled={!data}>{tr('طباعة فاتورة A4', 'Print A4')}</Button>
+          <Button variant="ghost" icon="print" onClick={() => doPrint('receipt')} disabled={!data}>{tr('طباعة ريسيت', 'Print Receipt')}</Button>
+          {isSales && data && data.status === 'POSTED' && !data.etaUuid && etaConfig.data?.configured ? (
+            <Button variant="primary" icon="send" loading={submittingEta} onClick={submitEta}>{tr('إرسال إلى مصلحة الضرائب', 'Submit to Tax Authority')}</Button>
+          ) : null}
+          {isSales && data && data.status === 'POSTED' && waConfig.data?.configured && (data as any).customer?.phone ? (
+            <Button variant="ghost" icon="send" onClick={async () => {
+              try { await post(`whatsapp/send-invoice/${data.id}`, {}); toast.success(tr('تم الإرسال عبر WhatsApp', 'Sent via WhatsApp')); }
+              catch (e) { toast.failure((e as Error).message); }
+            }}>{tr('إرسال WhatsApp', 'Send WhatsApp')}</Button>
+          ) : null}
+          {data?.etaUuid ? (
+            <Button variant="ghost" icon="refresh" onClick={async () => { try { await post(`eta/invoices/${data.id}/refresh`, {}); toast.success(tr('تم تحديث الحالة', 'Status refreshed')); onChanged(); } catch (e) { toast.failure((e as Error).message); } }}>{tr('تحديث حالة ETA', 'Refresh ETA status')}</Button>
+          ) : null}
           {data && data.status === 'POSTED' && can(me, `${side}:cancel`) ? (
             <Button variant="danger" icon="x" onClick={() => setCancelling(true)}>{tr('إلغاء المستند', 'Cancel document')}</Button>
           ) : null}
@@ -700,10 +878,12 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
           <DetailGrid
             items={[
               { label: tr('النوع', 'Type'), value: data.kind === 'RETURN' ? tr('مرتجع', 'Return') : isSales ? tr('فاتورة بيع', 'Sales invoice') : tr('فاتورة شراء', 'Purchase invoice') },
-              { label: tr('التاريخ', 'Date'), value: <DateText value={data.invoiceDate} /> },
+              { label: tr('التاريخ', 'Date'), value: <DateText value={data.createdAt ?? data.invoiceDate} time={Boolean(data.createdAt)} /> },
               { label: isSales ? tr('العميل', 'Customer') : tr('المورد', 'Supplier'), value: party ? `${party.code} · ${party.nameAr}` : '—' },
               { label: tr('السداد', 'Payment'), value: data.paymentKind === 'CASH' ? tr('نقدي', 'Cash') : tr('آجل', 'Credit') },
+              ...(data.financialAccount ? [{ label: tr('الخزنة', 'Cashbox'), value: `${data.financialAccount.code} · ${lang === 'ar' ? data.financialAccount.nameAr : data.financialAccount.nameEn ?? data.financialAccount.nameAr}` }] : []),
               { label: tr('الحالة', 'Status'), value: data.status === 'POSTED' ? <Badge tone="ok">{tr('مرحّل', 'Posted')}</Badge> : <Badge tone="danger">{tr('ملغي', 'Cancelled')}</Badge> },
+               ...(data.etaUuid ? [{ label: tr('ETA', 'Tax Authority'), value: <Badge tone="info">{data.etaStatus ?? 'SUBMITTED'}</Badge> }] : []),
               { label: tr('ملاحظات', 'Notes'), value: data.note || '—' },
               ...(data.cancelReason ? [{ label: tr('سبب الإلغاء', 'Cancel reason'), value: data.cancelReason }] : []),
             ]}
@@ -713,6 +893,7 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
               <thead>
                 <tr>
                   <th>{tr('الصنف', 'Product')}</th>
+                  <th>{tr('المخزن', 'Warehouse')}</th>
                   <th>{tr('الكمية', 'Qty')}</th>
                   <th>{tr('السعر', 'Price')}</th>
                   {isSales ? <th>{tr('الخصم', 'Discount')}</th> : null}
@@ -722,7 +903,11 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
               <tbody>
                 {(data.lines ?? []).map((l) => (
                   <tr key={l.id}>
-                    <td><span className="mono">{l.productId.slice(0, 8)}</span></td>
+                    <td>
+                      <span className="tree-code" style={{ marginInlineEnd: 6 }}>{l.product?.code ?? l.productId.slice(0, 8)}</span>
+                      <span>{l.product ? (lang === 'ar' ? l.product.nameAr : l.product.nameEn ?? l.product.nameAr) : ''}</span>
+                    </td>
+                    <td>{l.warehouse ? (lang === 'ar' ? l.warehouse.nameAr : l.warehouse.nameEn ?? l.warehouse.nameAr) : '—'}</td>
                     <td><Qty value={l.enteredQty} /></td>
                     <td><Money value={l.unitPrice} /></td>
                     {isSales ? <td><Money value={l.discount} /></td> : null}

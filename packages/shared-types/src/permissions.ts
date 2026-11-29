@@ -14,6 +14,7 @@ export const RESOURCES = [
   'purchases',
   'treasury',
   'banks',
+  'cheques',
   'representatives',
   'vehicles',
   'routes',
@@ -22,6 +23,11 @@ export const RESOURCES = [
   'settings',
   'audit',
   'branches',
+  'portal',
+  'ecommerce',
+  'whatsapp',
+  'ai',
+  'organizations',
 ] as const;
 
 export const ACTIONS = [
@@ -45,6 +51,25 @@ export const SPECIAL_PERMISSIONS = [
   'inventory:override_negative',
   'reports:view_all',
   'routes:log_visit',
+  // Financial workflow permissions (not plain CRUD).
+  'finance:view',
+  'finance:create',
+  'finance:update',
+  'finance:approve',
+  'finance:post',
+  'finance:cancel',
+  'finance:reverse',
+  'finance:export',
+  'finance:close_period',
+  'finance:reopen_period',
+  'treasury:review',
+  'treasury:post',
+  'treasury:reverse',
+  'banks:reconcile',
+  'banks:post',
+  'cheques:deposit',
+  'cheques:clear',
+  'cheques:bounce',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];

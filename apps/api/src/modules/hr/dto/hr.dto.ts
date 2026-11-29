@@ -156,3 +156,18 @@ export class PayPayrollDto {
   @IsISO8601({ strict: true })
   date!: string;
 }
+
+export class EndOfServiceDto {
+  /** ISO date (YYYY-MM-DD) of the employee's last day of service. */
+  @IsISO8601({ strict: true })
+  terminationDate!: string;
+
+  @IsString() @MinLength(8) @MaxLength(100)
+  idempotencyKey!: string;
+}
+
+/** Preview the gratuity without terminating the employee or posting a journal. */
+export class EndOfServicePreviewDto {
+  @IsISO8601({ strict: true })
+  terminationDate!: string;
+}

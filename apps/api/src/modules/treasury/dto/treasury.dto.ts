@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsISO8601,
   IsIn,
@@ -46,6 +47,23 @@ export class CreateFinancialAccountDto {
 
   @IsOptional() @IsISO8601({ strict: true })
   openingDate?: string;
+}
+
+export class UpdateFinancialAccountDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(120)
+  nameAr?: string;
+
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(120)
+  nameEn?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  bankName?: string;
+
+  @IsOptional() @IsString() @MaxLength(60)
+  accountNumber?: string;
+
+  @IsOptional() @IsBoolean()
+  isActive?: boolean;
 }
 
 export enum VoucherTypeDto {

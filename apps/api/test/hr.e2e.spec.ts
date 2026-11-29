@@ -123,14 +123,15 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     expect(l1.absentDays).toBe(absent1);
     expect(n(l1.absenceDeduction)).toBeCloseTo(100 * absent1, 2);
     expect(n(l1.advanceDeduction)).toBe(200);
-    expect(n(l1.netPay)).toBeCloseTo(3300 - 100 * absent1 - 200, 2);
+    // Net pay also carries the 11% employee social-insurance share (330 on a 3,000 base).
+    expect(n(l1.netPay)).toBeCloseTo(3300 - 100 * absent1 - 200 - 330, 2);
     expect(l2.absentDays).toBe(2); // two unpaid-leave days
-    expect(n(l2.netPay)).toBeCloseTo(3000 - 200, 2);
+    expect(n(l2.netPay)).toBeCloseTo(3000 - 200 - 330, 2);
 
     totalNet = n(l1.netPay) + n(l2.netPay);
     expect(n(run.totalNet)).toBeCloseTo(totalNet, 2);
-    expect(n(run.totalDeductions)).toBe(200);
-    expect(await tb('52')).toBeCloseTo(sal0 + totalNet + 200, 2);
+    expect(n(run.totalDeductions)).toBe(860); // 200 advance + 660 employee social insurance
+    expect(await tb('52')).toBeCloseTo(sal0 + totalNet + 860, 2);
     expect(await tb('17')).toBeCloseTo(adv0 - 200, 2);
     expect(await tb('23')).toBeCloseTo(accrued0 - totalNet, 2);
     expect(await balanced()).toBe(true);

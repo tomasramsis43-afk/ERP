@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { repScope } from '../../common/rep-scope';
@@ -76,6 +77,29 @@ export class PartiesService {
     return c;
   }
 
+  /** Hard-deletes a customer with no history; otherwise deactivates them. */
+  async removeCustomer(id: string, actorId: string) {
+    const existing = await this.prisma.customer.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Customer not found');
+    try {
+      await this.prisma.customer.delete({ where: { id } });
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'Customer', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.customer.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({
+        userId: actorId,
+        action: 'DEACTIVATE',
+        entity: 'Customer',
+        entityId: id,
+        oldData: { code: existing.code, nameAr: existing.nameAr },
+        newData: { reason: 'referenced by history' },
+      });
+      return { deleted: false, deactivated: true };
+    }
+  }
+
   // ---- suppliers ----------------------------------------------------
 
   async listSuppliers(p: PageParams, q?: string) {
@@ -122,6 +146,29 @@ export class PartiesService {
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return s;
+  }
+
+  /** Hard-deletes a supplier with no history; otherwise deactivates them. */
+  async removeSupplier(id: string, actorId: string) {
+    const existing = await this.prisma.supplier.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Supplier not found');
+    try {
+      await this.prisma.supplier.delete({ where: { id } });
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'Supplier', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.supplier.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({
+        userId: actorId,
+        action: 'DEACTIVATE',
+        entity: 'Supplier',
+        entityId: id,
+        oldData: { code: existing.code, nameAr: existing.nameAr },
+        newData: { reason: 'referenced by history' },
+      });
+      return { deleted: false, deactivated: true };
+    }
   }
 
   private async assertUniqueCode(kind: 'customer' | 'supplier', code: string): Promise<void> {

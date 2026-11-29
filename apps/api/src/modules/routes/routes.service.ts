@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -88,6 +89,22 @@ export class RoutesService {
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return route;
+  }
+
+  /** Deletes an unused route; a route with customers/representatives is deactivated instead. */
+  async removeRoute(id: string, actorId: string) {
+    const existing = await this.prisma.route.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Route not found');
+    try {
+      await this.prisma.route.delete({ where: { id } });
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'Route', entityId: id, oldData: { code: existing.code, nameAr: existing.nameAr } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.route.update({ where: { id }, data: { isActive: false } });
+      await this.audit.record({ userId: actorId, action: 'DEACTIVATE', entity: 'Route', entityId: id, oldData: { code: existing.code } });
+      return { deleted: false, deactivated: true };
+    }
   }
 
   /** Bulk-assign customers to a route (and optionally the route's representative). */

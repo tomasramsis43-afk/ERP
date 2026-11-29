@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsISO8601,
   IsOptional,
@@ -43,6 +44,10 @@ export class SalesLineDto {
   @IsOptional() @IsUUID()
   unitId?: string;
 
+  /** Optional per-line warehouse override; defaults to invoice warehouseId. */
+  @IsOptional() @IsUUID()
+  warehouseId?: string;
+
   /** Per entered unit. Omit to use the customer price / price list. Overriding needs sales:edit_price. */
   @IsOptional() @Matches(PRICE)
   unitPrice?: string;
@@ -69,6 +74,14 @@ export class CreateSalesInvoiceDto {
   @IsUUID()
   warehouseId!: string;
 
+  /** Cashbox or bank account for CASH documents (ignored when a representative's custody applies). */
+  @IsOptional() @IsUUID()
+  financialAccountId?: string;
+
+  /** Explicit per-invoice VAT toggle; when omitted, falls back to system vat.enabled. */
+  @IsOptional() @IsBoolean()
+  applyVat?: boolean;
+
   @IsOptional() @IsEnum(PriceListDto)
   priceList?: PriceListDto;
 
@@ -78,6 +91,14 @@ export class CreateSalesInvoiceDto {
   /** Fulfil (part of) this sales order (sale invoices only). */
   @IsOptional() @IsUUID()
   salesOrderId?: string;
+  /** ISO currency code of the invoice (default EGP). Line prices are in this currency. */
+  @IsOptional() @IsString() @MaxLength(3)
+  currency?: string;
+
+  /** Exchange rate from currency to EGP. Defaults to 1. */
+  @IsOptional() @Matches(MONEY)
+  exchangeRate?: string;
+
 
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;
@@ -128,6 +149,14 @@ export class CreateSalesOrderDto {
 
   @IsUUID()
   warehouseId!: string;
+
+  /** Cashbox or bank account for CASH documents (ignored when a representative's custody applies). */
+  @IsOptional() @IsUUID()
+  financialAccountId?: string;
+
+  /** Explicit per-invoice VAT toggle; when omitted, falls back to system vat.enabled. */
+  @IsOptional() @IsBoolean()
+  applyVat?: boolean;
 
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;

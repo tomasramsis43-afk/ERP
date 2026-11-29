@@ -1,10 +1,11 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { loadEnv } from '../../config/env';
 import { PrismaService } from '../../database/prisma.service';
+import { tenantStorage } from '../../database/tenant-context';
 import { AuditService } from '../audit/audit.service';
 
 export interface TokenPair {
@@ -36,18 +37,23 @@ export class AuthService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Authentication lookups must see users across organizations before a tenant context exists. */
+  private withoutTenant<T>(work: () => Promise<T>): Promise<T> {
+    return tenantStorage.run({ organizationId: null, bypass: true }, work);
+  }
+
   /** Loads the user with flattened roles and permissions; null if inactive/missing. */
   async loadAuthUser(userId: string): Promise<AuthUser | null> {
-    const user = await this.prisma.user.findUnique({
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({
       where: { id: userId },
       include: { roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } } },
-    });
+    }));
     if (!user || !user.isActive) return null;
     const roles = user.roles.map((ur) => ur.role.code);
     const permissions = [
       ...new Set(user.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code))),
     ];
-    return { id: user.id, email: user.email, roles, permissions, branchId: user.branchId ?? null };
+    return { id: user.id, email: user.email, roles, permissions, branchId: user.branchId ?? null, organizationId: user.organizationId ?? null };
   }
 
   async login(email: string, password: string, client: ClientInfo): Promise<TokenPair> {
@@ -59,7 +65,7 @@ export class AuthService {
       throw new UnauthorizedException(`Account locked. Try again in ${minutes} minute(s).`);
     }
 
-    const user = await this.prisma.user.findUnique({ where: { email: key } });
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { email: key } }));
     const ok = user?.isActive && (await bcrypt.compare(password, user.passwordHash));
     if (!user || !ok) {
       // An expired lockout starts a fresh counter; a live one cannot be reached here.
@@ -84,7 +90,7 @@ export class AuthService {
 
   /** Rotating refresh tokens: the presented token is revoked and a new pair is issued. */
   async refresh(refreshToken: string, client: ClientInfo): Promise<TokenPair> {
-    const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(refreshToken) } });
+    const stored = await this.withoutTenant(() => this.prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(refreshToken) } }));
     if (!stored) throw new UnauthorizedException('Invalid refresh token');
     // Reuse of a revoked token indicates theft: revoke the entire token family for that user.
     if (stored.revokedAt) {
@@ -92,7 +98,7 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token reuse detected; all sessions revoked');
     }
     if (stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid refresh token');
-    const user = await this.prisma.user.findUnique({ where: { id: stored.userId } });
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: stored.userId } }));
     if (!user || !user.isActive) throw new UnauthorizedException('Invalid refresh token');
 
     await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
@@ -104,6 +110,34 @@ export class AuthService {
       where: { tokenHash: hashToken(refreshToken), revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  /** Generates a password-reset token (valid 1 hour). Email delivery is external. */
+  async forgotPassword(email: string): Promise<{ token: string; expiresAt: Date }> {
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
+    if (!user || !user.isActive) {
+      return { token: '', expiresAt: new Date(Date.now() + 3600_000) };
+    }
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 3600_000);
+    await this.prisma.passwordResetToken.create({ data: { userId: user.id, token, expiresAt } });
+    await this.audit.record({ userId: user.id, action: 'FORGOT_PASSWORD', entity: 'User', entityId: user.id });
+    return { token, expiresAt };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const rec = await this.withoutTenant(() => this.prisma.passwordResetToken.findUnique({ where: { token } }));
+    if (!rec || rec.usedAt || rec.expiresAt < new Date()) throw new BadRequestException('Invalid or expired reset token');
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: rec.userId } }));
+    if (!user || !user.isActive) throw new BadRequestException('User not found');
+    if (newPassword.length < 8) throw new BadRequestException('Password must be at least 8 characters');
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await this.withoutTenant(() => this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
+      this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]));
+    await this.audit.record({ userId: user.id, action: 'RESET_PASSWORD', entity: 'User', entityId: user.id });
   }
 
   private async issueTokens(userId: string, email: string, client: ClientInfo): Promise<TokenPair> {

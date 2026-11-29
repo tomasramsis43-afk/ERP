@@ -10,6 +10,7 @@ export interface StatementRow {
   entryId: string;
   entryNumber: number;
   entryDate: Date;
+  createdAt: Date;
   description: string;
   debit: string;
   credit: string;
@@ -51,7 +52,7 @@ export class PartyLedgerService {
   async statement(type: PartyType, partyId: string, p: { from?: string; to?: string }) {
     const lines = await this.prisma.journalLine.findMany({
       where: { partyType: type, partyId, entry: { status: 'POSTED' } },
-      include: { entry: { select: { id: true, number: true, entryDate: true, description: true } } },
+      include: { entry: { select: { id: true, number: true, entryDate: true, createdAt: true, description: true } } },
       orderBy: [{ entry: { entryDate: 'asc' } }, { entry: { number: 'asc' } }, { id: 'asc' }],
     });
     const sign = type === 'CUSTOMER' ? 1 : -1;
@@ -73,6 +74,7 @@ export class PartyLedgerService {
         entryId: l.entry.id,
         entryNumber: l.entry.number,
         entryDate: l.entry.entryDate,
+        createdAt: l.entry.createdAt,
         description: l.description ?? l.entry.description,
         debit: l.debit.toString(),
         credit: l.credit.toString(),

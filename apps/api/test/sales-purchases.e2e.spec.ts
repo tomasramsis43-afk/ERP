@@ -86,7 +86,7 @@ d('sales and purchases full cycle (end to end, requires seeded PostgreSQL)', () 
   });
 
   let purchaseId: string;
-  it('purchase on credit: landed cost includes shipping, supplier owes the goods value', async () => {
+  it('purchase on credit: landed cost includes shipping, supplier owes goods and freight', async () => {
     const inv0 = await tb('13');
     const cash0 = await tb('1101');
     const body = {
@@ -102,9 +102,9 @@ d('sales and purchases full cycle (end to end, requires seeded PostgreSQL)', () 
     purchaseId = r.body.id;
     expect(r.body.total).toBe('1000');
     expect(await stock()).toBe(100);
-    expect(await supplierBalance()).toBe('1000.00');
+    expect(await supplierBalance()).toBe('1100.00');
     expect(await tb('13')).toBeCloseTo(inv0 + 1100, 2);
-    expect(await tb('1101')).toBeCloseTo(cash0 - 100, 2);
+    expect(await tb('1101')).toBeCloseTo(cash0, 2); // freight is on the credit invoice, not paid from cash
     const p = await http.get(`/products/${productId}`).set(bearer(admin)).expect(200);
     expect(Number(p.body.avgCost)).toBeCloseTo(11, 4);
 
@@ -112,7 +112,7 @@ d('sales and purchases full cycle (end to end, requires seeded PostgreSQL)', () 
     const again = await http.post('/purchases/invoices').set(bearer(admin)).send(body).expect(201);
     expect(again.body.id).toBe(purchaseId);
     expect(await stock()).toBe(100);
-    expect(await supplierBalance()).toBe('1000.00');
+    expect(await supplierBalance()).toBe('1100.00');
     expect(await balanced()).toBe(true);
   });
 

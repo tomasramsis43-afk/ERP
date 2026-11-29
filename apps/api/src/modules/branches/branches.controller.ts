@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { BranchesService } from './branches.service';
@@ -32,5 +32,12 @@ export class BranchesController {
   @RequirePermissions('branches:update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBranchDto, @CurrentUser() user: AuthUser) {
     return this.branches.update(id, dto, user);
+  }
+
+  /** Deletes an empty branch; a branch with users/warehouses is deactivated instead. */
+  @Delete(':id')
+  @RequirePermissions('branches:delete')
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.branches.remove(id, user);
   }
 }

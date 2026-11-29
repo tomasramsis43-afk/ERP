@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useApp, useToast } from '@/components/Providers';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
 import {
   Badge,
   Button,
@@ -24,8 +24,9 @@ import {
   Tabs,
 } from '@/components/ui';
 import { useApi, useDebounced, usePaged } from '@/lib/hooks';
-import { post, patch, put } from '@/lib/api';
+import { del, post, patch, put } from '@/lib/api';
 import { queryString } from '@/lib/format';
+import { invalidateProductPickerCache } from '@/components/ProductPicker';
 
 interface Unit { id: string; code: string; nameAr: string; nameEn: string }
 interface Category { id: string; nameAr: string; nameEn: string }
@@ -85,8 +86,33 @@ export default function ProductsPage() {
     [page, pageSize, q, categoryId, active],
   );
   const { data, error, loading, reload } = usePaged<Product>(path);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => setPage(1), [q, categoryId, active]);
+
+  async function remove(p: Product) {
+    const ok = await confirm({
+      title: tr('حذف الصنف', 'Delete product'),
+      message: tr(
+        `سيتم حذف «${p.nameAr}» إن لم يكن له رصيد أو حركات، وإلا فسيتم إيقافه للحفاظ على الفواتير والتقييم.`,
+        `"${p.nameAr}" is deleted when it has no stock or history; otherwise it is deactivated so invoices and valuation stay intact.`,
+      ),
+      confirmLabel: tr('حذف', 'Delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    setDeletingId(p.id);
+    try {
+      const res = await del<{ deleted: boolean; deactivated: boolean }>(`products/${p.id}`);
+      if (res?.deactivated) toast.notify(tr('الصنف مستخدم، تم إيقافه بدلًا من الحذف', 'The product is in use and was deactivated instead'), 'info');
+      else toast.success(tr('تم حذف الصنف', 'Product deleted'));
+      invalidateProductPickerCache();
+      reload();
+    } catch (err) { toast.failure((err as Error).message); }
+    finally { setDeletingId(null); }
+  }
 
   return (
     <>
@@ -152,6 +178,7 @@ export default function ProductsPage() {
                   render: (r) => (
                     <div className="row-actions" onClick={(e) => e.stopPropagation()}>
                       <IconButton icon="edit" title={tr('تعديل', 'Edit')} onClick={() => setEditing(r)} />
+                      <IconButton icon="trash" danger title={tr('حذف', 'Delete')} disabled={deletingId === r.id} onClick={() => remove(r)} />
                     </div>
                   ),
                 },
@@ -167,7 +194,7 @@ export default function ProductsPage() {
         open={creating || Boolean(editing)}
         product={editing}
         onClose={() => { setCreating(false); setEditing(null); }}
-        onSaved={() => { setCreating(false); setEditing(null); reload(); }}
+        onSaved={() => { setCreating(false); setEditing(null); invalidateProductPickerCache(); reload(); }}
       />
 
       {detail ? (

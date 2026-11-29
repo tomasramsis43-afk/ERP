@@ -7,10 +7,11 @@ import { ProfitabilityService } from './profitability.service';
 import { ReportTablesService } from './report-tables.service';
 import { ReportsController } from './reports.controller';
 import { StatementsService } from './statements.service';
+import { TradeReportsService } from './trade-reports.service';
 
 @Module({
   imports: [AccountingModule],
   controllers: [ReportsController],
-  providers: [StatementsService, AgingReportService, DashboardService, ReportTablesService, ProfitabilityService, InventoryReportsService],
+  providers: [StatementsService, AgingReportService, DashboardService, ReportTablesService, ProfitabilityService, InventoryReportsService, TradeReportsService],
 })
 export class ReportsModule {}

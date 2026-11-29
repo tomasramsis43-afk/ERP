@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
@@ -15,6 +15,7 @@ import {
   ReconcileDto,
   ReopenCashboxClosingDto,
   SettleChequeDto,
+  UpdateFinancialAccountDto,
 } from './dto/treasury.dto';
 import { FinancialAccountsService } from './financial-accounts.service';
 import { ReconciliationService } from './reconciliation.service';
@@ -46,10 +47,29 @@ export class TreasuryController {
     return this.accounts.get(id);
   }
 
+  @Get('financial-accounts/:id/statement')
+  @RequirePermissions('treasury:view')
+  accountStatement(@Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.accounts.statement(id, { from, to });
+  }
+
   @Post('financial-accounts')
-  @RequirePermissions('treasury:create')
+  @RequirePermissions('treasury:create', 'treasury:post')
   createAccount(@Body() dto: CreateFinancialAccountDto, @CurrentUser() u: AuthUser) {
     return this.accounts.create(dto, u.id);
+  }
+
+  @Patch('financial-accounts/:id')
+  @RequirePermissions('treasury:update')
+  updateAccount(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFinancialAccountDto, @CurrentUser() u: AuthUser) {
+    return this.accounts.update(id, dto, u.id);
+  }
+
+  /** Deletes a settled account with no movements; otherwise deactivates it. */
+  @Delete('financial-accounts/:id')
+  @RequirePermissions('treasury:delete')
+  removeAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.accounts.remove(id, u.id);
   }
 
   // ---- vouchers --------------------------------------------------------
@@ -77,13 +97,13 @@ export class TreasuryController {
   }
 
   @Post('treasury/vouchers')
-  @RequirePermissions('treasury:create')
+  @RequirePermissions('treasury:create', 'treasury:post')
   createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
     return this.vouchers.create(dto, u.id);
   }
 
   @Post('treasury/vouchers/:id/cancel')
-  @RequirePermissions('treasury:cancel')
+  @RequirePermissions('treasury:cancel', 'treasury:reverse')
   cancelVoucher(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelVoucherDto, @CurrentUser() u: AuthUser) {
     return this.vouchers.cancel(id, dto.reason, u.id);
   }
@@ -116,14 +136,15 @@ export class TreasuryController {
     return this.cheques.issue(dto, u.id);
   }
 
+  // A settlement clears an outgoing cheque or deposits an incoming one; both workflow rights are required.
   @Post('treasury/cheques/:id/settle')
-  @RequirePermissions('treasury:update')
+  @RequirePermissions('treasury:update', 'cheques:deposit', 'cheques:clear')
   settleCheque(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleChequeDto, @CurrentUser() u: AuthUser) {
     return this.cheques.settle(id, dto, u.id);
   }
 
   @Post('treasury/cheques/:id/bounce')
-  @RequirePermissions('treasury:update')
+  @RequirePermissions('treasury:update', 'cheques:bounce')
   bounceCheque(@Param('id', ParseUUIDPipe) id: string, @Body() dto: BounceChequeDto, @CurrentUser() u: AuthUser) {
     return this.cheques.bounce(id, dto, u.id);
   }
@@ -143,7 +164,7 @@ export class TreasuryController {
   }
 
   @Post('banks/:id/reconcile')
-  @RequirePermissions('banks:update')
+  @RequirePermissions('banks:update', 'banks:reconcile')
   reconcile(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReconcileDto, @CurrentUser() u: AuthUser) {
     return this.recon.reconcile(id, dto, u.id);
   }
@@ -151,7 +172,7 @@ export class TreasuryController {
   // ---- cash box day closing -------------------------------------------
 
   @Get('treasury/cashbox-closings/preview')
-  @RequirePermissions('treasury:view')
+  @RequirePermissions('treasury:view', 'treasury:review')
   previewClosing(@Query('financialAccountId', ParseUUIDPipe) financialAccountId: string, @Query('date') date: string) {
     return this.closings.preview(financialAccountId, date);
   }
@@ -168,13 +189,13 @@ export class TreasuryController {
   }
 
   @Post('treasury/cashbox-closings')
-  @RequirePermissions('treasury:approve')
+  @RequirePermissions('treasury:approve', 'treasury:post')
   closeDay(@Body() dto: CloseCashboxDto, @CurrentUser() u: AuthUser) {
     return this.closings.close(dto, u.id);
   }
 
   @Post('treasury/cashbox-closings/:id/reopen')
-  @RequirePermissions('treasury:cancel')
+  @RequirePermissions('treasury:cancel', 'treasury:reverse')
   reopenDay(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReopenCashboxClosingDto, @CurrentUser() u: AuthUser) {
     return this.closings.reopen(id, dto.reason, u.id);
   }

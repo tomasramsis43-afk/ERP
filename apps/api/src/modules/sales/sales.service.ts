@@ -13,11 +13,15 @@ import { AuditService } from '../audit/audit.service';
 import { UnitConversionService } from '../catalog/unit-conversion.service';
 import { StockService } from '../inventory/stock.service';
 import { PartyLedgerService } from '../parties/party-ledger.service';
+import { CashboxClosingService } from '../treasury/cashbox-closing.service';
+import { FinancialAccountsService } from '../treasury/financial-accounts.service';
 import { CreateSalesInvoiceDto, CreateSalesReturnDto } from './dto/sales.dto';
 import { SalesOrdersService } from './sales-orders.service';
 
 interface PricedLine {
   productId: string;
+  warehouseId: string;
+  warehouseType: string;
   unitId?: string;
   enteredQty: Decimal;
   baseQty: Decimal;
@@ -27,7 +31,16 @@ interface PricedLine {
   lineNet: Decimal;
 }
 
-const INCLUDE = { lines: true, customer: { select: { code: true, nameAr: true } } } satisfies Prisma.SalesInvoiceInclude;
+const INCLUDE = {
+  lines: {
+    include: {
+      product: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+      warehouse: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+    },
+  },
+  customer: { select: { code: true, nameAr: true } },
+  financialAccount: { select: { id: true, code: true, nameAr: true, nameEn: true } },
+} satisfies Prisma.SalesInvoiceInclude;
 
 @Injectable()
 export class SalesService {
@@ -41,6 +54,7 @@ export class SalesService {
     private readonly parties: PartyLedgerService,
     private readonly audit: AuditService,
     private readonly orders: SalesOrdersService,
+    private readonly finance: FinancialAccountsService,
   ) {}
 
   createInvoice(dto: CreateSalesInvoiceDto, user: AuthUser) {
@@ -89,6 +103,14 @@ export class SalesService {
       if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
 
       const custodyGl = await this.repCustodyAccount(tx, dto, warehouse, user);
+      let cashGlOverride = custodyGl;
+      let financialAccountId: string | undefined;
+      let cashAccount: { id: string; code: string; kind: string; glAccountId: string } | undefined;
+      if (!custodyGl && dto.paymentKind === 'CASH' && dto.financialAccountId) {
+        cashAccount = await this.guardCashAccount(tx, dto.financialAccountId, date);
+        cashGlOverride = cashAccount.glAccountId;
+        financialAccountId = cashAccount.id;
+      }
 
       const customer = dto.customerId ? await tx.customer.findUnique({ where: { id: dto.customerId } }) : null;
       if (dto.customerId && (!customer || !customer.isActive)) throw new BadRequestException('Customer not found or inactive');
@@ -97,15 +119,17 @@ export class SalesService {
       const original = kind === 'RETURN' && dto.originalInvoiceId ? await this.loadOriginal(tx, dto) : null;
 
       const order = dto.salesOrderId ? await this.loadOrder(tx, kind, dto, customer?.id, warehouse.id) : null;
-      const priced = await this.priceLines(tx, dto, customer?.id, user, kind, order?.agreed);
+      const priced = await this.priceLines(tx, dto, warehouse, customer?.id, user, kind, order?.agreed);
       if (order) await this.checkOrderQuantities(tx, order.id, priced);
       const subtotal = priced.reduce((a, l) => a.plus(l.lineGross), new Decimal(0));
       const discountTotal = priced.reduce((a, l) => a.plus(l.discount), new Decimal(0));
       const net = subtotal.minus(discountTotal);
       const vatCfg = await this.vat.config(tx);
-      const vatTotal = this.vat.compute(net, vatCfg);
+      const vatTotal = this.vat.compute(net, vatCfg, dto.applyVat);
       const total = net.plus(vatTotal);
       if (total.lte(0)) throw new BadRequestException('Document total must be greater than zero');
+      // A cash return pays money out of the cashbox, unlike a cash sale.
+      if (kind === 'RETURN' && cashAccount) await this.finance.assertCanPay(tx, cashAccount, roundMoney(total));
 
       let creditOverride: { balance: Decimal; limit: string } | null = null;
       if (kind === 'SALE' && dto.paymentKind === 'CREDIT' && customer) {
@@ -126,6 +150,7 @@ export class SalesService {
           kind,
           customerId: customer?.id,
           warehouseId: warehouse.id,
+          financialAccountId,
           invoiceDate: date,
           paymentKind: dto.paymentKind,
           subtotal: roundMoney(subtotal).toFixed(2),
@@ -138,22 +163,28 @@ export class SalesService {
           representativeId: dto.representativeId,
           salesOrderId: dto.salesOrderId,
           note: dto.note,
+          currency: (dto.currency ?? 'EGP').toUpperCase(),
+          exchangeRate: dec(dto.exchangeRate ?? '1').toFixed(6),
           createdById: user.id,
         },
       });
 
-      await this.stock.lockBalances(tx, priced.map((l) => ({ warehouseId: warehouse.id, productId: l.productId })));
-      let costTotal = new Decimal(0);
+      await this.stock.lockBalances(tx, priced.map((l) => ({ warehouseId: l.warehouseId, productId: l.productId })));
+      let mainCostTotal = new Decimal(0);
+      let vehicleCostTotal = new Decimal(0);
       let negativeLines = 0;
       const lineRows: Prisma.SalesInvoiceLineCreateManyInput[] = [];
       const allowNegative = kind === 'SALE' && user.permissions.includes('inventory:override_negative');
       for (const [i, l] of priced.entries()) {
-        const move = await this.moveStock(tx, kind, invoice, warehouse.id, l, original?.id, user.id, i, allowNegative, dto.negativeStockReason);
+        const move = await this.moveStock(tx, kind, invoice, l.warehouseId, l, original?.id, user.id, i, allowNegative, dto.negativeStockReason);
         if (move.negativeApproved) negativeLines++;
-        costTotal = costTotal.plus(l.baseQty.times(move.unitCost));
+        const lineCost = l.baseQty.times(move.unitCost);
+        if (l.warehouseType === 'VEHICLE') vehicleCostTotal = vehicleCostTotal.plus(lineCost);
+        else mainCostTotal = mainCostTotal.plus(lineCost);
         lineRows.push({
           invoiceId: invoice.id,
           productId: l.productId,
+          warehouseId: l.warehouseId,
           unitId: l.unitId,
           enteredQty: l.enteredQty.toFixed(4),
           baseQty: l.baseQty.toFixed(4),
@@ -179,12 +210,15 @@ export class SalesService {
       }
       if (dto.salesOrderId) await this.orders.refreshStatus(tx, dto.salesOrderId);
 
-      const cost = roundMoney(costTotal);
-      const entry = await this.postJournal(tx, kind, invoice.id, invoice.number, date, dto, warehouse.type, custodyGl, {
+      const mainCost = roundMoney(mainCostTotal);
+      const vehicleCost = roundMoney(vehicleCostTotal);
+      const cost = roundMoney(mainCost.plus(vehicleCost));
+      const entry = await this.postJournal(tx, kind, invoice.id, invoice.number, date, dto, cashGlOverride, {
         net: roundMoney(net),
         vat: vatTotal,
         total: roundMoney(total),
-        cost,
+        mainCost,
+        vehicleCost,
       }, customer?.id, user.id);
 
       const saved = await tx.salesInvoice.update({
@@ -386,9 +420,33 @@ export class SalesService {
     }
   }
 
-  private async priceLines(tx: Tx, dto: CreateSalesInvoiceDto, customerId: string | undefined, user: AuthUser, kind: SalesDocKind, agreed?: Map<string, Decimal>) {
+  private async priceLines(
+    tx: Tx,
+    dto: CreateSalesInvoiceDto,
+    headerWarehouse: { id: string; type: string },
+    customerId: string | undefined,
+    user: AuthUser,
+    kind: SalesDocKind,
+    agreed?: Map<string, Decimal>,
+  ) {
+    const whMap = new Map<string, { id: string; type: string }>([[headerWarehouse.id, headerWarehouse]]);
+    const rate = dec(dto.exchangeRate ?? '1');
+    if (rate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
+    const extraWhIds = [...new Set(dto.lines.map((l) => l.warehouseId).filter((id): id is string => !!id && !whMap.has(id)))];
+    if (extraWhIds.length > 0) {
+      const whs = await tx.warehouse.findMany({ where: { id: { in: extraWhIds }, isActive: true } });
+      for (const w of whs) whMap.set(w.id, w);
+      for (const id of extraWhIds) {
+        if (!whMap.has(id)) throw new BadRequestException('Line warehouse not found or inactive');
+      }
+    }
+
     const out: PricedLine[] = [];
     for (const l of dto.lines) {
+      const lineWh = whMap.get(l.warehouseId ?? headerWarehouse.id)!;
+      if (lineWh.type === 'VEHICLE' && !dto.representativeId) {
+        throw new BadRequestException('Sales from a vehicle warehouse require a representative');
+      }
       const enteredQty = dec(l.quantity);
       const baseQty = await this.conversion.toBaseQty(l.productId, l.unitId, l.quantity, tx);
       const factor = baseQty.div(enteredQty);
@@ -401,9 +459,9 @@ export class SalesService {
       const baseDefault = special?.price ?? (dto.priceList === 'WHOLESALE' ? product.wholesalePrice : product.retailPrice);
       const defaultPrice = dec(baseDefault.toString()).times(factor);
 
-      let unitPrice = defaultPrice;
+      let unitPrice = defaultPrice.times(rate);
       if (l.unitPrice !== undefined) {
-        unitPrice = dec(l.unitPrice);
+        unitPrice = dec(l.unitPrice).times(rate);
         const agreedPrice = agreed?.get(`${l.productId}|${l.unitId ?? ''}`);
         if (!unitPrice.eq(defaultPrice) && !(agreedPrice && unitPrice.eq(agreedPrice)) && !user.permissions.includes('sales:edit_price')) {
           throw new ForbiddenException('Changing prices requires sales:edit_price');
@@ -415,6 +473,8 @@ export class SalesService {
       if (kind === 'SALE' && unitPrice.lte(0)) throw new BadRequestException('Price must be greater than zero');
       out.push({
         productId: l.productId,
+        warehouseId: lineWh.id,
+        warehouseType: lineWh.type,
         unitId: l.unitId,
         enteredQty,
         baseQty,
@@ -519,6 +579,13 @@ export class SalesService {
     return rep.financialAccount.glAccountId;
   }
 
+  /** Locks a selected cashbox and enforces the same closed-day freeze used by vouchers. */
+  private async guardCashAccount(tx: Tx, accountId: string, date: Date) {
+    const fa = await this.finance.lock(tx, accountId);
+    await CashboxClosingService.assertDayOpen(tx, [fa.id], date);
+    return fa;
+  }
+
   private async postJournal(
     tx: Tx,
     kind: SalesDocKind,
@@ -526,9 +593,8 @@ export class SalesService {
     number: number,
     date: Date,
     dto: CreateSalesReturnDto,
-    warehouseType: string,
-    custodyGl: string | undefined,
-    amounts: { net: Decimal; vat: Decimal; total: Decimal; cost: Decimal },
+    cashGlOverride: string | undefined,
+    amounts: { net: Decimal; vat: Decimal; total: Decimal; mainCost: Decimal; vehicleCost: Decimal },
     customerId: string | undefined,
     actorId: string,
   ) {
@@ -536,28 +602,30 @@ export class SalesService {
       ['CASH', 'RECEIVABLES', 'SALES', 'SALES_RETURNS', 'VAT_PAYABLE', 'COGS', 'INVENTORY', 'VEHICLE_STOCK'],
       tx,
     );
-    const stockAccount = warehouseType === 'VEHICLE' ? acc.VEHICLE_STOCK : acc.INVENTORY;
     const party = dto.paymentKind === 'CREDIT' && customerId ? { partyType: 'CUSTOMER' as const, partyId: customerId } : {};
-    // Cash taken by a representative goes into their custody, not the main cash box.
-    const settle = dto.paymentKind === 'CREDIT' ? acc.RECEIVABLES : custodyGl ?? acc.CASH;
+    // Cash taken by a representative goes into their custody; otherwise selected cashbox or default CASH.
+    const settle = dto.paymentKind === 'CREDIT' ? acc.RECEIVABLES : cashGlOverride ?? acc.CASH;
+    const totalCost = amounts.mainCost.plus(amounts.vehicleCost);
     const lines: JournalLineInput[] = [];
 
     if (kind === 'SALE') {
       lines.push({ accountId: settle, debit: amounts.total, credit: 0, ...party });
       lines.push({ accountId: acc.SALES, debit: 0, credit: amounts.net });
       if (amounts.vat.gt(0)) lines.push({ accountId: acc.VAT_PAYABLE, debit: 0, credit: amounts.vat });
-      if (amounts.cost.gt(0)) {
-        lines.push({ accountId: acc.COGS, debit: amounts.cost, credit: 0 });
-        lines.push({ accountId: stockAccount, debit: 0, credit: amounts.cost });
+      if (totalCost.gt(0)) {
+        lines.push({ accountId: acc.COGS, debit: totalCost, credit: 0 });
+        if (amounts.mainCost.gt(0)) lines.push({ accountId: acc.INVENTORY, debit: 0, credit: amounts.mainCost });
+        if (amounts.vehicleCost.gt(0)) lines.push({ accountId: acc.VEHICLE_STOCK, debit: 0, credit: amounts.vehicleCost });
       }
     } else {
       lines.push({ accountId: acc.SALES_RETURNS, debit: amounts.net, credit: 0 });
       if (amounts.vat.gt(0)) lines.push({ accountId: acc.VAT_PAYABLE, debit: amounts.vat, credit: 0 });
       lines.push({ accountId: settle, debit: 0, credit: amounts.total, ...party });
       // Damaged goods are not restocked, so their cost stays in COGS.
-      if ((dto.condition ?? 'GOOD') === 'GOOD' && amounts.cost.gt(0)) {
-        lines.push({ accountId: stockAccount, debit: amounts.cost, credit: 0 });
-        lines.push({ accountId: acc.COGS, debit: 0, credit: amounts.cost });
+      if ((dto.condition ?? 'GOOD') === 'GOOD' && totalCost.gt(0)) {
+        if (amounts.mainCost.gt(0)) lines.push({ accountId: acc.INVENTORY, debit: amounts.mainCost, credit: 0 });
+        if (amounts.vehicleCost.gt(0)) lines.push({ accountId: acc.VEHICLE_STOCK, debit: amounts.vehicleCost, credit: 0 });
+        lines.push({ accountId: acc.COGS, debit: 0, credit: totalCost });
       }
     }
 

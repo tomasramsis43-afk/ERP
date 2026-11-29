@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsDefined, IsIn, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { AnyAuthenticated, AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { AdminService, SettingInput } from './admin.service';
 
 class SettingsBody {
@@ -72,6 +72,12 @@ export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
   // ---- settings --------------------------------------------------------
+
+  @Get('company-profile')
+  @AnyAuthenticated()
+  companyProfile() {
+    return this.admin.companyProfile();
+  }
 
   @Get('settings')
   @RequirePermissions('settings:view')

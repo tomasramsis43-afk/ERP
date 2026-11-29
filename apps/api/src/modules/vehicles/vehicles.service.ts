@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -74,6 +75,32 @@ export class VehiclesService {
     });
     await this.audit.record({ userId: actorId, action: 'UPDATE', entity: 'Vehicle', entityId: id, newData: dto as unknown as Prisma.InputJsonValue });
     return vehicle;
+  }
+
+  /** Deletes an unused vehicle (and its empty store); a vehicle with history is deactivated instead. */
+  async remove(id: string, actorId: string) {
+    const existing = await this.prisma.vehicle.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Vehicle not found');
+    const stocked = await this.prisma.stockBalance.count({ where: { warehouseId: existing.warehouseId, quantity: { gt: 0 } } });
+    if (stocked) throw new ConflictException('Unload the vehicle before deleting it');
+    try {
+      await this.prisma.vehicle.delete({ where: { id } });
+      try {
+        await this.prisma.warehouse.delete({ where: { id: existing.warehouseId } });
+      } catch {
+        await this.prisma.warehouse.update({ where: { id: existing.warehouseId }, data: { isActive: false } });
+      }
+      await this.audit.record({ userId: actorId, action: 'DELETE', entity: 'Vehicle', entityId: id, oldData: { plateNumber: existing.plateNumber } });
+      return { deleted: true, deactivated: false };
+    } catch (e) {
+      if (!isReferencedError(e)) throw e;
+      await this.prisma.$transaction([
+        this.prisma.vehicle.update({ where: { id }, data: { isActive: false } }),
+        this.prisma.warehouse.update({ where: { id: existing.warehouseId }, data: { isActive: false } }),
+      ]);
+      await this.audit.record({ userId: actorId, action: 'DEACTIVATE', entity: 'Vehicle', entityId: id, oldData: { plateNumber: existing.plateNumber } });
+      return { deleted: false, deactivated: true };
+    }
   }
 
   async list(p: PageParams, expiringInDays?: number) {

@@ -47,13 +47,20 @@ async function seedAccessControl(): Promise<void> {
 
 /** Always ensure a default branch and attach legacy rows; safe on every restart. */
 async function seedMainBranch(): Promise<string> {
+  const org = await prisma.organization.upsert({
+    where: { slug: 'default' },
+    update: { name: 'Default Organization', status: 'ACTIVE' },
+    create: { name: 'Default Organization', slug: 'default', plan: 'FREE', status: 'ACTIVE' },
+  });
   const branch = await prisma.branch.upsert({
     where: { code: 'MAIN' },
-    update: { nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', isActive: true },
-    create: { code: 'MAIN', nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch' },
+    update: { nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', isActive: true, organizationId: org.id },
+    create: { code: 'MAIN', nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', organizationId: org.id },
   });
   await prisma.warehouse.updateMany({ where: { branchId: null }, data: { branchId: branch.id } });
   await prisma.user.updateMany({ where: { branchId: null }, data: { branchId: branch.id } });
+  await prisma.user.updateMany({ where: { organizationId: null }, data: { organizationId: org.id } });
+  await prisma.branch.updateMany({ where: { organizationId: null }, data: { organizationId: org.id } });
   return branch.id;
 }
 
@@ -66,6 +73,17 @@ async function seedAdmin(): Promise<void> {
   }
   const role = await prisma.role.findUniqueOrThrow({ where: { code: 'SYSTEM_ADMIN' } });
   const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
+  const portalRole = await prisma.role.upsert({
+    where: { code: 'PORTAL_CUSTOMER' },
+    update: {},
+    create: { code: 'PORTAL_CUSTOMER', nameAr: 'عميل البوابة', nameEn: 'Portal customer', isSystem: false },
+  });
+  const perm = await prisma.permission.findUnique({ where: { code: 'portal:view' } });
+  if (perm) {
+    await prisma.rolePermission.upsert({ where: { roleId_permissionId: { roleId: portalRole.id, permissionId: perm.id } }, update: {}, create: { roleId: portalRole.id, permissionId: perm.id } });
+  }
+  // admin user upsert remains below
   // Normally an existing admin is left untouched (its password may have been changed after first login).
   // Set SEED_ADMIN_RESET=true for one deploy to force the password (and active flag) to the env values.
   const reset = process.env.SEED_ADMIN_RESET === 'true';
@@ -73,7 +91,9 @@ async function seedAdmin(): Promise<void> {
   const user = await prisma.user.upsert({
     where: { email },
     update: reset ? { passwordHash, isActive: true } : {},
-    create: { email, fullName: 'System Administrator', passwordHash, branchId: branch.id },
+    // New admin users must belong to the default organization; otherwise the tenant
+    // middleware cannot update lastLoginAt on the first successful login.
+    create: { email, fullName: 'System Administrator', passwordHash, branchId: branch.id, organizationId: org.id },
   });
   if (reset) console.warn(`SEED_ADMIN_RESET=true: password reset for ${email}. Remove this variable afterwards.`);
   await prisma.userRole.upsert({
@@ -154,24 +174,21 @@ function seedFingerprint(): string {
   });
   const env = [process.env.SEED_ADMIN_EMAIL, process.env.SEED_ADMIN_RESET, process.env.SEED_ADMIN_PASSWORD];
   return createHash('sha256')
-    .update(JSON.stringify([files, env]))
+    .update(JSON.stringify([files, env, allPermissionCodes(), ROLE_CODES, ROLE_NAMES, ROLE_PERMISSIONS]))
     .digest('hex');
 }
 
 const FINGERPRINT_KEY = 'system.seedFingerprint';
 
 async function main(): Promise<void> {
-  // Access control (permissions + roles) is always re-synced: new permission codes added
-  // to shared-types must reach existing deployments even when the rest of the seed is skipped.
-  await seedAccessControl();
-  await seedMainBranch();
-
   const fingerprint = seedFingerprint();
   const stored = await prisma.setting.findUnique({ where: { key: FINGERPRINT_KEY } });
   if (stored && stored.value === fingerprint && process.env.SEED_FORCE !== 'true') {
     console.log('Seed already applied for this version, skipping');
     return;
   }
+  await seedAccessControl();
+  await seedMainBranch();
   await seedAdmin();
   await seedCurrencyAndSettings();
   await seedChartOfAccounts();

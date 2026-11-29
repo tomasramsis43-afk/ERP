@@ -29,6 +29,8 @@ export class JournalService {
       description: dto.description,
       source: 'MANUAL',
       status: dto.post ? 'POSTED' : 'DRAFT',
+      currency: dto.currency,
+      exchangeRate: dto.exchangeRate,
       createdById: actorId,
       lines: dto.lines,
     });

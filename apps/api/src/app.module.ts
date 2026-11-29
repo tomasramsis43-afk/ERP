@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { throttlerOptions } from './config/throttler';
 import { CommonModule } from './common/common.module';
+import { RequestLoggingInterceptor } from './common/observability/request-logging.interceptor';
+import { RequestContextInterceptor } from './common/observability/request-context.interceptor';
+import { TenantContextInterceptor } from './common/interceptors/tenant-context.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { PrismaModule } from './database/prisma.module';
@@ -24,6 +27,12 @@ import { VehiclesModule } from './modules/vehicles/vehicles.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { AiModule } from './modules/ai/ai.module';
+import { EcommerceModule } from './modules/ecommerce/ecommerce.module';
+import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
+import { PortalModule } from './modules/portal/portal.module';
+import { EtaModule } from './modules/eta/eta.module';
 import { HealthController } from './modules/health/health.controller';
 import { UsersModule } from './modules/users/users.module';
 
@@ -39,6 +48,12 @@ import { UsersModule } from './modules/users/users.module';
     AccountingModule,
     CatalogModule,
     WarehousesModule,
+    OrganizationsModule,
+    AiModule,
+    EcommerceModule,
+    WhatsAppModule,
+    PortalModule,
+    EtaModule,
     InventoryModule,
     PartiesModule,
     SalesModule,
@@ -58,6 +73,10 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // Request context wraps everything; tenant context must run after the guards so req.user is available.
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: RequestLoggingInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
   ],
 })
 export class AppModule {}

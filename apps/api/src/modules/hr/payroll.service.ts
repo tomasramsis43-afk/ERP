@@ -9,7 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
 import { PayPayrollDto } from './dto/hr.dto';
-import { absentDaysOf, computePayLine } from './payroll-calc';
+import { absentDaysOf, computePayLine, endOfServiceGratuity } from './payroll-calc';
 
 @Injectable()
 export class PayrollService {
@@ -44,6 +44,9 @@ export class PayrollService {
         const created = await tx.payrollRun.create({ data: { period, totalGross: '0', totalDeductions: '0', totalNet: '0', createdById: actorId } });
         let expense = new Decimal(0);
         let advances = new Decimal(0);
+        let socialInsurance = new Decimal(0);
+        let employerSocialInsurance = new Decimal(0);
+        let incomeTax = new Decimal(0);
         let net = new Decimal(0);
         const lines: Prisma.PayrollLineCreateManyInput[] = [];
 
@@ -70,6 +73,9 @@ export class PayrollService {
           }
           expense = expense.plus(calc.expense);
           advances = advances.plus(calc.advanceDeduction);
+          socialInsurance = socialInsurance.plus(calc.socialInsurance);
+          employerSocialInsurance = employerSocialInsurance.plus(calc.employerSocialInsurance);
+          incomeTax = incomeTax.plus(calc.incomeTax);
           net = net.plus(calc.net);
           lines.push({
             runId: created.id,
@@ -79,15 +85,27 @@ export class PayrollService {
             absentDays: absent,
             absenceDeduction: calc.absenceDeduction.toFixed(2),
             advanceDeduction: calc.advanceDeduction.toFixed(2),
+            socialInsurance: calc.socialInsurance.toFixed(2),
+            employerSocialInsurance: calc.employerSocialInsurance.toFixed(2),
+            incomeTax: calc.incomeTax.toFixed(2),
             netPay: calc.net.toFixed(2),
           });
         }
         await tx.payrollLine.createMany({ data: lines });
 
-        const acc = await this.accounts.resolve(['SALARIES_EXPENSE', 'EMPLOYEE_ADVANCES', 'ACCRUED_LIABILITIES'], tx);
+        const acc = await this.accounts.resolve([
+          'SALARIES_EXPENSE', 'EMPLOYEE_ADVANCES', 'ACCRUED_LIABILITIES',
+          'SOCIAL_INSURANCE_EXPENSE', 'SOCIAL_INSURANCE_PAYABLE',
+        ], tx);
         const journalLines: JournalLineInput[] = [{ accountId: acc.SALARIES_EXPENSE, debit: expense, credit: 0 }];
+        if (employerSocialInsurance.gt(0)) {
+          journalLines.push({ accountId: acc.SOCIAL_INSURANCE_EXPENSE, debit: employerSocialInsurance, credit: 0 });
+        }
         if (advances.gt(0)) journalLines.push({ accountId: acc.EMPLOYEE_ADVANCES, debit: 0, credit: advances });
-        if (net.gt(0)) journalLines.push({ accountId: acc.ACCRUED_LIABILITIES, debit: 0, credit: net });
+        const liabilities = net.plus(incomeTax);
+        if (liabilities.gt(0)) journalLines.push({ accountId: acc.ACCRUED_LIABILITIES, debit: 0, credit: liabilities });
+        const socialTotal = socialInsurance.plus(employerSocialInsurance);
+        if (socialTotal.gt(0)) journalLines.push({ accountId: acc.SOCIAL_INSURANCE_PAYABLE, debit: 0, credit: socialTotal });
         const { entry } = await this.posting.post(
           {
             entryDate: bookingDate,
@@ -104,7 +122,8 @@ export class PayrollService {
           where: { id: created.id },
           data: {
             totalGross: roundMoney(expense).toFixed(2),
-            totalDeductions: roundMoney(advances).toFixed(2),
+            totalDeductions: roundMoney(advances.plus(socialInsurance).plus(incomeTax)).toFixed(2),
+            totalEmployerSocialInsurance: roundMoney(employerSocialInsurance).toFixed(2),
             totalNet: roundMoney(net).toFixed(2),
             journalEntryId: entry.id,
           },
@@ -141,6 +160,60 @@ export class PayrollService {
     const updated = await this.prisma.payrollRun.update({ where: { id }, data: { status: 'PAID', paymentVoucherId: voucher.id } });
     await this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: voucher.id } });
     return updated;
+  }
+
+  /** Egyptian end-of-service gratuity preview: one month per completed year, prorated for the rest. */
+  async previewEndOfService(employeeId: string, terminationDate: string) {
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
+    if (!employee) throw new NotFoundException('Employee not found');
+    const result = endOfServiceGratuity({
+      hireDate: employee.hireDate,
+      terminationDate: toDate(terminationDate),
+      lastMonthlySalary: employee.baseSalary.plus(employee.allowance).toString(),
+    });
+    return {
+      employeeId,
+      hireDate: employee.hireDate,
+      terminationDate: toDate(terminationDate),
+      completedYears: result.completedYears,
+      partialDays: result.partialDays,
+      amount: result.amount.toFixed(2),
+    };
+  }
+
+  /** Terminates an employee and posts the gratuity provision: Dr expense / Cr provision. */
+  async endOfService(employeeId: string, dto: { terminationDate: string; idempotencyKey: string }, actorId: string) {
+    const preview = await this.previewEndOfService(employeeId, dto.terminationDate);
+    if (dec(preview.amount).lte(0)) throw new BadRequestException('No end-of-service gratuity is due');
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
+    if (!employee) throw new NotFoundException('Employee not found');
+    if (employee.terminationDate) throw new ConflictException('End-of-service already processed for this employee');
+    const acc = await this.accounts.resolve(['END_OF_SERVICE_EXPENSE', 'END_OF_SERVICE_PAYABLE']);
+    const amount = dec(preview.amount);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { entry } = await this.posting.post(
+        {
+          entryDate: toDate(dto.terminationDate),
+          description: `End of service - ${employee.code}`,
+          source: 'END_OF_SERVICE',
+          sourceId: employeeId,
+          idempotencyKey: `end-of-service:${dto.idempotencyKey}`,
+          createdById: actorId,
+          lines: [
+            { accountId: acc.END_OF_SERVICE_EXPENSE, debit: amount, credit: 0 },
+            { accountId: acc.END_OF_SERVICE_PAYABLE, debit: 0, credit: amount },
+          ],
+        },
+        tx,
+      );
+      const updated = await tx.employee.update({
+        where: { id: employeeId },
+        data: { isActive: false, terminationDate: toDate(dto.terminationDate) },
+      });
+      return { employee: updated, entry, amount: amount.toFixed(2) };
+    });
+    await this.audit.record({ userId: actorId, action: 'END_OF_SERVICE', entity: 'Employee', entityId: employeeId, newData: { amount: result.amount, journalEntryId: result.entry.id } });
+    return result;
   }
 
   async list() {

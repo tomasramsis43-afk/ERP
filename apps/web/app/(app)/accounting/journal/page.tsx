@@ -94,6 +94,8 @@ function JournalForm({ open, onClose, onSaved }: { open: boolean; onClose: () =>
   const [date, setDate] = useState('');
   const [description, setDescription] = useState('');
   const [postNow, setPostNow] = useState(true);
+  const [currency, setCurrency] = useState('EGP');
+  const [exchangeRate, setExchangeRate] = useState('1');
   const [lines, setLines] = useState<Line[]>([
     { key: '1', accountId: '', debit: '', credit: '' , description: '' },
     { key: '2', accountId: '', debit: '', credit: '', description: '' },
@@ -105,6 +107,8 @@ function JournalForm({ open, onClose, onSaved }: { open: boolean; onClose: () =>
     setDate(new Date().toISOString().slice(0, 10));
     setDescription('');
     setPostNow(true);
+    setCurrency('EGP');
+    setExchangeRate('1');
     setLines([
       { key: crypto.randomUUID(), accountId: '', debit: '', credit: '', description: '' },
       { key: crypto.randomUUID(), accountId: '', debit: '', credit: '', description: '' },
@@ -126,6 +130,8 @@ function JournalForm({ open, onClose, onSaved }: { open: boolean; onClose: () =>
         entryDate: date,
         description,
         post: postNow,
+        currency: currency.toUpperCase(),
+        exchangeRate,
         lines: lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', description: l.description || undefined })),
       };
       await post('accounting/journal-entries', payload);
@@ -151,7 +157,9 @@ function JournalForm({ open, onClose, onSaved }: { open: boolean; onClose: () =>
       <form id="je-form" onSubmit={submit}>
         <div className="form-grid">
           <Field label={tr('التاريخ', 'Date')} required className="col-4"><Input type="date" dir="ltr" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label={tr('البيان', 'Description')} required className="col-8"><Input value={description} required onChange={(e) => setDescription(e.target.value)} /></Field>
+          <Field label={tr('البيان', 'Description')} required className="col-4"><Input value={description} required onChange={(e) => setDescription(e.target.value)} /></Field>
+          <Field label={tr('العملة', 'Currency')} className="col-2"><Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value)} /></Field>
+          <Field label={tr('سعر الصرف', 'Exchange rate')} className="col-2"><Input type="number" min="0.000001" step="0.000001" value={exchangeRate} onChange={(e) => setExchangeRate(e.target.value)} /></Field>
           <Field label={tr('ترحيل فوري', 'Post immediately')} className="col-4">
             <div style={{ height: 38, display: 'flex', alignItems: 'center' }}>
               <label className="check"><input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} /><span>{tr('نعم', 'Yes')}</span></label>
