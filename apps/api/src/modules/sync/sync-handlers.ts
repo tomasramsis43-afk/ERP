@@ -1,8 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, ValidateNested } from 'class-validator';
 import { IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, validate } from 'class-validator';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { StockCountsService } from '../inventory/stock-counts.service';
+import { CountLineDto } from '../inventory/dto/stock-count.dto';
 import { PartiesService } from '../parties/parties.service';
 import { LogVisitDto, VisitOutcomeDto } from '../routes/dto/routes.dto';
 import { RoutesService } from '../routes/routes.service';
@@ -79,6 +83,19 @@ class NewCustomerPayload {
   address?: string;
 }
 
+class StocktakePayload {
+  @IsISO8601({ strict: true })
+  date!: string;
+
+  @IsOptional() @IsString() @MaxLength(300)
+  note?: string;
+
+  /** Physical quantities in BASE units. The warehouse is always the representative's own van. */
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(2000)
+  @ValidateNested({ each: true }) @Type(() => CountLineDto)
+  lines!: CountLineDto[];
+}
+
 async function parse<T extends object>(cls: new () => T, payload: Record<string, unknown>): Promise<T> {
   const instance = plainToInstance(cls, payload);
   const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: true });
@@ -102,6 +119,7 @@ export class SyncHandlers {
     private readonly routes: RoutesService,
     private readonly parties: PartiesService,
     private readonly prisma: PrismaService,
+    private readonly stockCounts: StockCountsService,
   ) {}
 
   async run(type: SyncOpType, opId: string, payload: Record<string, unknown>, rep: RepContext, user: AuthUser): Promise<string> {
@@ -147,6 +165,21 @@ export class SyncHandlers {
         const p = await parse(VisitPayload, payload);
         const dto = Object.assign(new LogVisitDto(), { customerId: p.customerId, outcome: p.outcome, visitDate: p.visitDate, note: p.note, representativeId: rep.repId });
         return (await this.routes.logVisit(dto, user.id)).id;
+      }
+      case SyncOpType.STOCKTAKE: {
+        // Opens (or resumes) a DRAFT count on the rep's own van and fills it in. It never adjusts stock: management approves it.
+        // The marker in the note makes a replay find the count it already created instead of failing on "open count exists".
+        const p = await parse(StocktakePayload, payload);
+        const ids = p.lines.map((l) => l.productId);
+        if (new Set(ids).size !== ids.length) throw new BadRequestException('Duplicate product in the count lines');
+        const marker = `[sync:${opId}]`;
+        const existing = await this.prisma.stockCount.findFirst({ where: { warehouseId: rep.vanWarehouseId, note: { contains: marker } }, select: { id: true, status: true } });
+        if (existing && existing.status !== 'DRAFT') return existing.id;
+        const id =
+          existing?.id ??
+          (await this.stockCounts.create({ warehouseId: rep.vanWarehouseId, countDate: p.date, productIds: ids, note: `${p.note ?? 'Van stocktake'} ${marker}`.slice(0, 500) }, user.id)).id;
+        await this.stockCounts.setCounts(id, { lines: p.lines }, user.id);
+        return id;
       }
       case SyncOpType.CUSTOMER: {
         // The code is derived from the operation id, so a replay finds the customer it already created instead of failing.

@@ -1,4 +1,4 @@
-export type OpType = 'SALE' | 'RETURN' | 'COLLECTION' | 'EXPENSE' | 'VISIT' | 'CUSTOMER';
+export type OpType = 'SALE' | 'RETURN' | 'COLLECTION' | 'EXPENSE' | 'VISIT' | 'CUSTOMER' | 'STOCKTAKE';
 export type LocalStatus = 'PENDING' | 'REJECTED';
 
 export interface OutboxItem {

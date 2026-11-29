@@ -20,6 +20,7 @@ export enum SyncOpType {
   EXPENSE = 'EXPENSE',
   VISIT = 'VISIT',
   CUSTOMER = 'CUSTOMER',
+  STOCKTAKE = 'STOCKTAKE',
 }
 
 export class SyncOperationDto {

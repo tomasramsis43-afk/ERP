@@ -2,6 +2,7 @@ import { ForbiddenException, HttpException, Injectable, NotFoundException } from
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { StockCountsService } from '../inventory/stock-counts.service';
 import { PartiesService } from '../parties/parties.service';
 import { RoutesService } from '../routes/routes.service';
 import { SalesService } from '../sales/sales.service';
@@ -26,8 +27,9 @@ export class SyncService {
     vehicles: VehiclesService,
     routes: RoutesService,
     parties: PartiesService,
+    stockCounts: StockCountsService,
   ) {
-    this.handlers = new SyncHandlers(sales, vouchers, vehicles, routes, parties, prisma);
+    this.handlers = new SyncHandlers(sales, vouchers, vehicles, routes, parties, prisma, stockCounts);
   }
 
   async repContext(userId: string): Promise<RepContext> {
