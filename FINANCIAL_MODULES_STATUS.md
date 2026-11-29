@@ -2,7 +2,7 @@
 
 Status values: **complete**, **partial**, **incomplete**, **needs decision**, **needs extra testing**.
 A module is never marked complete only because a UI screen exists: backend enforcement and tests are required.
-Last updated after commit `c003fa3` on `feature/complete-financial-management` (PR #40).
+Last updated after PR #40 was merged into `main` at `ea2cc51` on 2026-11-29.
 
 | Module | Status | Evidence / remaining gap |
 |---|---|---|
@@ -37,18 +37,20 @@ Last updated after commit `c003fa3` on `feature/complete-financial-management` (
 - `npx prisma validate`: PASS. `npx prisma generate`: PASS.
 - Full `npm run typecheck` and `npm run lint`: PASS in all five workspaces.
 - Full `npm run build`: PASS, including Next.js static generation (42 pages).
-- Full `npm test`: PASS — API 29 suites / 109 tests, mobile 16 / 85, web 3 / 11, accounting engine 2 / 11.
-- 27 API suites / 160 tests are skipped locally because no PostgreSQL/`DATABASE_URL` is available; CI provides PostgreSQL 16 and must be treated as the authority for those suites.
+- Full `npm test`: PASS — API 30 suites / 113 tests, mobile 16 / 85, web 3 / 11, accounting engine 2 / 11.
+- 27 API suites / 160 tests are skipped locally because no PostgreSQL/`DATABASE_URL` is available; GitHub CI on
+  `43dfbb2` and on the `main` merge `ea2cc51` ran them against PostgreSQL 16: `verify`, `docker` and `build` all
+  passed. CI is the authority for those suites.
 
 ## Production deployment note
 
-Render/Neon is still blocked by P3009 on `0026_tenant_isolation`. Root cause: the recovery script queried a
-non-existent `success` column in `_prisma_migrations` and misclassified that error as a fresh database.
-Fixed in `ec16f20` (existence check via `to_regclass`, correct failed-state detection, unit test), but the
-latest logs still show the old message and `26 migrations found`, which proves Render is deploying `main`
-(`4a047db`), not PR #40 (`c003fa3`, 27 migrations). Point the `erp-api` service at the feature branch or merge
-the PR, then redeploy; a correct start should report `27 migrations found`. No direct production database
-mutation was performed from this workspace.
+The old P3009 on `0026_tenant_isolation` was caused by the recovery script querying a non-existent `success`
+column and misclassifying that error as a fresh database. Fixed in `ec16f20` and now merged to `main` at
+`ea2cc51` together with all 27 migrations and `0027_ledger_guards`. Earlier logs reported `26 migrations found`
+because Render was still deploying `4a047db`; with `autoDeploy: true` it should now start from `main`. A correct
+start reports `27 migrations found` and does not print `migration history not present yet (fresh database)`.
+If the service is pinned elsewhere, set `erp-api` and `erp-web` back to `main` and redeploy. No direct production
+database mutation was performed from this workspace.
 
 ## Decisions requiring owner input
 

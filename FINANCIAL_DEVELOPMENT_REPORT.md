@@ -145,6 +145,18 @@ With that drift removed, CI reached the database-backed suites and exposed two l
 
 `prisma validate`, `prisma generate`, API typecheck and the new middleware spec passed locally.
 
+### 2.15 CI completion and merge to `main`
+
+- `f51ffdf` aligned `schema.prisma` with the committed migrations; `migrate diff --exit-code` reports
+  `No difference detected.` in CI.
+- `3fd669c` scoped newly seeded admins to the default organization, clearing the e2e login 401s.
+- `144be4a` flattened composite unique selectors before tenant rewrites, clearing the 500s.
+- `1742b50` made tenant upserts create their row when none exists and added a unit spec.
+- `43dfbb2` aligned the remaining DB-backed expectations with the already-implemented social-insurance and
+  credit-freight policies. CI on the PR head passed both `verify` and `docker`.
+- PR #40 was merged into `main` on 2026-11-29; the merge commit is `ea2cc51`. Post-merge `verify`, `docker` and
+  `build` checks all passed on `main`. No production database was touched from this workspace.
+
 ## 3. Verification
 
 Executed locally on 2026-11-29 with test JWT secrets and a stub `DATABASE_URL` where the CLI required one:
@@ -156,26 +168,24 @@ Executed locally on 2026-11-29 with test JWT secrets and a stub `DATABASE_URL` w
 | `npm run typecheck` (all 5 workspaces) | PASS |
 | `npm run lint` (all 5 workspaces) | PASS |
 | `npm run build` (API, web, mobile, engine, shared) | PASS — Next.js generated 42 pages |
-| `npm test` | API 29/56 suites passed (109 tests), 27 DB-backed suites skipped; mobile 16 suites/85 tests; web 3/11; engine 2/11 |
-| `git ls-remote origin refs/pull/40/head` | `c003fa3` — matches local head |
+| `npm test` | API 30/57 suites passed (113 tests), 27 DB-backed suites skipped; mobile 16 suites/85 tests; web 3/11; engine 2/11 |
+| GitHub CI on PR head `43dfbb2` | `verify=success`, `docker=success` |
+| GitHub CI on `main` merge `ea2cc51` | `verify=success`, `docker=success`, `build=success` |
+| PR #40 / `main` | PR merged; both refs at `ea2cc51` |
 
 The 27 skipped API suites require PostgreSQL. No local Docker daemon, `psql`, `pg_ctl` or server is installed;
 CI supplies PostgreSQL 16 and is the authority for those suites. Skips are reported rather than hidden.
 
 ## 4. Production deployment status
 
-The repeated Render/Neon deploy logs still show P3009 on `0026_tenant_isolation`. They are **not** running the
-PR branch: the logs report `26 migrations found`, while branch head `c003fa3` contains 27 migrations plus
-`0027_ledger_guards`, and the deployed recovery output is still the old `migration history not present yet
-(fresh database)` message. Remote refs confirm `main` remains at `4a047db` and
-`refs/pull/40/head` remains at `c003fa3`; `render.yaml` has `autoDeploy: true` with no branch override, so the
-Blueprint service is tracking `main`. The corrected migration and recovery script are therefore present only in
-PR #40.
-
-To recover, set the `erp-api` service branch in Render to `feature/complete-financial-management` (or merge PR
-#40 into `main`) and trigger a deploy. A successful start should log `27 migrations found` and should not print
-the old fresh-database message. Set `erp-web` to the same branch as well if the UI fixes in the PR are required.
-No direct SQL, seed reset or production mutation was run from this workspace.
+Earlier Render/Neon deploy logs showed P3009 on `0026_tenant_isolation` with `26 migrations found` and the old
+`migration history not present yet (fresh database)` message because `main` was pinned to `4a047db` while the
+fixes lived only in PR #40. PR #40 is now merged into `main` at `ea2cc51`, which contains all 27 migrations,
+the corrected recovery detection and `0027_ledger_guards`. `render.yaml` has `autoDeploy: true` with no branch
+override, so Render should pick up the merge automatically; a successful start must report `27 migrations found`
+and must not print the old fresh-database message. If the service is pinned to another branch, set both
+`erp-api` and `erp-web` back to `main` and trigger a deploy. No direct SQL, seed reset or production mutation was
+run from this workspace.
 
 ## 5. Residual risks and owner decisions
 
