@@ -126,6 +126,10 @@ CI exposed three differences between the committed migrations and `schema.prisma
 foreign key delete action and the two `etaUuid` indexes added by migration `0016_eta_einvoicing`. The schema did not
 declare what the applied migrations already created. The schema now declares `onDelete: Cascade` for the asset
 relation and `@@index([etaUuid])` on both invoice models, so no production DDL or data change is needed.
+
+With that drift removed, CI reached the database-backed suites and exposed a latent login bug: the seed created the
+admin user without `organizationId`, so the tenant middleware could not update `lastLoginAt` on the first successful
+login and every e2e login returned 401. `seedAdmin()` now assigns the default organization to newly created admins.
 `prisma validate`, `prisma generate` and API typecheck passed locally.
 
 ## 3. Verification

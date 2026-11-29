@@ -73,6 +73,7 @@ async function seedAdmin(): Promise<void> {
   }
   const role = await prisma.role.findUniqueOrThrow({ where: { code: 'SYSTEM_ADMIN' } });
   const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   const portalRole = await prisma.role.upsert({
     where: { code: 'PORTAL_CUSTOMER' },
     update: {},
@@ -90,7 +91,9 @@ async function seedAdmin(): Promise<void> {
   const user = await prisma.user.upsert({
     where: { email },
     update: reset ? { passwordHash, isActive: true } : {},
-    create: { email, fullName: 'System Administrator', passwordHash, branchId: branch.id },
+    // New admin users must belong to the default organization; otherwise the tenant
+    // middleware cannot update lastLoginAt on the first successful login.
+    create: { email, fullName: 'System Administrator', passwordHash, branchId: branch.id, organizationId: org.id },
   });
   if (reset) console.warn(`SEED_ADMIN_RESET=true: password reset for ${email}. Remove this variable afterwards.`);
   await prisma.userRole.upsert({
