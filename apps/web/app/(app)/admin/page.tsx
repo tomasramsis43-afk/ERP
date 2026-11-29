@@ -100,7 +100,7 @@ function CompanyTab() {
       phone: str('company.phone'),
       taxNumber: str('company.taxNumber'),
       logo: str('company.logo'),
-      vatEnabled: enabled === undefined ? true : enabled === true || enabled === 'true',
+      vatEnabled: enabled === undefined ? false : enabled === true || enabled === 'true',
       vatRate: String(Math.round((Number.isFinite(rate) && rate > 0 ? rate : 0.14) * 10000) / 100),
     });
   }, [data]);
