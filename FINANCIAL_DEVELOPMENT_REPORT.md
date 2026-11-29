@@ -120,6 +120,14 @@ failed attempt as rolled back.
 - Added four specs (cashbox controls for sales/purchases, treasury permission metadata, reconciliation statement
   controls). API typecheck passed.
 
+### 2.13 CI schema drift fix
+
+CI exposed three differences between the committed migrations and `schema.prisma`: the `AssetDepreciation.assetId`
+foreign key delete action and the two `etaUuid` indexes added by migration `0016_eta_einvoicing`. The schema did not
+declare what the applied migrations already created. The schema now declares `onDelete: Cascade` for the asset
+relation and `@@index([etaUuid])` on both invoice models, so no production DDL or data change is needed.
+`prisma validate`, `prisma generate` and API typecheck passed locally.
+
 ## 3. Verification
 
 Executed locally on 2026-11-29 with test JWT secrets and a stub `DATABASE_URL` where the CLI required one:

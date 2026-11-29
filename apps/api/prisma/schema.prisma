@@ -718,6 +718,7 @@ model SalesInvoice {
   @@index([invoiceDate])
   @@index([representativeId, invoiceDate])
   @@index([originalInvoiceId])
+  @@index([etaUuid])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -788,6 +789,7 @@ model PurchaseInvoice {
   @@index([purchaseOrderId])
   @@index([supplierId, invoiceDate])
   @@index([invoiceDate])
+  @@index([etaUuid])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -1696,7 +1698,7 @@ model AssetDepreciation {
   journalEntryId String   @unique
   createdAt   DateTime    @default(now())
 
-  asset FixedAsset @relation(fields: [assetId], references: [id])
+  asset FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@unique([assetId, period])
   organizationId String? @default(dbgenerated("default_org_id()"))
