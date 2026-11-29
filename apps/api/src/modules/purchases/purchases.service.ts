@@ -79,7 +79,10 @@ export class PurchasesService {
 
   private async createOnce(kind: PurchaseDocKind, dto: CreatePurchaseInvoiceDto, user: AuthUser) {
     const date = toDate(dto.invoiceDate);
-    const shipping = dec(dto.shippingCost ?? '0');
+    const currency = (dto.currency ?? 'EGP').toUpperCase();
+    const rate = dec(dto.exchangeRate ?? '1');
+    if (rate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
+    const shipping = dec(dto.shippingCost ?? '0').times(rate);
 
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.purchaseInvoice.findUnique({ where: { idempotencyKey: dto.idempotencyKey }, include: INCLUDE });
@@ -117,7 +120,7 @@ export class PurchasesService {
         if (!product || !product.isActive) throw new BadRequestException('Product not found or inactive');
         const enteredQty = dec(l.quantity);
         const baseQty = await this.conversion.toBaseQty(l.productId, l.unitId, l.quantity, tx);
-        const unitPrice = dec(l.unitPrice);
+        const unitPrice = dec(l.unitPrice).times(rate);
         priced.push({
           productId: l.productId,
           warehouseId: l.warehouseId ?? warehouse.id,
@@ -149,6 +152,8 @@ export class PurchasesService {
           vatTotal: vatTotal.toFixed(2),
           total: total.toFixed(2),
           supplierRef: dto.supplierRef,
+          currency,
+          exchangeRate: rate.toFixed(6),
           idempotencyKey: dto.idempotencyKey,
           purchaseOrderId: dto.purchaseOrderId,
           note: dto.note,

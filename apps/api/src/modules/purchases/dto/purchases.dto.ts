@@ -78,6 +78,14 @@ export class CreatePurchaseInvoiceDto {
   @IsOptional() @IsString() @MaxLength(100)
   supplierRef?: string;
 
+  /** ISO currency code of the invoice (default EGP). Line prices are in this currency. */
+  @IsOptional() @IsString() @MaxLength(3)
+  currency?: string;
+
+  /** Exchange rate from `currency` to EGP. Defaults to 1. */
+  @IsOptional() @Matches(MONEY)
+  exchangeRate?: string;
+
   /** Receive goods against this purchase order (purchase invoices only). */
   @IsOptional() @IsUUID()
   purchaseOrderId?: string;

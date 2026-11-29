@@ -702,6 +702,8 @@ model PurchaseInvoice {
   total          Decimal         @db.Decimal(18, 2) // owed to supplier (excludes shipping paid to carrier)
   supplierRef    String?
   idempotencyKey String          @unique
+  currency       String          @default("EGP")
+  exchangeRate   Decimal         @default(1) @db.Decimal(18, 6)
   journalEntryId String?
   /// Set when this invoice records the receipt of (part of) a purchase order.
   purchaseOrderId String?

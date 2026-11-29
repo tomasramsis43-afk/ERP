@@ -313,6 +313,8 @@ function InvoiceForm({
   const [negativeStockReason, setNegativeStockReason] = useState('');
   const [supplierRef, setSupplierRef] = useState('');
   const [shippingCost, setShippingCost] = useState('');
+  const [currency, setCurrency] = useState('EGP');
+  const [exchangeRate, setExchangeRate] = useState('1');
   const [originalInvoiceId, setOriginalInvoiceId] = useState('');
   const [condition, setCondition] = useState<'GOOD' | 'DAMAGED'>('GOOD');
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()]);
@@ -341,6 +343,8 @@ function InvoiceForm({
     setNegativeStockReason('');
     setSupplierRef('');
     setShippingCost('');
+    setCurrency('EGP');
+    setExchangeRate('1');
     setOriginalInvoiceId('');
     setCondition('GOOD');
     setLines([emptyLine(firstWh)]);
@@ -481,6 +485,8 @@ function InvoiceForm({
         payload.supplierId = partyId;
         if (supplierRef) payload.supplierRef = supplierRef;
         if (!isReturn && shippingCost) payload.shippingCost = shippingCost;
+        if (!isReturn && currency && currency !== 'EGP') payload.currency = currency;
+        if (!isReturn && currency && currency !== 'EGP') payload.exchangeRate = exchangeRate;
       }
       const endpoint = isReturn ? `${side}/returns` : `${side}/invoices`;
       const saved = await post<Invoice>(endpoint, payload);
@@ -600,6 +606,14 @@ function InvoiceForm({
               <Field label={tr('مصاريف الشحن', 'Shipping cost')} className="col-3">
                 <Input type="number" min="0" step="0.01" dir="ltr" value={shippingCost} disabled={isReturn} onChange={(e) => setShippingCost(e.target.value)} />
               </Field>
+              <Field label={tr('العملة', 'Currency')} className="col-3">
+                <Input value={currency} disabled={isReturn} onChange={(e) => setCurrency(e.target.value.toUpperCase())} dir="ltr" />
+              </Field>
+              {currency && currency !== 'EGP' ? (
+                <Field label={tr('سعر الصرف', 'Exchange rate')} className="col-3">
+                  <Input type="number" min="0" step="0.000001" dir="ltr" value={exchangeRate} disabled={isReturn} onChange={(e) => setExchangeRate(e.target.value)} />
+                </Field>
+              ) : null}
               <Field label={tr('ملاحظات', 'Notes')} className="col-3">
                 <Input value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
