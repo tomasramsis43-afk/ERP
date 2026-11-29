@@ -1,0 +1,96 @@
+﻿src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,9): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,13): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,21): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,25): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,35): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,39): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,46): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,50): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,60): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,64): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,75): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,79): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,88): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,92): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,99): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,103): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,111): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,115): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,125): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,129): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,139): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,143): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,156): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,160): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,173): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,177): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(1,192): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/goods-issue.module.ts(1,41): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/goods-issue.module.ts(1,42): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/goods-issue.module.ts(1,75): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,9): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,13): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,33): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,37): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,55): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,59): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,70): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,74): error TS1005: ',' expected.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,92): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,118): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,119): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,144): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,174): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,175): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,198): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,238): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,239): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,265): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,305): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,306): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,331): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,364): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,365): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,399): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,452): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,453): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,487): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,530): error TS1127: Invalid character.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,531): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(1,550): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(1,41): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(1,42): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(1,77): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,9): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,13): error TS1005: ',' expected.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,33): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,37): error TS1005: ',' expected.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,55): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,59): error TS1005: ',' expected.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,70): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,74): error TS1005: ',' expected.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,92): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,118): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,119): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,144): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,174): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,175): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,198): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,238): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,239): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,265): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,305): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,306): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,331): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,364): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,365): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,399): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,452): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,453): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,487): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,530): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,531): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,550): error TS1434: Unexpected keyword or identifier.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,593): error TS1127: Invalid character.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,594): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(1,629): error TS1434: Unexpected keyword or identifier.
