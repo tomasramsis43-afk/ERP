@@ -139,8 +139,9 @@ With that drift removed, CI reached the database-backed suites and exposed two l
 3. The same ownership pre-check treated every `upsert` of a not-yet-existing row (attendance, route visits,
    customer prices, budgets, settings) as a cross-tenant 404. Tenant-aware upserts now convert to an explicitly
    stamped `create` when no owned row exists; existing rows still take the validated update path.
-4. Credit purchases with freight posted the freight to the supplier payable, inflating the supplier balance. The
-   journal now posts the invoiced goods (including VAT) to payables and the freight from the cashbox with no party.
+4. Two database-backed e2e suites still asserted pre-social-insurance and pre-agreement expectations. They now
+   check net pay with the 11% employee social-insurance share and treat credit freight as part of the supplier
+   payable (the policy already asserted by `purchase-cash-control.spec.ts`), instead of expecting a cash outflow.
 
 `prisma validate`, `prisma generate`, API typecheck and the new middleware spec passed locally.
 

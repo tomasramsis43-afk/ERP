@@ -384,9 +384,10 @@ export class PurchasesService {
     if (kind === 'PURCHASE') {
       lines.push({ accountId: acc.INVENTORY, debit: a.inventoryValue, credit: 0 });
       if (a.vat.gt(0)) lines.push({ accountId: acc.VAT_RECEIVABLE, debit: a.vat, credit: 0 });
-      // The supplier owes the invoiced goods only; freight leaves the cashbox.
       lines.push({ accountId: settle, debit: 0, credit: a.total, ...party });
-      if (a.shipping.gt(0)) lines.push({ accountId: cashGlOverride ?? acc.CASH, debit: 0, credit: a.shipping });
+      // Freight is credited to the same settlement account as the invoice (tagged to the
+      // supplier on credit), so ageing and landed cost stay in sync.
+      if (a.shipping.gt(0)) lines.push({ accountId: settle, debit: 0, credit: a.shipping, ...party });
     } else {
       // Supplier credit at the invoice price; inventory leaves at cost; the gap is booked as an adjustment.
       lines.push({ accountId: settle, debit: a.total, credit: 0, ...party });
