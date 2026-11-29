@@ -40,14 +40,15 @@ import { SaleScreen } from './src/screens/SaleScreen';
 import { SyncScreen } from './src/screens/SyncScreen';
 import { TargetSetupScreen } from './src/screens/TargetSetupScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
+import { StocktakeScreen } from './src/screens/StocktakeScreen';
 import { VanStockScreen } from './src/screens/VanStockScreen';
 import { VisitScreen } from './src/screens/VisitScreen';
 import { MoreScreen, MoreTab } from './src/screens/MoreScreen';
 import { useTheme } from './src/screens/theme';
 
-type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications' | 'route' | 'custody' | 'printer' | 'receiptPreview';
+type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications' | 'route' | 'custody' | 'printer' | 'receiptPreview' | 'stocktake';
 
-const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync', 'route', 'custody', 'printer'];
+const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync', 'route', 'custody', 'printer', 'stocktake'];
 
 /** Which bottom-bar item is highlighted for each screen. */
 function navFor(tab: Tab): NavKey {
@@ -161,6 +162,7 @@ export default function App() {
         {tab === 'sale' && <SaleScreen key={saleCustomer ?? 'none'} customerId={saleCustomer} onSaved={afterSave} />}
         {tab === 'return' && <ReturnScreen onSaved={afterSave} />}
         {tab === 'van' && <VanStockScreen version={version} />}
+        {tab === 'stocktake' && <StocktakeScreen version={version} onSaved={() => { bump(); setTab('more'); }} />}
         {tab === 'route' && (
           <RouteScreen
             version={version}
