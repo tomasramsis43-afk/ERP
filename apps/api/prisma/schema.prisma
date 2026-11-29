@@ -1256,6 +1256,8 @@ model PayrollLine {
   absentDays       Int
   absenceDeduction Decimal @db.Decimal(18, 2)
   advanceDeduction Decimal @db.Decimal(18, 2)
+  socialInsurance  Decimal @default(0) @db.Decimal(18, 2)
+  incomeTax        Decimal @default(0) @db.Decimal(18, 2)
   netPay           Decimal @db.Decimal(18, 2)
 
   run      PayrollRun @relation(fields: [runId], references: [id])

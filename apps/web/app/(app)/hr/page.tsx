@@ -468,10 +468,13 @@ function PayrollDetailModal({ id, onClose }: { id: string; onClose: () => void }
           rowKey={(r, i) => r.id ?? String(i)}
           columns={[
             { key: 'emp', header: tr('الموظف', 'Employee'), render: (r) => r.employee ? (lang === 'ar' ? r.employee.nameAr : r.employee.nameEn || r.employee.nameAr) : r.employeeId },
-            { key: 'gross', header: tr('الإجمالي', 'Gross'), align: 'end', render: (r) => <Money value={r.gross} /> },
+            { key: 'base', header: tr('الأساسي', 'Base'), align: 'end', render: (r) => <Money value={r.baseSalary} /> },
             { key: 'allow', header: tr('البدلات', 'Allowance'), align: 'end', render: (r) => <Money value={r.allowance} /> },
-            { key: 'ded', header: tr('الخصومات', 'Deductions'), align: 'end', render: (r) => <Money value={r.deductions} /> },
-            { key: 'net', header: tr('الصافي', 'Net'), align: 'end', render: (r) => <Money value={r.net} bold /> },
+            { key: 'abs', header: tr('غياب', 'Absence'), align: 'end', render: (r) => <Money value={r.absenceDeduction} /> },
+            { key: 'si', header: tr('تأمينات', 'Social ins.'), align: 'end', render: (r) => <Money value={r.socialInsurance} /> },
+            { key: 'tax', header: tr('ضريبة', 'Income tax'), align: 'end', render: (r) => <Money value={r.incomeTax} /> },
+            { key: 'adv', header: tr('سلف', 'Advances'), align: 'end', render: (r) => <Money value={r.advanceDeduction} /> },
+            { key: 'net', header: tr('الصافي', 'Net'), align: 'end', render: (r) => <Money value={r.netPay} bold /> },
           ]}
           empty={<EmptyState />}
         />

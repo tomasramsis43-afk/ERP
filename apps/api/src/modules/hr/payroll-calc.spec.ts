@@ -3,10 +3,13 @@ import { absentDaysOf, computePayLine } from './payroll-calc';
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
 describe('computePayLine', () => {
-  it('pays base plus allowance when nothing is deducted', () => {
+  it('pays base plus allowance when nothing is deducted (less social insurance)', () => {
     const r = computePayLine({ baseSalary: '3000', allowance: '500', absentDays: 0, advances: [] });
-    expect(r.net.toFixed(2)).toBe('3500.00');
     expect(r.expense.toFixed(2)).toBe('3500.00');
+    // 11% social insurance on the base (capped), no income tax in this bracket.
+    expect(r.socialInsurance.toFixed(2)).toBe('330.00');
+    expect(r.incomeTax.toFixed(2)).toBe('0.00');
+    expect(r.net.toFixed(2)).toBe('3170.00');
   });
 
   it('deducts absence at base/30 per day, never more than the base', () => {
@@ -26,18 +29,21 @@ describe('computePayLine', () => {
     });
     expect(r.repayments).toEqual([{ id: 'a', amount: '150.00' }, { id: 'b', amount: '400.00' }]);
     expect(r.advanceDeduction.toFixed(2)).toBe('550.00');
-    expect(r.net.toFixed(2)).toBe('2450.00');
+    // 3000 - 330 (SI) - 550 (advances) = 2120
+    expect(r.net.toFixed(2)).toBe('2120.00');
   });
 
   it('never takes the net pay below zero', () => {
     const r = computePayLine({ baseSalary: '1000', allowance: '0', absentDays: 15, advances: [{ id: 'a', remaining: '5000', monthly: '5000' }] });
     expect(r.net.toFixed(2)).toBe('0.00');
-    expect(r.advanceDeduction.toFixed(2)).toBe('500.00');
+    // room = 500 - 110 (SI) = 390
+    expect(r.advanceDeduction.toFixed(2)).toBe('390.00');
   });
 
-  it('journal identity holds: expense = advances recovered + net', () => {
+  it('journal identity holds: expense = advances + social insurance + income tax + net', () => {
     const r = computePayLine({ baseSalary: '2750.50', allowance: '120', absentDays: 3, advances: [{ id: 'a', remaining: '900', monthly: '333.33' }] });
-    expect(r.expense.toFixed(2)).toBe(r.advanceDeduction.plus(r.net).toFixed(2));
+    const lhs = r.advanceDeduction.plus(r.socialInsurance).plus(r.incomeTax).plus(r.net);
+    expect(r.expense.toFixed(2)).toBe(lhs.toFixed(2));
   });
 });
 

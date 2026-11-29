@@ -44,6 +44,8 @@ export class PayrollService {
         const created = await tx.payrollRun.create({ data: { period, totalGross: '0', totalDeductions: '0', totalNet: '0', createdById: actorId } });
         let expense = new Decimal(0);
         let advances = new Decimal(0);
+        let socialInsurance = new Decimal(0);
+        let incomeTax = new Decimal(0);
         let net = new Decimal(0);
         const lines: Prisma.PayrollLineCreateManyInput[] = [];
 
@@ -70,6 +72,8 @@ export class PayrollService {
           }
           expense = expense.plus(calc.expense);
           advances = advances.plus(calc.advanceDeduction);
+          socialInsurance = socialInsurance.plus(calc.socialInsurance);
+          incomeTax = incomeTax.plus(calc.incomeTax);
           net = net.plus(calc.net);
           lines.push({
             runId: created.id,
@@ -79,6 +83,8 @@ export class PayrollService {
             absentDays: absent,
             absenceDeduction: calc.absenceDeduction.toFixed(2),
             advanceDeduction: calc.advanceDeduction.toFixed(2),
+            socialInsurance: calc.socialInsurance.toFixed(2),
+            incomeTax: calc.incomeTax.toFixed(2),
             netPay: calc.net.toFixed(2),
           });
         }
@@ -87,7 +93,8 @@ export class PayrollService {
         const acc = await this.accounts.resolve(['SALARIES_EXPENSE', 'EMPLOYEE_ADVANCES', 'ACCRUED_LIABILITIES'], tx);
         const journalLines: JournalLineInput[] = [{ accountId: acc.SALARIES_EXPENSE, debit: expense, credit: 0 }];
         if (advances.gt(0)) journalLines.push({ accountId: acc.EMPLOYEE_ADVANCES, debit: 0, credit: advances });
-        if (net.gt(0)) journalLines.push({ accountId: acc.ACCRUED_LIABILITIES, debit: 0, credit: net });
+        const liabilities = net.plus(socialInsurance).plus(incomeTax);
+        if (liabilities.gt(0)) journalLines.push({ accountId: acc.ACCRUED_LIABILITIES, debit: 0, credit: liabilities });
         const { entry } = await this.posting.post(
           {
             entryDate: bookingDate,
@@ -104,7 +111,7 @@ export class PayrollService {
           where: { id: created.id },
           data: {
             totalGross: roundMoney(expense).toFixed(2),
-            totalDeductions: roundMoney(advances).toFixed(2),
+            totalDeductions: roundMoney(advances.plus(socialInsurance).plus(incomeTax)).toFixed(2),
             totalNet: roundMoney(net).toFixed(2),
             journalEntryId: entry.id,
           },
