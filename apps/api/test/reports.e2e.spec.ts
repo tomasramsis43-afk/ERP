@@ -145,7 +145,7 @@ d('financial statements, aging, dashboard and exports (requires seeded PostgreSQ
     await get('/reports/dashboard?branchId=not-a-uuid').expect(400);
   });
 
-  it('exports Excel (Arabic and English) and English PDF; refuses Arabic PDF and unknown reports', async () => {
+  it('exports Excel and PDF in Arabic and English; refuses unknown reports', async () => {
     const xlsx = await binary(`/reports/export/trial-balance?format=xlsx&lang=ar`).expect(200);
     expect(xlsx.headers['content-type']).toContain('spreadsheetml');
     expect((xlsx.body as Buffer).subarray(0, 2).toString()).toBe('PK');
@@ -153,7 +153,8 @@ d('financial statements, aging, dashboard and exports (requires seeded PostgreSQ
     expect((inc.body as Buffer).length).toBeGreaterThan(1000);
     const pdf = await binary(`/reports/export/balance-sheet?format=pdf&lang=en&asOf=${today}`).expect(200);
     expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
-    await get(`/reports/export/balance-sheet?format=pdf&lang=ar&asOf=${today}`).expect(400);
+    const arabicPdf = await binary(`/reports/export/balance-sheet?format=pdf&lang=ar&asOf=${today}`).expect(200);
+    expect((arabicPdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
     await get('/reports/export/nothing?format=xlsx').expect(400);
     await get('/reports/export/income-statement?format=xlsx').expect(400); // dates required
   });

@@ -141,6 +141,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
   }
 
+  /** Tenant id for raw SQL queries that cannot go through the middleware. Null means explicit bypass. */
+  async tenantId(): Promise<string | null> {
+    const ctx = tenantStorage.getStore();
+    if (ctx?.bypass) return null;
+    return ctx?.organizationId ?? (await this.defaultOrgId());
+  }
+
   /** Background jobs and seed scripts run without a request context; they use the default organization. */
   private async defaultOrgId(): Promise<string | null> {
     if (this.cachedDefaultOrgId !== undefined) return this.cachedDefaultOrgId;

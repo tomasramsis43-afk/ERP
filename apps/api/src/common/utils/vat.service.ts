@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { Tx } from '../../modules/accounting/journal/journal-posting.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -24,7 +24,9 @@ export class VatService {
   compute(net: Decimal, cfg: VatConfig, overrideEnabled?: boolean): Decimal {
     const active = overrideEnabled !== undefined ? overrideEnabled : cfg.enabled;
     if (!active) return new Decimal(0);
-    const rate = cfg.rate.gt(0) ? cfg.rate : new Decimal('0.14');
-    return roundMoney(net.times(rate));
+    // A configured 0% is a valid (exempt/zero-rated) setting and must not be replaced
+    // with the seeded 14% default.
+    if (cfg.rate.lt(0) || cfg.rate.gt(1)) throw new BadRequestException('VAT rate must be between 0 and 1');
+    return roundMoney(net.times(cfg.rate));
   }
 }

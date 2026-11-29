@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal, dec } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
+import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
 
 export interface StatementRow {
@@ -22,7 +23,10 @@ const assertRange = (from: Date, to: Date) => {
  */
 @Injectable()
 export class StatementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounts: SystemAccountsService,
+  ) {}
 
   /** Net movement per account (debit − credit) inside a date window, with opening balances optionally added. */
   private async nets(from: Date | undefined, to: Date, withOpening: boolean, excludeClosing = false) {
@@ -59,17 +63,30 @@ export class StatementsService {
     return rows.reduce((a, r) => a.plus(r.amount), ZERO());
   }
 
-  /** Simple VAT declaration: output VAT (sales) minus input VAT (purchases) for a period. */
+  /**
+   * VAT declaration for a period. Returns carry a positive vatTotal in the database and
+   * must reduce the corresponding side of the declaration (they are credit notes).
+   */
   async vatDeclaration(fromStr: string, toStr: string): Promise<{ from: string; to: string; outputVat: string; inputVat: string; netVat: string }> {
     const f = toDate(fromStr);
     const t = toDate(toStr);
     assertRange(f, t);
     const [sales, purchases] = await Promise.all([
-      this.prisma.salesInvoice.aggregate({ where: { status: 'POSTED', invoiceDate: { gte: f, lte: t } }, _sum: { vatTotal: true } }),
-      this.prisma.purchaseInvoice.aggregate({ where: { status: 'POSTED', invoiceDate: { gte: f, lte: t } }, _sum: { vatTotal: true } }),
+      this.prisma.salesInvoice.groupBy({
+        by: ['kind'],
+        where: { status: 'POSTED', invoiceDate: { gte: f, lte: t } },
+        _sum: { vatTotal: true },
+      }),
+      this.prisma.purchaseInvoice.groupBy({
+        by: ['kind'],
+        where: { status: 'POSTED', invoiceDate: { gte: f, lte: t } },
+        _sum: { vatTotal: true },
+      }),
     ]);
-    const output = dec(sales._sum.vatTotal?.toString() ?? '0');
-    const input = dec(purchases._sum.vatTotal?.toString() ?? '0');
+    const value = (groups: readonly { kind: string; _sum: { vatTotal: unknown } }[], kind: string) =>
+      dec(String(groups.find((g) => g.kind === kind)?._sum.vatTotal ?? '0'));
+    const output = value(sales, 'SALE').minus(value(sales, 'RETURN'));
+    const input = value(purchases, 'PURCHASE').minus(value(purchases, 'RETURN'));
     return { from: fromStr, to: toStr, outputVat: output.toFixed(2), inputVat: input.toFixed(2), netVat: output.minus(input).toFixed(2) };
   }
 
@@ -77,11 +94,15 @@ export class StatementsService {
     const from = toDate(fromStr);
     const to = toDate(toStr);
     assertRange(from, to);
-    const items = await this.nets(from, to, false, true); // year-end closing entries are not trading results
+    const [items, cogsAccounts] = await Promise.all([
+      this.nets(from, to, false, true), // year-end closing entries are not trading results
+      this.accounts.resolve(['COGS']),
+    ]);
     const revenue = this.rows(items.filter((i) => i.account.type === 'REVENUE'), -1); // credit-natural; returns net off
     const expenses = items.filter((i) => i.account.type === 'EXPENSE');
-    const cogs = this.rows(expenses.filter((i) => i.account.code.startsWith('51')), 1);
-    const opex = this.rows(expenses.filter((i) => !i.account.code.startsWith('51')), 1);
+    // Use the configurable system-account mapping, not a hardcoded code prefix.
+    const cogs = this.rows(expenses.filter((i) => i.account.id === cogsAccounts.COGS), 1);
+    const opex = this.rows(expenses.filter((i) => i.account.id !== cogsAccounts.COGS), 1);
     const totalRevenue = this.sum(revenue);
     const totalCogs = this.sum(cogs);
     const grossProfit = totalRevenue.minus(totalCogs);
