@@ -646,6 +646,8 @@ model SalesInvoice {
   representativeId  String?
   /// Set when this invoice fulfils (part of) a sales order.
   salesOrderId      String?
+  currency          String          @default("EGP")
+  exchangeRate      Decimal         @default(1) @db.Decimal(18, 6)
   note              String?
   cancelReason      String?
   cancelledAt       DateTime?

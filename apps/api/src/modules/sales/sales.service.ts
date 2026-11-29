@@ -147,6 +147,8 @@ export class SalesService {
           representativeId: dto.representativeId,
           salesOrderId: dto.salesOrderId,
           note: dto.note,
+          currency: (dto.currency ?? 'EGP').toUpperCase(),
+          exchangeRate: dec(dto.exchangeRate ?? '1').toFixed(6),
           createdById: user.id,
         },
       });
@@ -409,6 +411,8 @@ export class SalesService {
     agreed?: Map<string, Decimal>,
   ) {
     const whMap = new Map<string, { id: string; type: string }>([[headerWarehouse.id, headerWarehouse]]);
+    const rate = dec(dto.exchangeRate ?? '1');
+    if (rate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
     const extraWhIds = [...new Set(dto.lines.map((l) => l.warehouseId).filter((id): id is string => !!id && !whMap.has(id)))];
     if (extraWhIds.length > 0) {
       const whs = await tx.warehouse.findMany({ where: { id: { in: extraWhIds }, isActive: true } });
@@ -436,9 +440,9 @@ export class SalesService {
       const baseDefault = special?.price ?? (dto.priceList === 'WHOLESALE' ? product.wholesalePrice : product.retailPrice);
       const defaultPrice = dec(baseDefault.toString()).times(factor);
 
-      let unitPrice = defaultPrice;
+      let unitPrice = defaultPrice.times(rate);
       if (l.unitPrice !== undefined) {
-        unitPrice = dec(l.unitPrice);
+        unitPrice = dec(l.unitPrice).times(rate);
         const agreedPrice = agreed?.get(`${l.productId}|${l.unitId ?? ''}`);
         if (!unitPrice.eq(defaultPrice) && !(agreedPrice && unitPrice.eq(agreedPrice)) && !user.permissions.includes('sales:edit_price')) {
           throw new ForbiddenException('Changing prices requires sales:edit_price');

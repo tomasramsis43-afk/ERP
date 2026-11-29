@@ -91,6 +91,14 @@ export class CreateSalesInvoiceDto {
   /** Fulfil (part of) this sales order (sale invoices only). */
   @IsOptional() @IsUUID()
   salesOrderId?: string;
+  /** ISO currency code of the invoice (default EGP). Line prices are in this currency. */
+  @IsOptional() @IsString() @MaxLength(3)
+  currency?: string;
+
+  /** Exchange rate from currency to EGP. Defaults to 1. */
+  @IsOptional() @Matches(MONEY)
+  exchangeRate?: string;
+
 
   @IsOptional() @IsString() @MaxLength(500)
   note?: string;
