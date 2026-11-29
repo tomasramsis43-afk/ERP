@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { Decimal, InvalidLineError, UnbalancedEntryError, dec, reverseLines, validateJournal } from '@erp/accounting-engine';
+import { Decimal, InvalidLineError, MoneyInput, UnbalancedEntryError, dec, reverseLines, validateJournal } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { requiresApproval } from '../approvals/approval-policy';
@@ -27,7 +27,7 @@ export class JournalService {
   ) {}
 
   /** Maker-checker for manual entries: at or above the threshold, the creator cannot be the one who posts. */
-  private async assertNotSelfPosting(totalDebit: Decimal.Value): Promise<void> {
+  private async assertNotSelfPosting(totalDebit: MoneyInput): Promise<void> {
     if (requiresApproval(totalDebit, await this.policy.journalThreshold())) {
       throw new ForbiddenException('Entries at or above the approval threshold must be posted by a different approver than their creator');
     }
