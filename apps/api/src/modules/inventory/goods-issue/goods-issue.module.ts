@@ -1,4 +1,4 @@
-﻿import { Module } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { GoodsIssueController } from "./controller/goods-issue.controller";
 import { AuditModule } from "../../audit/audit.module";
 import { GoodsIssueController } from "./controller/goods-issue.controller";

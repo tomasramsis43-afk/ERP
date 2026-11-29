@@ -1,4 +1,4 @@
-﻿import {
+import {
   IsArray,
   IsBoolean,
   IsEnum,
