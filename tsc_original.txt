@@ -1,8 +1,19 @@
-﻿src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(66,4): error TS2304: Cannot find name 'ArrayMinSize'.
+﻿
+> erp-system@0.1.0 typecheck
+> npm run typecheck --workspaces --if-present
+
+
+> @erp/api@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(66,4): error TS2304: Cannot find name 'ArrayMinSize'.
 src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(67,4): error TS2304: Cannot find name 'ArrayMaxSize'.
 src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(75,4): error TS2304: Cannot find name 'ArrayMinSize'.
 src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(76,4): error TS2304: Cannot find name 'ArrayMaxSize'.
-src/modules/inventory/goods-issue/goods-issue.module.ts(3,38): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-issue/controller/goods-issue.controller.ts' is not a module.
+src/modules/inventory/goods-issue/goods-issue.module.ts(2,10): error TS2300: Duplicate identifier 'GoodsIssueController'.
+src/modules/inventory/goods-issue/goods-issue.module.ts(2,38): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-issue/controller/goods-issue.controller.ts' is not a module.
+src/modules/inventory/goods-issue/goods-issue.module.ts(4,10): error TS2300: Duplicate identifier 'GoodsIssueController'.
+src/modules/inventory/goods-issue/goods-issue.module.ts(4,38): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-issue/controller/goods-issue.controller.ts' is not a module.
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(9,28): error TS2307: Cannot find module '../../../common/utils/pagination' or its corresponding type declarations.
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(10,31): error TS2307: Cannot find module '../../../database/prisma.service' or its corresponding type declarations.
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(11,30): error TS2307: Cannot find module '../../audit/audit.service' or its corresponding type declarations.
@@ -22,7 +33,10 @@ src/modules/inventory/goods-issue/service/goods-issue.service.ts(209,37): error 
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(209,40): error TS7006: Parameter 'b' implicitly has an 'any' type.
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(300,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
 src/modules/inventory/goods-issue/service/goods-issue.service.ts(306,18): error TS2339: Property 'postGoodsIssue' does not exist on type 'GoodsIssueService'.
-src/modules/inventory/goods-receipt/goods-receipt.module.ts(3,40): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-receipt/controller/goods-receipt.controller.ts' is not a module.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(2,10): error TS2300: Duplicate identifier 'GoodsReceiptController'.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(2,40): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-receipt/controller/goods-receipt.controller.ts' is not a module.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(4,10): error TS2300: Duplicate identifier 'GoodsReceiptController'.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(4,40): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-receipt/controller/goods-receipt.controller.ts' is not a module.
 src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(8,28): error TS2307: Cannot find module '../../../common/utils/pagination' or its corresponding type declarations.
 src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(9,31): error TS2307: Cannot find module '../../../database/prisma.service' or its corresponding type declarations.
 src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(10,30): error TS2307: Cannot find module '../../audit/audit.service' or its corresponding type declarations.
