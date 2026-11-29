@@ -122,6 +122,14 @@ export default function PosPage() {
         })),
         note: 'POS',
       };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const { enqueue } = await import('@/lib/offlineQueue');
+        await enqueue({ method: 'POST', url: '/api/proxy/sales/invoices', body: payload });
+        toast.success(tr('تم حفظ الفاتورة محليًا — سيتم المزامنة عند عودة الاتصال', 'Invoice saved offline — will sync when online'));
+        setCart([]);
+        setSearch('');
+        return;
+      }
       const res: any = await post('sales/invoices', payload);
       toast.success(tr('تم حفظ الفاتورة', 'Invoice saved'));
       // print receipt

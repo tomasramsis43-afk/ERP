@@ -489,6 +489,13 @@ function InvoiceForm({
         if (!isReturn && currency && currency !== 'EGP') payload.exchangeRate = exchangeRate;
       }
       const endpoint = isReturn ? `${side}/returns` : `${side}/invoices`;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const { enqueue } = await import('@/lib/offlineQueue');
+        await enqueue({ method: 'POST', url: `/api/proxy/${endpoint}`, body: payload });
+        toast.success(tr('تم حفظ المستند محليًا — سيتم المزامنة عند عودة الاتصال', 'Document saved offline — will sync when online'));
+        onSaved();
+        return;
+      }
       const saved = await post<Invoice>(endpoint, payload);
       toast.success(`${tr('تم حفظ المستند', 'Document saved')} #${saved.number} · ${saved.total}`);
       onSaved();
