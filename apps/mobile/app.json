@@ -10,7 +10,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.erpfield.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": ["fetch"]
       }
     },
     "android": {

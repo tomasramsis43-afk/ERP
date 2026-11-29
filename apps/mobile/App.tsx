@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, SafeAreaView, Text, View } from 'react-native';
 import { hasSession, logout, onSessionExpired } from './src/api/client';
 import { BottomNav, NavKey } from './src/components/BottomNav';
+import { registerBackgroundSync, unregisterBackgroundSync } from './src/sync/backgroundSync';
 import { startAutoSync } from './src/sync/syncRunner';
 import { databaseIsHealthy } from './src/db/database';
 import { Lang, getLang, setLang, t } from './src/i18n';
@@ -98,6 +99,11 @@ export default function App() {
   }, []);
 
   useEffect(() => (signedIn ? startAutoSync(bump) : undefined), [signedIn, bump]);
+
+  useEffect(() => {
+    if (!ready) return; // `signedIn` is false until the stored session has been read: do not unregister on every cold start
+    void (signedIn ? registerBackgroundSync() : unregisterBackgroundSync());
+  }, [ready, signedIn]);
 
   function toggleLanguage() {
     const next: Lang = getLang() === 'ar' ? 'en' : 'ar';

@@ -126,7 +126,8 @@ Local SQLite: no schema change is needed for the dashboard/route features (they 
 ## J. Offline sync issues
 
 - Push-then-pull and atomic local writes are implemented correctly; idempotency (`sync:<opId>`) and no-duplicate retry are documented in `docs/MOBILE_OFFLINE_SYNC.md` and unit-tested.
-- Missing: manual retry of rejected operations, sync on app foreground, background (OS-level) sync (`expo-background-fetch` not installed), incremental pull, compression, and tests for app-kill/restart with pending operations (no UI/integration test harness exists).
+- Implemented since this audit: manual retry of rejected operations (same `opId`, so no duplicate document), sync when the app returns to the foreground, incremental (DELTA) catalogue pull, OS-level background sync (`expo-background-fetch`, at most every 15 minutes, never guaranteed by the OS), and unit tests that simulate the app being killed between and during batches, repeated offline restarts and rejected operations (`src/sync/syncRestart.spec.ts`), plus the auto-sync triggers and backoff (`src/sync/syncRunner.spec.ts`).
+- Still missing: request compression, and a UI/integration harness that exercises the real SQLite store on a device.
 - Snapshot pull is skipped when anything is pending — correct, but users are not told why the dashboard data is stale.
 
 ## K. Security
