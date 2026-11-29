@@ -23,7 +23,7 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     // to_regclass returns NULL (not an error) on a fresh database.
-    const tables = await prisma.$queryRawUnsafe(`SELECT to_regclass('_prisma_migrations') AS name`);
+    const tables = await prisma.$queryRawUnsafe(`SELECT to_regclass('_prisma_migrations')::text AS name`);
     if (!tables[0]?.name) {
       console.log('Migration recovery: migration history not present yet (fresh database).');
       return;
