@@ -43,13 +43,23 @@ export class ReconciliationService {
       const ids = [...new Set(dto.journalLineIds)];
       const lines = await tx.journalLine.findMany({
         where: { id: { in: ids } },
-        include: { reconciled: true, entry: { select: { status: true } } },
+        include: { reconciled: true, entry: { select: { status: true, entryDate: true } } },
       });
       if (lines.length !== ids.length) throw new BadRequestException('Unknown journal line in selection');
+      const statementDate = toDate(dto.statementDate);
+      const previous = await tx.bankReconciliation.findFirst({
+        where: { financialAccountId: bank.id },
+        orderBy: { statementDate: 'desc' },
+        select: { statementDate: true },
+      });
+      if (previous && statementDate <= previous.statementDate) {
+        throw new BadRequestException('Statement date must be after the last reconciliation for this account');
+      }
       for (const l of lines) {
         if (l.accountId !== bank.glAccountId) throw new BadRequestException('A selected line does not belong to this bank account');
         if (l.entry.status !== 'POSTED') throw new BadRequestException('Only posted lines can be reconciled');
         if (l.reconciled) throw new BadRequestException('A selected line is already reconciled');
+        if (l.entry.entryDate > statementDate) throw new BadRequestException('A selected line is dated after the statement date');
       }
       const before = await this.reconciledBalance(tx, bank.glAccountId);
       const selected = lines.reduce((a, l) => a.plus(l.debit.toString()).minus(l.credit.toString()), new Decimal(0));
@@ -63,7 +73,7 @@ export class ReconciliationService {
       const rec = await tx.bankReconciliation.create({
         data: {
           financialAccountId: bank.id,
-          statementDate: toDate(dto.statementDate),
+          statementDate,
           statementBalance: statement.toFixed(2),
           createdById: actorId,
           lines: { create: ids.map((journalLineId) => ({ journalLineId })) },

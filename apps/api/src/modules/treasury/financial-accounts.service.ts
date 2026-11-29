@@ -130,7 +130,11 @@ export class FinancialAccountsService {
 
   /** Serializes concurrent money movements on one account (row lock held until the transaction ends). */
   async lock(tx: Tx, id: string) {
-    const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} FOR UPDATE`;
+    // Raw SQL bypasses the tenant middleware, so scope the row lock explicitly.
+    const orgId = await this.prisma.tenantId();
+    const rows = orgId
+      ? await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`
+      : await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} FOR UPDATE`;
     if (rows.length === 0) throw new BadRequestException('Financial account not found');
     const fa = await tx.financialAccount.findUniqueOrThrow({ where: { id } });
     if (!fa.isActive) throw new BadRequestException(`Financial account ${fa.code} is inactive`);
