@@ -17,6 +17,10 @@ describe('treasury workflow permissions', () => {
     ['settleCheque', 'cheques:clear'],
     ['bounceCheque', 'cheques:bounce'],
     ['reconcile', 'banks:reconcile'],
+    ['approveRequest', 'treasury:approve'],
+    ['rejectRequest', 'treasury:approve'],
+    ['updateApprovalPolicy', 'settings:update'],
+    ['updateApprovalPolicy', 'treasury:approve'],
   ] as const)('requires %s to include %s', (method, code) => {
     expect(permissions(method)).toContain(code);
   });

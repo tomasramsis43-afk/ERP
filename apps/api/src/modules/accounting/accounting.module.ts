@@ -20,10 +20,12 @@ import { RecurringJournalsService } from './recurring/recurring-journals.service
 import { YearEndController } from './year-end/year-end.controller';
 import { YearEndService } from './year-end/year-end.service';
 
+import { ApprovalPolicyService } from './approvals/approval-policy.service';
+
 @Module({
   controllers: [AccountsController, JournalController, LedgerReportsController, CurrencyReportsController, FixedAssetsController, BudgetsController, OpeningBalancesController, RecurringJournalsController, YearEndController],
-  providers: [AccountsService, JournalService, JournalPostingService, LedgerReportsService, CurrencyReportsService, SystemAccountsService, FixedAssetsService, BudgetsService, OpeningBalancesService, RecurringJournalsService, YearEndService],
+  providers: [ApprovalPolicyService, AccountsService, JournalService, JournalPostingService, LedgerReportsService, CurrencyReportsService, SystemAccountsService, FixedAssetsService, BudgetsService, OpeningBalancesService, RecurringJournalsService, YearEndService],
   // Other domain modules (sales, purchases, treasury...) import this module and post via JournalPostingService.
-  exports: [JournalPostingService, SystemAccountsService, LedgerReportsService, CurrencyReportsService],
+  exports: [ApprovalPolicyService, JournalPostingService, SystemAccountsService, LedgerReportsService, CurrencyReportsService],
 })
 export class AccountingModule {}

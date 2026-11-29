@@ -187,7 +187,7 @@ export class VouchersService {
     return v;
   }
 
-  private validateShape(dto: CreateVoucherDto): void {
+  validateShape(dto: CreateVoucherDto): void {
     const hasParty = Boolean(dto.partyType || dto.partyId);
     if (hasParty && !(dto.partyType && dto.partyId)) throw new BadRequestException('partyType and partyId must be set together');
     if (dto.type === 'TRANSFER') {

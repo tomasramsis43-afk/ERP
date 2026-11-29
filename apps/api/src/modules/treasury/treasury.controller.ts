@@ -1,7 +1,10 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
+import { ApprovalPolicyService } from '../accounting/approvals/approval-policy.service';
+import { voucherNeedsApproval } from '../accounting/approvals/approval-policy';
+import { ApprovalsService } from './approvals.service';
 import { assertCanPostToBanks } from './bank-posting';
 import { CashboxClosingService } from './cashbox-closing.service';
 import { ChequesService } from './cheques.service';
@@ -11,6 +14,8 @@ import {
   CloseCashboxDto,
   CreateFinancialAccountDto,
   CreateVoucherDto,
+  RejectApprovalDto,
+  UpdateApprovalPolicyDto,
   IncomingChequeDto,
   OutgoingChequeDto,
   ReconcileDto,
@@ -32,6 +37,8 @@ export class TreasuryController {
     private readonly cheques: ChequesService,
     private readonly recon: ReconciliationService,
     private readonly closings: CashboxClosingService,
+    private readonly approvals: ApprovalsService,
+    private readonly policy: ApprovalPolicyService,
   ) {}
 
   // ---- cash boxes and bank accounts ------------------------------------
@@ -101,6 +108,10 @@ export class TreasuryController {
   @RequirePermissions('treasury:create', 'treasury:post')
   async createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
     assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId]), u.permissions);
+    // Maker-checker: a payment or transfer at or above the threshold is held until a different approver releases it.
+    if (voucherNeedsApproval(dto.type, dto.amount, await this.policy.voucherThreshold())) {
+      return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u.id) };
+    }
     return this.vouchers.create(dto, u.id);
   }
 
@@ -108,6 +119,38 @@ export class TreasuryController {
   @RequirePermissions('treasury:cancel', 'treasury:reverse')
   cancelVoucher(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelVoucherDto, @CurrentUser() u: AuthUser) {
     return this.vouchers.cancel(id, dto.reason, u.id);
+  }
+
+  // ---- approvals (maker-checker) ---------------------------------------
+
+  @Get('treasury/approval-policy')
+  @RequirePermissions('treasury:view')
+  approvalPolicy() {
+    return this.policy.get();
+  }
+
+  @Put('treasury/approval-policy')
+  @RequirePermissions('settings:update', 'treasury:approve')
+  updateApprovalPolicy(@Body() dto: UpdateApprovalPolicyDto, @CurrentUser() u: AuthUser) {
+    return this.policy.update(dto, u.id);
+  }
+
+  @Get('treasury/approvals')
+  @RequirePermissions('treasury:view')
+  listApprovals(@Query('status') status?: string, @Query('page') page?: string, @Query('pageSize') pageSize?: string) {
+    return this.approvals.list(parsePage(page, pageSize), { status });
+  }
+
+  @Post('treasury/approvals/:id/approve')
+  @RequirePermissions('treasury:approve')
+  approveRequest(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.approvals.approve(id, u.id);
+  }
+
+  @Post('treasury/approvals/:id/reject')
+  @RequirePermissions('treasury:approve')
+  rejectRequest(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectApprovalDto, @CurrentUser() u: AuthUser) {
+    return this.approvals.reject(id, dto.reason, u.id);
   }
 
   // ---- cheques ---------------------------------------------------------

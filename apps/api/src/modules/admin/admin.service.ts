@@ -45,6 +45,8 @@ export class AdminService {
     if (items.length === 0) return [];
     for (const item of items) {
       if (!/^[A-Za-z0-9._-]{1,80}$/.test(item.key)) throw new BadRequestException(`Invalid setting key: ${item.key}`);
+      // The approval thresholds are a control: they change only through the audited approval-policy endpoint.
+      if (item.key.startsWith('approval.')) throw new BadRequestException('Approval settings are changed through PUT /treasury/approval-policy');
     }
     // Settings are per organization. The tenant middleware also scopes reads, but the upsert
     // selector has to name the composite key explicitly.

@@ -226,3 +226,18 @@ export class ReopenCashboxClosingDto {
   @IsString() @MinLength(3) @MaxLength(300)
   reason!: string;
 }
+
+export class RejectApprovalDto {
+  @IsString() @MinLength(3) @MaxLength(300)
+  reason!: string;
+}
+
+export class UpdateApprovalPolicyDto {
+  /** Payments and transfers at or above this amount need a second user's approval. 0 turns the control off. */
+  @IsOptional() @IsString() @Matches(MONEY, { message: 'voucherThreshold must be a non-negative amount with up to 2 decimals' })
+  voucherThreshold?: string;
+
+  /** Manual journal entries at or above this amount must be posted by someone other than their creator. 0 turns it off. */
+  @IsOptional() @IsString() @Matches(MONEY, { message: 'journalThreshold must be a non-negative amount with up to 2 decimals' })
+  journalThreshold?: string;
+}

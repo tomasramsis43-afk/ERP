@@ -1,8 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { InvalidLineError, UnbalancedEntryError, reverseLines, validateJournal } from '@erp/accounting-engine';
+import { Decimal, InvalidLineError, UnbalancedEntryError, dec, reverseLines, validateJournal } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
 import { AuditService } from '../../audit/audit.service';
+import { requiresApproval } from '../approvals/approval-policy';
+import { ApprovalPolicyService } from '../approvals/approval-policy.service';
 import { CreateJournalDto, ReverseJournalDto, toDate } from '../dto/journal.dto';
 import { JournalPostingService } from './journal-posting.service';
 
@@ -21,9 +23,18 @@ export class JournalService {
     private readonly prisma: PrismaService,
     private readonly posting: JournalPostingService,
     private readonly audit: AuditService,
+    private readonly policy: ApprovalPolicyService,
   ) {}
 
+  /** Maker-checker for manual entries: at or above the threshold, the creator cannot be the one who posts. */
+  private async assertNotSelfPosting(totalDebit: Decimal.Value): Promise<void> {
+    if (requiresApproval(totalDebit, await this.policy.journalThreshold())) {
+      throw new ForbiddenException('Entries at or above the approval threshold must be posted by a different approver than their creator');
+    }
+  }
+
   async create(dto: CreateJournalDto, actorId: string) {
+    if (dto.post) await this.assertNotSelfPosting(dto.lines.reduce((a, l) => a.plus(dec(l.debit ?? '0')), dec('0')));
     const { entry } = await this.posting.post({
       entryDate: toDate(dto.entryDate),
       description: dto.description,
@@ -48,6 +59,9 @@ export class JournalService {
     const entry = await this.prisma.journalEntry.findUnique({ where: { id }, include: { lines: true } });
     if (!entry) throw new NotFoundException('Journal entry not found');
     if (entry.status !== 'DRAFT') throw new ConflictException('Only draft entries can be posted');
+    if (entry.createdById && entry.createdById === actorId) {
+      await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
+    }
 
     // Re-run the shared validation on stored lines before the entry becomes immutable.
     try {

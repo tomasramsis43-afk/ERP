@@ -2028,3 +2028,33 @@ model Budget {
   @@index([organizationId])
 }
 
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A document held back by the approval policy (maker-checker). Nothing is posted until a different, authorised user
+/// approves it; approval then creates the real document through the normal service, with the same idempotency key.
+model ApprovalRequest {
+  id             String         @id @default(uuid())
+  number         Int            @unique @default(autoincrement())
+  kind           String // VOUCHER
+  amount         Decimal        @db.Decimal(18, 2)
+  summary        String
+  payload        Json
+  idempotencyKey String         @unique
+  status         ApprovalStatus @default(PENDING)
+  requestedById  String
+  requestedAt    DateTime       @default(now())
+  decidedById    String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  /// Id of the document created on approval.
+  resultId       String?
+
+  @@index([status, requestedAt])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
