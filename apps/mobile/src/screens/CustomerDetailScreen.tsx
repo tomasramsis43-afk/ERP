@@ -1,9 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { getCustomerPhoto } from './PhotoCaptureScreen';
-import { Customer, local, store } from '../db/database';
+import { Customer, local, receiptsAll, store } from '../db/database';
+import { CustomerPrice, Product } from '../core/cart';
 import { get } from '../api/client';
 import { pendingNewCustomers } from '../core/fieldOps';
 import { pick, t } from '../i18n';
@@ -20,13 +21,14 @@ interface StatementResp {
 }
 
 export function CustomerDetailScreen({
-  customerId, onSell, onVisit, onCapturePhoto, onBack,
+  customerId, onSell, onVisit, onCapturePhoto, onBack, onCollection,
 }: {
   customerId: string;
   onSell: (id: string) => void;
   onVisit: (id: string) => void;
   onCapturePhoto: (id: string) => void;
   onBack: () => void;
+  onCollection: (id: string) => void;
 }) {
   const { c, font } = useTheme();
   const st = React.useMemo(() => makeStyles(c, font), [c, font]);
@@ -38,6 +40,42 @@ export function CustomerDetailScreen({
   const [notes, setNotes] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [localFacts, setLocalFacts] = useState<{
+    prices: { product: Product; price: string }[];
+    lastInvoice: string | null;
+    lastCollection: string | null;
+    returns: { date: string; total: string; id: string }[];
+    lastVisit: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [pr, all, products, visits, ob] = await Promise.all([
+        local.prices(), receiptsAll(), local.products(), local.visitsToday(), store.loadOutbox(),
+      ]);
+      if (!alive) return;
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const mine = all.filter((r) => r.customerId === customerId);
+      const invoices = mine.filter((r) => r.kind === 'CASH_SALE' || r.kind === 'CREDIT_SALE');
+      const collections = mine.filter((r) => r.kind === 'COLLECTION');
+      const returns = mine.filter((r) => r.kind === 'RETURN_GOOD' || r.kind === 'RETURN_DAMAGED');
+      const lastVisit = visits.some((v) => v.customerId === customerId)
+        || ob.some((o) => o.type === 'VISIT' && o.status === 'PENDING'
+          && (o.payload as { customerId?: unknown }).customerId === customerId);
+      setLocalFacts({
+        prices: pr.filter((p: CustomerPrice) => p.customerId === customerId)
+          .map((p) => ({ product: byId.get(p.productId), price: p.price }))
+          .filter((x): x is { product: Product; price: string } => Boolean(x.product))
+          .slice(0, 20),
+        lastInvoice: invoices.length ? displayMoney(invoices[invoices.length - 1].total) : null,
+        lastCollection: collections.length ? displayMoney(collections[collections.length - 1].total) : null,
+        returns: returns.slice(-10).reverse().map((r) => ({ date: r.date, total: displayMoney(r.total), id: r.opId.slice(0, 8) })),
+        lastVisit,
+      });
+    })();
+    return () => { alive = false; };
+  }, [customerId]);
 
   useEffect(() => {
     void SecureStore.getItemAsync(`erp.note.${customerId}`).then((v) => { if (v) setNotes(v); });
@@ -123,6 +161,36 @@ export function CustomerDetailScreen({
         </Pressable>
       </View>
 
+      <View style={st.actions}>
+        <Pressable
+          style={st.action}
+          onPress={() => onCollection(customerId)}
+          accessibilityRole="button"
+          accessibilityLabel={t('collection')}
+        >
+          <Ionicons name="cash-outline" size={18} color={c.primary} />
+          <Text style={st.actionText}>{t('collection')}</Text>
+        </Pressable>
+        {customer?.phone ? (
+          <Pressable style={st.action} onPress={() => void openLink(`tel:${customer.phone}`)} accessibilityRole="button">
+            <Ionicons name="call-outline" size={18} color={c.primary} />
+            <Text style={st.actionText}>{t('phone')}</Text>
+          </Pressable>
+        ) : null}
+        {phoneDigits(customer?.phone) ? (
+          <Pressable style={st.action} onPress={() => void openLink(`https://wa.me/${phoneDigits(customer?.phone)}`)} accessibilityRole="button">
+            <Ionicons name="logo-whatsapp" size={18} color={c.primary} />
+            <Text style={st.actionText}>{t('whatsapp')}</Text>
+          </Pressable>
+        ) : null}
+        {customer?.address ? (
+          <Pressable style={st.action} onPress={() => void openLink(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(customer.address ?? '')}`)} accessibilityRole="button">
+            <Ionicons name="map-outline" size={18} color={c.primary} />
+            <Text style={st.actionText}>{t('map')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
       {photoUri ? (
         <View style={st.card}>
           <Image source={{ uri: photoUri }} style={st.photo} resizeMode="cover" />
@@ -192,6 +260,36 @@ export function CustomerDetailScreen({
         </>
       ) : null}
 
+      {localFacts ? (
+        <View style={st.card}>
+          <Text style={st.cardTitle}>{t('latestOperations')}</Text>
+          <View style={st.row}><Text style={st.meta}>{t('lastVisit')}</Text><Text style={st.money}>{localFacts.lastVisit ? t('today') : '—'}</Text></View>
+          <View style={st.row}><Text style={st.meta}>{t('lastInvoice')}</Text><Text style={st.money}>{localFacts.lastInvoice ?? '—'}</Text></View>
+          <View style={st.row}><Text style={st.meta}>{t('lastCollection')}</Text><Text style={st.money}>{localFacts.lastCollection ?? '—'}</Text></View>
+          <View style={st.divider} />
+          <Text style={st.cardTitle}>{t('specialPrices')}</Text>
+          {localFacts.prices.length === 0 ? (
+            <Text style={st.meta}>{t('noSpecialPrices')}</Text>
+          ) : localFacts.prices.map((x) => (
+            <View key={x.product.id} style={st.row}>
+              <Text style={st.meta} numberOfLines={1}>{pick(x.product.nameAr, x.product.nameEn)}</Text>
+              <Text style={st.money}>{displayMoney(x.price)}</Text>
+            </View>
+          ))}
+          <View style={st.divider} />
+          <Text style={st.cardTitle}>{t('returnHistory')}</Text>
+          {localFacts.returns.length === 0 ? (
+            <Text style={st.meta}>{t('noData')}</Text>
+          ) : localFacts.returns.map((x) => (
+            <View key={x.id} style={st.row}>
+              <Text style={st.meta}>{x.date} · {x.id}</Text>
+              <Text style={st.money}>{x.total}</Text>
+            </View>
+          ))}
+          <Text style={st.meta}>{t('estimate')}</Text>
+        </View>
+      ) : null}
+
       <View style={st.card}>
         <Text style={st.cardTitle}>{t('customerNotes')}</Text>
         <TextInput
@@ -208,6 +306,19 @@ export function CustomerDetailScreen({
       </View>
     </ScrollView>
   );
+}
+
+/** Strips formatting so a phone number can be used in tel:/WhatsApp links. */
+function phoneDigits(phone: string | null | undefined): string {
+  return (phone ?? '').replace(/[^\d]/g, '');
+}
+
+async function openLink(url: string): Promise<void> {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert(t('noData'));
+  }
 }
 
 function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof useTheme>['font']) {

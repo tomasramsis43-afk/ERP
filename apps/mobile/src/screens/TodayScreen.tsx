@@ -3,21 +3,20 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
-  CustomerLike,
-  addMoney,
-  customerStatus,
-  dayPart,
-  displayMoney,
-  longDate,
-  monthSalesTotal,
-  splitRoute,
-  todayISO,
-} from '../core/fieldDay';
+  AlertKind,
+  buildDayKpis,
+  customerCategory,
+  salesByHour,
+} from '../core/dashboard';
+import { CustomerLike, dayPart, displayMoney, longDate, splitRoute, todayISO } from '../core/fieldDay';
 import { topCustomersByBalance } from '../core/fieldDay';
 import { getMonthlyTarget } from '../core/target';
 import { DaySummary, summarizeDay } from '../core/receipts';
 import { Customer, RepProfile, VisitToday, local, receiptsAll, receiptsForDate, store } from '../db/database';
-import { getLang, pick, t } from '../i18n';
+import { CustomerPrice, Product } from '../core/cart';
+import { OutboxItem } from '../core/outbox';
+import { Receipt } from '../core/receipts';
+import { Lang, getLang, pick, t } from '../i18n';
 import { useTheme } from './theme';
 
 interface Props {
@@ -35,65 +34,129 @@ interface Props {
   onSync: () => void;
 }
 
+interface Loaded {
+  rep: RepProfile | null;
+  customers: Customer[];
+  visits: VisitToday[];
+  receipts: Receipt[];
+  allReceipts: Receipt[];
+  outbox: OutboxItem[];
+  products: Product[];
+  prices: CustomerPrice[];
+  stock: Map<string, string>;
+  target: string | null;
+  summary: DaySummary;
+}
+
 const money = (v: string | null | undefined) => displayMoney(v);
 
-export function TodayScreen({ version, onNewSale, onCollection, onReturn, onCustomer, onVisit, onExpense, onNewCustomer, onCloseDay, onSetTarget, onCustomers, onSync }: Props) {
+const ALERT_LABEL: Record<AlertKind, () => string> = {
+  PENDING_SYNC: () => t('pending'),
+  REJECTED: () => t('rejectAlert'),
+  LOW_STOCK: () => t('lowStockAlert'),
+  OVER_LIMIT: () => t('creditLimitAlert'),
+  CLOSE_DAY: () => t('closeDayAlert'),
+};
+
+const ALERT_ICON: Record<AlertKind, keyof typeof Ionicons.glyphMap> = {
+  PENDING_SYNC: 'cloud-upload-outline',
+  REJECTED: 'alert-circle-outline',
+  LOW_STOCK: 'cube-outline',
+  OVER_LIMIT: 'warning-outline',
+  CLOSE_DAY: 'lock-closed-outline',
+};
+
+/** Today is a real operating dashboard: every figure below comes from local receipts, snapshot or outbox. */
+export function TodayScreen({
+  version, onNewSale, onCollection, onReturn, onCustomer, onVisit, onExpense,
+  onNewCustomer, onCloseDay, onSetTarget, onCustomers, onSync,
+}: Props) {
   const { c, font } = useTheme();
   const net = useNetInfo();
   const st = useMemo(() => makeStyles(c, font), [c, font]);
-  const [rep, setRep] = useState<RepProfile | null>(null);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [visits, setVisits] = useState<VisitToday[]>([]);
-  const [summary, setSummary] = useState<DaySummary | null>(null);
-  const [outbox, setOutbox] = useState<Awaited<ReturnType<typeof store.loadOutbox>>>([]);
-  const [pending, setPending] = useState(0);
-  const [target, setTarget] = useState<string | null>(null);
-  const [monthSales, setMonthSales] = useState('0.00');
-  const [loaded, setLoaded] = useState(false);
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     const date = todayISO();
-    const [r, cs, vs, receipts, ob, tg, allR] = await Promise.all([
-      local.rep(),
-      local.customers(),
-      local.visitsToday(),
-      receiptsForDate(date),
-      store.loadOutbox(),
-      getMonthlyTarget(todayISO().slice(0, 7)),
-      receiptsAll(),
-    ]);
-    setRep(r);
-    setCustomers(cs);
-    const pendingVisits = ob
-      .filter((o) => o.type === 'VISIT' && o.status === 'PENDING')
-      .map((o) => ({ customerId: String((o.payload as { customerId?: unknown }).customerId ?? ''), outcome: 'PENDING' }));
-    setVisits([...vs, ...pendingVisits]);
-    setSummary(summarizeDay(receipts, date));
-    setPending(ob.filter((o) => o.status === 'PENDING').length);
-    setOutbox(ob);
-    setTarget(tg);
-    setMonthSales(monthSalesTotal(allR, todayISO().slice(0, 7)));
-    setLoaded(true);
+    try {
+      const [rep, cs, vs, receipts, allR, ob, products, prices, stock, target] = await Promise.all([
+        local.rep(), local.customers(), local.visitsToday(), receiptsForDate(date),
+        receiptsAll(), store.loadOutbox(), local.products(), local.prices(), local.vanStock(),
+        getMonthlyTarget(date.slice(0, 7)),
+      ]);
+      const pendingVisits: VisitToday[] = ob
+        .filter((o) => o.type === 'VISIT' && o.status === 'PENDING')
+        .map((o) => ({ customerId: String((o.payload as { customerId?: unknown }).customerId ?? ''), outcome: 'PENDING' }));
+      setData({
+        rep,
+        customers: cs,
+        visits: [...vs, ...pendingVisits],
+        receipts,
+        allReceipts: allR,
+        outbox: ob,
+        products,
+        prices,
+        stock,
+        target,
+        summary: summarizeDay(receipts, date),
+      });
+      setError(false);
+    } catch {
+      setError(true);
+    }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load, version]);
+  useEffect(() => { void load(); }, [load, version]);
 
   const now = useMemo(() => new Date(), [version]);
-  const route = useMemo(() => splitRoute(customers as CustomerLike[], visits), [customers, visits]);
-  const upcoming = route.pending.slice(0, 4);
-  const topCustomers = useMemo(() => topCustomersByBalance(customers as CustomerLike[], 3), [customers]);
-  const salesToday = summary ? addMoney(summary.cashSales, summary.creditSales) : '0.00';
-  const returnsToday = summary ? addMoney(summary.returnsGood, summary.returnsDamaged) : '0.00';
-  const greeting = t(dayPart(now.getHours()) === 'morning' ? 'greetingMorning' : dayPart(now.getHours()) === 'afternoon' ? 'greetingAfternoon' : 'greetingEvening');
+  const date = todayISO(now);
+  const kpis = useMemo(() => data ? buildDayKpis({
+    date,
+    receipts: data.allReceipts,
+    customers: data.customers as CustomerLike[],
+    visits: data.visits,
+    outbox: data.outbox,
+    stock: data.stock,
+    products: data.products,
+    prices: data.prices,
+    target: data.target,
+    hour: now.getHours(),
+  }) : null, [data, date, now]);
+  const series = useMemo(() => data ? salesByHour(data.allReceipts, date, 8) : [], [data, date]);
+  const route = useMemo(() => data ? splitRoute(data.customers as CustomerLike[], data.visits) : null, [data]);
+  const upcoming = route?.pending.slice(0, 4) ?? [];
+  const topCustomers = useMemo(() => data ? topCustomersByBalance(data.customers as CustomerLike[], 3) : [], [data]);
   const offline = net.isConnected === false;
-  const syncLabel = offline ? t('offline') : pending > 0 ? `${pending} ${t('pending')}` : t('allSynced');
-  const syncTone = offline ? st.syncOff : pending > 0 ? st.syncWait : st.syncOk;
+  const syncLabel = offline ? t('offline') : (kpis?.pendingOps ?? 0) > 0 ? `${kpis?.pendingOps} ${t('pending')}` : t('allSynced');
+  const syncTone = offline ? st.syncOff : (kpis?.pendingOps ?? 0) > 0 ? st.syncWait : st.syncOk;
+  const greeting = t(dayPart(now.getHours()) === 'morning' ? 'greetingMorning' : dayPart(now.getHours()) === 'afternoon' ? 'greetingAfternoon' : 'greetingEvening');
+  const peak = Math.max(1, ...series.map((s) => Number(s) || 0));
+
+  if (error) {
+    return (
+      <View style={[st.screen, st.center]}>
+        <Ionicons name="cloud-offline-outline" size={34} color={c.sub} />
+        <Text style={st.meta}>{t('loadFailed')}</Text>
+        <Pressable style={st.smallBtn} onPress={() => void load()} accessibilityRole="button">
+          <Text style={st.smallBtnText}>{t('tryAgain')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (!data || !kpis || !route) {
+    return (
+      <View style={st.screen}>
+        <View style={st.skeletonTall} />
+        <View style={st.skeletonRow}><View style={st.skeleton} /><View style={st.skeleton} /></View>
+        <View style={st.skeletonRow}><View style={st.skeleton} /><View style={st.skeleton} /></View>
+      </View>
+    );
+  }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
-      {new Date().getHours() >= 17 ? (
+    <ScrollView style={st.screen} contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+      {now.getHours() >= 17 ? (
         <Pressable style={st.reminder} onPress={onCloseDay} accessibilityRole="button">
           <Ionicons name="lock-closed-outline" size={16} color="#fff" />
           <Text style={st.reminderText}>{t('closeDay')}</Text>
@@ -102,9 +165,9 @@ export function TodayScreen({ version, onNewSale, onCollection, onReturn, onCust
       ) : null}
       <View style={st.header}>
         <View style={{ flex: 1 }}>
-          <Text style={st.date}>{longDate(now, getLang())}</Text>
+          <Text style={st.date}>{longDate(now, getLang() as Lang)}</Text>
           <Text style={st.hello} numberOfLines={1}>
-            {greeting}{rep ? `، ${pick(rep.nameAr, rep.nameEn)}` : ''}
+            {greeting}{data.rep ? `، ${pick(data.rep.nameAr, data.rep.nameEn)}` : ''}
           </Text>
         </View>
         <Pressable style={syncTone} onPress={onSync} accessibilityRole="button" accessibilityLabel={t('sync')}>
@@ -114,24 +177,38 @@ export function TodayScreen({ version, onNewSale, onCollection, onReturn, onCust
       </View>
 
       <View style={st.hero}>
-        <View style={st.heroBlob} />
         <Text style={st.heroLabel}>{t('salesToday')}</Text>
-        <Text style={st.heroValue}>
-          {money(salesToday)} <Text style={st.heroUnit}>{t('currency')}</Text>
+        <Text style={st.heroValue}>{money(kpis.salesTotal)} <Text style={st.heroUnit}>{t('currency')}</Text></Text>
+        <Text style={[st.heroDelta, { color: kpis.salesDelta.startsWith('-') ? '#ffd7d4' : '#d8ffe9' }]}>
+          {kpis.hasYesterday ? `${kpis.salesDelta.startsWith('-') ? '' : '+'}${money(kpis.salesDelta)} ${t('vsYesterday')} (${kpis.salesDeltaPercent}%)` : t('noYesterday')}
         </Text>
-        <View style={st.stats}>
-          <View style={st.stat}>
-            <Text style={st.statValue} numberOfLines={1}>{money(summary?.collections)}</Text>
-            <Text style={st.statLabel}>{t('collectedToday')}</Text>
-          </View>
-          <View style={st.stat}>
-            <Text style={st.statValue}>{route.visitedCount} / {route.total}</Text>
-            <Text style={st.statLabel}>{t('visitsLabel')}</Text>
-          </View>
-          <View style={st.stat}>
-            <Text style={st.statValue} numberOfLines={1}>{money(returnsToday)}</Text>
-            <Text style={st.statLabel}>{t('returnsToday')}</Text>
-          </View>
+      </View>
+
+      <View style={st.kpiGrid}>
+        <Kpi icon="cash-outline" label={t('cashSales')} value={money(kpis.cashSales)} st={st} c={c} />
+        <Kpi icon="document-text-outline" label={t('creditSales')} value={money(kpis.creditSales)} st={st} c={c} />
+        <Kpi icon="trending-up-outline" label={t('collectedToday')} value={money(kpis.collections)} st={st} c={c} />
+        <Kpi icon="return-down-back-outline" label={t('returnsToday')} value={money(kpis.returnsTotal)} st={st} c={c} />
+        <Kpi icon="receipt-outline" label={t('expensesLabel')} value={money(kpis.expenses)} st={st} c={c} />
+        <Kpi icon="wallet-outline" label={t('netCash')} value={money(kpis.netCash)} st={st} c={c} />
+        <Kpi icon="people-outline" label={t('visitsLabel')} value={`${kpis.visited} / ${route.total}`} st={st} c={c} />
+        <Kpi icon="cube-outline" label={t('goodsValue')} value={money(kpis.goodsValue)} st={st} c={c} />
+        <Kpi icon="cart-outline" label={t('invoices')} value={String(kpis.invoiceCount)} st={st} c={c} />
+        <Kpi icon="cloud-upload-outline" label={t('pendingOps')} value={String(kpis.pendingOps)} st={st} c={c} />
+      </View>
+
+      <View style={st.card}>
+        <View style={st.sectionHead}>
+          <Text style={st.cardTitle}>{t('salesChart')}</Text>
+          <Text style={st.cardSub}>{t('hours')}</Text>
+        </View>
+        <View style={st.chart}>
+          {series.map((value, i) => (
+            <View key={i} style={st.chartCol}>
+              <View style={[st.bar, { height: `${Math.max(4, (Number(value) / peak) * 100)}%` }]} />
+              <Text style={st.barLabel}>{i * 3}</Text>
+            </View>
+          ))}
         </View>
       </View>
 
@@ -143,148 +220,144 @@ export function TodayScreen({ version, onNewSale, onCollection, onReturn, onCust
       <View style={st.quick}>
         <QuickAction icon="cash-outline" label={t('collection')} onPress={onCollection} st={st} color={c.primary} />
         <QuickAction icon="return-down-back-outline" label={t('returns')} onPress={onReturn} st={st} color={c.primary} />
+        <QuickAction icon="location-outline" label={t('visit')} onPress={() => onVisit()} st={st} color={c.primary} />
+        <QuickAction icon="cube-outline" label={t('route')} onPress={onCustomers} st={st} color={c.primary} />
       </View>
-      <View style={st.quick}>
-        <QuickAction icon="receipt-outline" label={t('expense')} onPress={onExpense} st={st} color={c.primary} />
-        <QuickAction icon="person-add-outline" label={t('newCustomer')} onPress={onNewCustomer} st={st} color={c.primary} />
+
+      {kpis.alerts.length > 0 ? (
+        <View style={st.card}>
+          <Text style={st.cardTitle}>{t('alerts')}</Text>
+          {kpis.alerts.map((a) => (
+            <View key={a} style={st.alertRow}>
+              <Ionicons name={ALERT_ICON[a]} size={15} color={c.amber} />
+              <Text style={st.meta}>{ALERT_LABEL[a]()}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={st.progressCard}>
+        <View style={st.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.cardTitle}>{t('routeProgress')}</Text>
+            <Text style={st.cardSub}>{kpis.visited} / {route.total} · {t('remaining')} {kpis.remaining}</Text>
+          </View>
+          <View style={st.percentChip}><Text style={st.percentText}>{route.percent}%</Text></View>
+        </View>
+        <View style={st.track}><View style={[st.fill, { width: `${route.percent}%` }]} /></View>
+      </View>
+
+      <View style={st.progressCard}>
+        <View style={st.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.cardTitle}>{t('monthlyTarget')}</Text>
+            <Text style={st.cardSub}>{money(kpis.salesTotal)} / {money(data.target)}</Text>
+          </View>
+          <Pressable onPress={onSetTarget} hitSlop={8} accessibilityRole="button">
+            <Text style={st.sectionLink}>{data.target ? t('change') : t('setTarget')}</Text>
+          </Pressable>
+        </View>
+        <View style={st.track}><View style={[st.fill, { width: `${kpis.targetPercent}%` }]} /></View>
       </View>
 
       <View style={st.sectionHead}>
         <Text style={st.sectionTitle}>{t('upcomingVisits')}</Text>
-        <Pressable onPress={onCustomers} accessibilityRole="button">
-          <Text style={st.sectionLink}>{t('viewAll')}</Text>
-        </Pressable>
+        <Pressable onPress={onCustomers} accessibilityRole="button"><Text style={st.sectionLink}>{t('viewAll')}</Text></Pressable>
       </View>
-
-      {!loaded ? null : upcoming.length === 0 ? (
+      {upcoming.length === 0 ? (
         <View style={st.card}>
           <Text style={st.cardTitle}>{route.total === 0 ? t('noRoute') : t('routeDone')}</Text>
-          <Text style={st.cardSub}>{route.total === 0 ? t('noData') : `${route.visitedCount} / ${route.total}`}</Text>
         </View>
-      ) : (
-        upcoming.map((customer) => (
-          <VisitRow key={customer.id} customer={customer} st={st} c={c} onPress={() => onCustomer(customer.id)} />
-        ))
-      )}
+      ) : upcoming.map((customer) => (
+        <VisitRow key={customer.id} customer={customer} st={st} c={c} onPress={() => onCustomer(customer.id)} />
+      ))}
 
-      {route.total > 0 ? (
-        <View style={st.progressCard}>
-          <View style={st.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={st.cardTitle}>{t('routeProgress')}</Text>
-              <Text style={st.cardSub}>{route.visitedCount} / {route.total}</Text>
-            </View>
-            <View style={st.percentChip}><Text style={st.percentText}>{route.percent}%</Text></View>
-          </View>
-          <View style={st.track}>
-            <View style={[st.fill, { width: `${route.percent}%` }]} />
-          </View>
-        </View>
-      ) : null}
-
-      {target ? (
-        <View style={st.progressCard}>
-          <View style={st.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={st.cardTitle}>{t('monthlyTarget')}</Text>
-              <Text style={st.cardSub}>{displayMoney(monthSales)} / {displayMoney(target)}</Text>
-            </View>
-            <Pressable onPress={onSetTarget} hitSlop={8}>
-              <Text style={st.sectionLink}>{t('change')}</Text>
-            </Pressable>
-          </View>
-          <View style={st.track}>
-            <View style={[st.fill, { width: `${Math.min(100, target !== '0.00' ? Math.round((Number(monthSales) / Number(target)) * 100) : 0)}%` }]} />
-          </View>
-        </View>
-      ) : (
-        <Pressable style={st.progressCard} onPress={onSetTarget} accessibilityRole="button">
-          <View style={st.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={st.cardTitle}>{t('monthlyTarget')}</Text>
-              <Text style={st.cardSub}>{t('noTarget')}</Text>
-            </View>
-            <Text style={st.sectionLink}>{t('setTarget')}</Text>
-          </View>
-        </Pressable>
-      )}
       {topCustomers.length > 0 ? (
         <View style={st.card}>
-          <View style={st.sectionHead}>
-            <Text style={st.cardTitle}>{t('topCustomers')}</Text>
-          </View>
+          <Text style={st.cardTitle}>{t('topCustomers')}</Text>
           {topCustomers.map((cu) => (
             <Pressable key={cu.id} style={st.visit} onPress={() => onNewSale(cu.id)} accessibilityRole="button">
               <View style={st.avatar}><Text style={st.avatarText}>{(cu.nameAr || cu.code).trim().charAt(0)}</Text></View>
               <View style={st.visitMain}>
                 <Text style={st.visitName} numberOfLines={1}>{pick(cu.nameAr, cu.nameEn)}</Text>
-                <Text style={st.visitMeta} numberOfLines={1}>{cu.code}</Text>
+                <Text style={st.visitMeta} numberOfLines={1}>{customerCategory(cu as CustomerLike, false, false)}</Text>
               </View>
-              <View style={st.chipDue}><Text style={[st.chipText, { color: c.danger }]} numberOfLines={1}>{displayMoney(cu.balance)}</Text></View>
+              <View style={st.chipDue}><Text style={[st.chipText, { color: c.danger }]} numberOfLines={1}>{money(cu.balance)}</Text></View>
             </Pressable>
           ))}
         </View>
       ) : null}
-      {rep ? (
-        <View style={st.custodyCard}>
-          <View style={st.custodyIcon}><Ionicons name="wallet-outline" size={18} color={c.primary} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={st.cardSub}>{t('custody')}</Text>
-            <Text style={st.custodyValue}>{money(rep.custodyBalance)} {t('currency')}</Text>
-          </View>
-          <Text style={st.repChip}>{t('repRole')}</Text>
+
+      <View style={st.custodyCard}>
+        <View style={st.custodyIcon}><Ionicons name="wallet-outline" size={18} color={c.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={st.cardSub}>{t('custody')}</Text>
+          <Text style={st.custodyValue}>{money(data.rep?.custodyBalance)} {t('currency')}</Text>
         </View>
-      ) : null}
+        <Text style={st.repChip}>{t('repRole')}</Text>
+      </View>
+
+      <View style={st.card}>
+        <Text style={st.cardTitle}>{t('latestOperations')}</Text>
+        <Text style={st.meta}>
+          {kpis.lastOperation ? `${kpis.lastOperation.type} · ${kpis.lastOperation.at} · ${kpis.lastOperation.status}` : t('noOps')}
+        </Text>
+        {kpis.rejectedOps > 0 ? <Text style={st.error}>{t('rejectAlert')}: {kpis.rejectedOps}</Text> : null}
+      </View>
     </ScrollView>
   );
 }
 
-function QuickAction({
-  icon, label, onPress, st, color, disabled,
-}: {
+function Kpi({ icon, label, value, st, c }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  st: ReturnType<typeof makeStyles>;
+  c: ReturnType<typeof useTheme>['c'];
+}) {
+  return (
+    <View style={st.kpi}>
+      <View style={st.kpiHead}>
+        <Ionicons name={icon} size={14} color={c.primary} />
+        <Text style={st.kpiLabel} numberOfLines={1}>{label}</Text>
+      </View>
+      <Text style={st.kpiValue} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
+
+function QuickAction({ icon, label, onPress, st, color }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
   st: ReturnType<typeof makeStyles>;
   color: string;
-  disabled?: boolean;
 }) {
   return (
-    <Pressable
-      style={({ pressed }) => [st.quickItem, pressed && !disabled ? st.quickPressed : null, disabled ? st.quickDisabled : null]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Ionicons name={icon} size={20} color={color} />
-      <Text style={st.quickLabel}>{label}</Text>
+    <Pressable style={({ pressed }) => [st.quickItem, pressed ? st.quickPressed : null]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={19} color={color} />
+      <Text style={st.quickLabel} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
 
-function VisitRow({
-  customer, st, c, onPress,
-}: {
+function VisitRow({ customer, st, c, onPress }: {
   customer: CustomerLike;
   st: ReturnType<typeof makeStyles>;
   c: ReturnType<typeof useTheme>['c'];
   onPress: () => void;
 }) {
-  const status = customerStatus(customer);
-  const chip = status === 'PAID' ? st.chipPaid : status === 'OVER_LIMIT' ? st.chipOver : st.chipDue;
-  const chipText = status === 'PAID' ? t('paid') : status === 'OVER_LIMIT' ? t('overLimit') : `${t('due')} ${money(customer.balance)}`;
-  const initial = (customer.nameAr || customer.code || '?').trim().charAt(0);
+  const category = customerCategory(customer, false, false);
   return (
     <Pressable style={({ pressed }) => [st.visit, pressed ? st.visitPressed : null]} onPress={onPress} accessibilityRole="button">
-      <View style={st.avatar}><Text style={st.avatarText}>{initial}</Text></View>
+      <View style={st.avatar}><Text style={st.avatarText}>{(customer.nameAr || customer.code || '?').trim().charAt(0)}</Text></View>
       <View style={st.visitMain}>
         <Text style={st.visitName} numberOfLines={1}>{pick(customer.nameAr, customer.nameEn)}</Text>
         <Text style={st.visitMeta} numberOfLines={1}>
           {customer.address ?? customer.code}{customer.routeSequence != null ? ` · ${customer.routeSequence}` : ''}
         </Text>
       </View>
-      <View style={chip}><Text style={[st.chipText, { color: status === 'PAID' ? c.primary : c.danger }]} numberOfLines={1}>{chipText}</Text></View>
+      <View style={st.chipDue}><Text style={[st.chipText, { color: category === 'ACTIVE' ? c.primary : c.danger }]} numberOfLines={1}>{money(customer.balance)}</Text></View>
       {customer.phone ? (
         <Pressable
           style={st.iconBtn}
@@ -302,60 +375,72 @@ function VisitRow({
 
 function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof useTheme>['font']) {
   return StyleSheet.create({
-    content: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 28 },
+    screen: { flex: 1, backgroundColor: c.bg },
+    content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
+    center: { justifyContent: 'center', alignItems: 'center', gap: 12 },
+    skeletonTall: { height: 120, borderRadius: 22, backgroundColor: c.cream, marginBottom: 12 },
+    skeletonRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+    skeleton: { flex: 1, height: 64, borderRadius: 16, backgroundColor: c.cream },
     reminder: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.amber, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12 },
     reminderText: { color: '#fff', fontSize: 12, fontFamily: font.bold, flex: 1 },
     header: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 14 },
     date: { color: c.sub, fontSize: 12, fontFamily: font.regular, marginBottom: 2 },
-    hello: { color: c.text, fontSize: 22, fontFamily: font.extra, letterSpacing: -0.4 },
+    hello: { color: c.text, fontSize: 21, fontFamily: font.extra },
     syncOk: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.soft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, maxWidth: 150 },
     syncWait: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.amberSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, maxWidth: 150 },
     syncOff: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.dangerSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7, maxWidth: 150 },
     dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.primary },
     syncText: { fontSize: 10, fontFamily: font.bold, color: c.primary, flexShrink: 1 },
-    hero: { backgroundColor: c.primary, borderRadius: 26, padding: 20, overflow: 'hidden', shadowColor: c.shadow, shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 6 },
-    heroBlob: { position: 'absolute', width: 170, height: 170, borderRadius: 85, backgroundColor: 'rgba(255,255,255,0.08)', top: -80, left: -50 },
+    hero: { backgroundColor: c.primary, borderRadius: 24, padding: 18, shadowColor: c.shadow, shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
     heroLabel: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: font.medium },
-    heroValue: { color: '#fff', fontSize: 34, fontFamily: font.extra, letterSpacing: -1, marginTop: 2 },
-    heroUnit: { fontSize: 14, fontFamily: font.semibold },
-    stats: { flexDirection: 'row', gap: 8, marginTop: 16 },
-    stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center' },
-    statValue: { color: '#fff', fontSize: 15, fontFamily: font.extra },
-    statLabel: { color: 'rgba(255,255,255,0.78)', fontSize: 10, fontFamily: font.regular, marginTop: 2 },
-    cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#10231d', borderRadius: 18, paddingVertical: 16, marginTop: 14, marginBottom: 10 },
-    ctaText: { color: '#fff', fontSize: 16, fontFamily: font.extra },
-    quick: { flexDirection: 'row', gap: 8 },
-    quickItem: { flex: 1, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 16, paddingVertical: 12, alignItems: 'center', gap: 6 },
-    quickPressed: { backgroundColor: c.cream },
-    quickDisabled: { opacity: 0.55 },
-    quickLabel: { color: c.text, fontSize: 11, fontFamily: font.bold },
-    sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10, paddingHorizontal: 2 },
+    heroValue: { color: '#fff', fontSize: 32, fontFamily: font.extra, marginTop: 2 },
+    heroUnit: { fontSize: 13, fontFamily: font.semibold },
+    heroDelta: { fontSize: 11, fontFamily: font.bold, marginTop: 4 },
+    kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    kpi: { width: '31%', minHeight: 70, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 14, padding: 9 },
+    kpiHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    kpiLabel: { color: c.sub, fontSize: 9, fontFamily: font.bold, flexShrink: 1 },
+    kpiValue: { color: c.text, fontSize: 14, fontFamily: font.extra, marginTop: 8 },
+    card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginTop: 10 },
+    sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 10, paddingHorizontal: 2 },
     sectionTitle: { color: c.text, fontSize: 15, fontFamily: font.extra },
     sectionLink: { color: c.primary, fontSize: 11, fontFamily: font.bold },
-    card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginBottom: 8 },
     cardTitle: { color: c.text, fontSize: 13, fontFamily: font.extra },
     cardSub: { color: c.sub, fontSize: 11, fontFamily: font.regular, marginTop: 3 },
-    visit: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 12, marginBottom: 8 },
+    meta: { color: c.sub, fontSize: 11, fontFamily: font.regular, marginTop: 4 },
+    error: { color: c.danger, fontSize: 11, fontFamily: font.bold, marginTop: 4 },
+    chart: { flexDirection: 'row', alignItems: 'flex-end', height: 100, gap: 5, marginTop: 12 },
+    chartCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
+    bar: { width: '100%', backgroundColor: c.soft, borderTopLeftRadius: 4, borderTopRightRadius: 4, minHeight: 3 },
+    barLabel: { color: c.sub, fontSize: 8, fontFamily: font.regular, marginTop: 4 },
+    alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
+    cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#10231d', borderRadius: 18, paddingVertical: 15, marginTop: 14 },
+    ctaText: { color: '#fff', fontSize: 16, fontFamily: font.extra },
+    quick: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    quickItem: { flex: 1, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 15, paddingVertical: 11, alignItems: 'center', gap: 5 },
+    quickPressed: { backgroundColor: c.cream },
+    quickLabel: { color: c.text, fontSize: 9, fontFamily: font.bold, maxWidth: 74, textAlign: 'center' },
+    visit: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 11, marginBottom: 8 },
     visitPressed: { backgroundColor: c.cream },
-    avatar: { width: 42, height: 42, borderRadius: 14, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' },
-    avatarText: { color: c.primary, fontSize: 16, fontFamily: font.extra },
+    avatar: { width: 40, height: 40, borderRadius: 13, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' },
+    avatarText: { color: c.primary, fontSize: 15, fontFamily: font.extra },
     visitMain: { flex: 1, minWidth: 0 },
     visitName: { color: c.text, fontSize: 13, fontFamily: font.extra },
     visitMeta: { color: c.sub, fontSize: 10, fontFamily: font.regular, marginTop: 3 },
     chipDue: { backgroundColor: c.dangerSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5, maxWidth: 96 },
-    chipPaid: { backgroundColor: c.soft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5, maxWidth: 96 },
-    chipOver: { backgroundColor: c.dangerSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5, maxWidth: 96 },
-    chipText: { fontSize: 9, fontFamily: font.bold, color: c.text },
-    iconBtn: { width: 34, height: 34, borderRadius: 12, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' },
-    progressCard: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginTop: 8 },
+    chipText: { fontSize: 9, fontFamily: font.bold },
+    iconBtn: { width: 32, height: 32, borderRadius: 11, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' },
+    progressCard: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginTop: 10 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     percentChip: { backgroundColor: c.soft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
     percentText: { color: c.primary, fontSize: 10, fontFamily: font.extra },
     track: { height: 6, backgroundColor: c.cream, borderRadius: 999, overflow: 'hidden', marginTop: 10 },
     fill: { height: '100%', backgroundColor: c.primary, borderRadius: 999 },
-    custodyCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginTop: 8 },
+    custodyCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 14, marginTop: 10 },
     custodyIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' },
     custodyValue: { color: c.text, fontSize: 15, fontFamily: font.extra, marginTop: 2 },
     repChip: { color: c.primary, fontSize: 9, fontFamily: font.bold, backgroundColor: c.soft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
+    smallBtn: { backgroundColor: c.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+    smallBtnText: { color: '#fff', fontFamily: font.bold, fontSize: 12 },
   });
 }

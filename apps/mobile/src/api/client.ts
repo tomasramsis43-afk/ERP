@@ -75,9 +75,19 @@ export async function login(email: string, password: string): Promise<void> {
   await SecureStore.setItemAsync(REFRESH, t.refreshToken);
 }
 
-export async function logout(): Promise<void> {
+async function clearLocalTokens(): Promise<void> {
   await SecureStore.deleteItemAsync(ACCESS);
   await SecureStore.deleteItemAsync(REFRESH);
+}
+
+/** Signs out on the server too, so a stolen refresh token cannot keep the session alive. Offline still clears locally. */
+export async function logout(): Promise<void> {
+  try {
+    await authed('/auth/logout', { method: 'POST' });
+  } catch {
+    // A dead zone or a sleeping server must not keep the user signed in on this device.
+  }
+  await clearLocalTokens();
 }
 
 export const hasSession = async (): Promise<boolean> => Boolean(await SecureStore.getItemAsync(REFRESH));
@@ -109,7 +119,8 @@ const refresh = singleFlight(async (): Promise<RefreshOutcome> => {
 });
 
 async function endSession(): Promise<never> {
-  await logout();
+  // Never call the authenticated logout here: it would recurse through the expired session.
+  await clearLocalTokens();
   expiredListeners.forEach((cb) => cb());
   throw new ApiError(401, SESSION_EXPIRED);
 }

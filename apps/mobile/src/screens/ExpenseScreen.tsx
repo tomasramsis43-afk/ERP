@@ -1,14 +1,15 @@
 import * as Crypto from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { EXPENSE_CATEGORIES, ExpenseCategory } from '../core/fieldOps';
-import { enqueue } from '../db/database';
+import { OutboxItem } from '../core/outbox';
+import { Receipt } from '../core/receipts';
+import { isValidDate, isValidMoney, moneyFromInput } from '../core/validation';
+import { saveOperation } from '../db/database';
 import { pick, t } from '../i18n';
 import { useTheme } from './theme';
 
-const MONEY = /^(?!0+(\.0+)?$)\d{1,14}(\.\d{1,2})?$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function catMeta(cat: ExpenseCategory): { label: string; icon: keyof typeof Ionicons.glyphMap } {
   switch (cat) {
@@ -28,28 +29,48 @@ export function ExpenseScreen({ onSaved }: { onSaved: () => void }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   async function save() {
-    if (saving) return;
-    if (!MONEY.test(amount)) return Alert.alert(t('amount'));
-    if (!DAY.test(date)) return Alert.alert(t('date'));
+    if (savingRef.current) return;
+    if (!isValidMoney(amount, false)) return Alert.alert(t('amount'));
+    if (!isValidDate(date)) return Alert.alert(t('date'));
+    const now = new Date();
+    const opId = Crypto.randomUUID();
+    const value = moneyFromInput(amount);
+    const item: OutboxItem = {
+      opId,
+      type: 'EXPENSE',
+      clientCreatedAt: now.toISOString(),
+      status: 'PENDING',
+      error: null,
+      attempts: 0,
+      payload: { category, date, amount: value, ...(description.trim() ? { description: description.trim().slice(0, 300) } : {}) },
+    };
+    const receipt: Receipt = {
+      opId,
+      kind: 'EXPENSE',
+      date,
+      createdAt: now.toISOString(),
+      customerId: null,
+      customerName: null,
+      lines: [{ name: catMeta(category).label, quantity: '1', amount: value }],
+      total: value,
+    };
+    savingRef.current = true;
     setSaving(true);
     try {
-      await enqueue({
-        opId: Crypto.randomUUID(),
-        type: 'EXPENSE',
-        clientCreatedAt: new Date().toISOString(),
-        status: 'PENDING',
-        error: null,
-        attempts: 0,
-        payload: { category, date, amount, description: description.trim() || undefined },
-      });
+      await saveOperation(item, receipt);
     } catch {
+      savingRef.current = false;
       setSaving(false);
       return Alert.alert(t('opFailed'));
     }
+    setAmount('');
+    setDescription('');
+    savingRef.current = false;
     setSaving(false);
-    Alert.alert(t('opSaved'));
+    Alert.alert(t('opSaved'), `${t('ref')}: ${opId.slice(0, 8)}`);
     onSaved();
   }
 
@@ -79,6 +100,7 @@ export function ExpenseScreen({ onSaved }: { onSaved: () => void }) {
       <TextInput
         style={st.input}
         keyboardType="decimal-pad"
+        maxLength={19}
         value={amount}
         onChangeText={setAmount}
         placeholder="0.00"
@@ -93,6 +115,7 @@ export function ExpenseScreen({ onSaved }: { onSaved: () => void }) {
         placeholder="YYYY-MM-DD"
         placeholderTextColor={c.sub}
         autoCapitalize="none"
+        maxLength={10}
       />
 
       <Text style={st.label}>{t('expenseDescription')}</Text>
@@ -100,6 +123,7 @@ export function ExpenseScreen({ onSaved }: { onSaved: () => void }) {
         style={[st.input, { height: 90, textAlignVertical: 'top' }]}
         value={description}
         onChangeText={setDescription}
+        maxLength={300}
         placeholder={t('expenseDescription')}
         placeholderTextColor={c.sub}
         multiline

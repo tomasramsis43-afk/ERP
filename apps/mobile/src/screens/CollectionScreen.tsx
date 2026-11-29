@@ -1,42 +1,58 @@
 import * as Crypto from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { OutboxItem } from '../core/outbox';
-import { Receipt } from '../core/receipts';
 import { displayMoney } from '../core/fieldDay';
-import { Customer, local, receiptsAll, saveOperation } from '../db/database';
+import { OutboxItem } from '../core/outbox';
+import { isValidMoney, isValidDate, moneyFromInput } from '../core/validation';
+import { Receipt } from '../core/receipts';
+import { Customer, local, receiptsAll, saveOperation, store } from '../db/database';
 import { pick, t } from '../i18n';
+import { useDebouncedValue } from '../core/hooks/useDebouncedValue';
+import { normalizeText } from '../core/search';
 import { useTheme } from './theme';
 
-const MONEY = /^\d{1,14}(\.\d{1,2})?$/;
-
-export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
+/** Collections are always saved locally first; the server remains the authority on the posted voucher. */
+export function CollectionScreen({ onSaved, customerId }: { onSaved: () => void; customerId?: string | null }) {
   const { c, font } = useTheme();
-  const st = React.useMemo(() => makeStyles(c, font), [c, font]);
+  const st = useMemo(() => makeStyles(c, font), [c, font]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [customer, setCustomer] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<string | null>(customerId ?? null);
   const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<Receipt[]>([]);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const saving = useRef(false);
+  const debounced = useDebouncedValue(q, 200);
 
   useEffect(() => {
-    void local.customers().then(setCustomers);
-    void receiptsAll().then((rs) => setRecent(rs.filter((r) => r.kind === 'COLLECTION').slice(-5).reverse()));
+    void Promise.all([local.customers(), receiptsAll(), store.loadOutbox()]).then(([cs, rs, ob]) => {
+      const pending = new Set(ob.filter((o) => o.type === 'COLLECTION' && o.status === 'PENDING').map((o) => o.opId));
+      setCustomers(cs);
+      setRecent(rs.filter((r) => r.kind === 'COLLECTION').slice(-8).reverse());
+      setPendingIds(pending);
+    });
   }, []);
 
   const who = customers.find((x) => x.id === customer) ?? null;
-  const matches = q.trim()
-    ? customers.filter((x) => `${x.code} ${x.nameAr} ${x.nameEn ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
-    : customers;
+  const matches = useMemo(() => {
+    const needle = normalizeText(debounced);
+    const list = needle
+      ? customers.filter((x) => normalizeText(`${x.code} ${x.nameAr} ${x.nameEn ?? ''} ${x.phone ?? ''}`).includes(needle))
+      : customers;
+    return list.slice(0, 50);
+  }, [customers, debounced]);
 
   async function save() {
     if (saving.current) return;
     if (!customer) return Alert.alert(t('selectCustomer'));
-    if (!MONEY.test(amount) || Number(amount) <= 0) return Alert.alert(t('amount'));
+    if (!isValidMoney(amount, false)) return Alert.alert(t('amount'));
+    if (!isValidDate(date)) return Alert.alert(t('date'));
     const now = new Date();
     const opId = Crypto.randomUUID();
+    const value = moneyFromInput(amount);
     const item: OutboxItem = {
       opId,
       type: 'COLLECTION',
@@ -44,17 +60,22 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
       status: 'PENDING',
       error: null,
       attempts: 0,
-      payload: { customerId: customer, amount, date: now.toISOString().slice(0, 10) },
+      payload: {
+        customerId: customer,
+        amount: value,
+        date,
+        ...(note.trim() ? { note: note.trim().slice(0, 300) } : {}),
+      },
     };
     const receipt: Receipt = {
       opId,
       kind: 'COLLECTION',
-      date: now.toISOString().slice(0, 10),
+      date,
       createdAt: now.toISOString(),
       customerId: customer,
       customerName: who ? pick(who.nameAr, who.nameEn) : null,
       lines: [],
-      total: Number(amount).toFixed(2),
+      total: value,
     };
     saving.current = true;
     try {
@@ -63,11 +84,13 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
       saving.current = false;
       return Alert.alert(t('saveFailed'));
     }
-    Alert.alert(t('savedOffline'));
+    setPendingIds((prev) => new Set(prev).add(opId));
+    setRecent((prev) => [receipt, ...prev].slice(0, 8));
     setAmount('');
+    setNote('');
     setCustomer(null);
-    setRecent((prev) => [receipt, ...prev].slice(0, 5));
     saving.current = false;
+    Alert.alert(t('savedOffline'), `${t('ref')}: ${opId.slice(0, 8)}`);
     onSaved();
   }
 
@@ -80,30 +103,23 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
           <View style={st.avatar}><Text style={st.avatarText}>{(who.nameAr || who.code).trim().charAt(0)}</Text></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={st.customerName} numberOfLines={1}>{pick(who.nameAr, who.nameEn)}</Text>
-            <Text style={st.meta} numberOfLines={1}>{t('balance')}: {displayMoney(who.balance)}</Text>
+            <Text style={st.meta} numberOfLines={1}>{t('balance')}: {displayMoney(who.balance)} · {t('creditLimit')}: {displayMoney(who.creditLimit)}</Text>
           </View>
-          <Pressable onPress={() => setCustomer(null)} hitSlop={8}>
-            <Text style={st.change}>{t('change')}</Text>
-          </Pressable>
+          <Pressable onPress={() => setCustomer(null)} hitSlop={8} accessibilityRole="button"><Text style={st.change}>{t('change')}</Text></Pressable>
         </View>
       ) : (
         <View style={st.card}>
           <Text style={st.cardTitle}>{t('selectCustomer')}</Text>
           <View style={st.search}>
             <Ionicons name="search-outline" size={17} color={c.sub} />
-            <TextInput
-              style={st.searchInput}
-              placeholder={t('searchCustomers')}
-              placeholderTextColor={c.sub}
-              value={q}
-              onChangeText={setQ}
-              autoCorrect={false}
-            />
+            <TextInput style={st.searchInput} placeholder={t('searchHint')} placeholderTextColor={c.sub} value={q} onChangeText={setQ} autoCorrect={false} maxLength={60} />
           </View>
           <FlatList
-            data={matches.slice(0, 40)}
+            data={matches}
             keyExtractor={(x) => x.id}
-            style={{ maxHeight: 260 }}
+            style={{ maxHeight: 240 }}
+            initialNumToRender={15}
+            windowSize={5}
             keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => (
               <Pressable style={st.personRow} onPress={() => setCustomer(item.id)} accessibilityRole="button">
@@ -123,12 +139,18 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
           placeholder="0.00"
           placeholderTextColor={c.sub}
           keyboardType="decimal-pad"
+          maxLength={19}
           value={amount}
           onChangeText={setAmount}
         />
-        <Pressable style={[st.button, (!customer || !amount) ? st.buttonDisabled : null]} onPress={save} disabled={!customer || !amount} accessibilityRole="button">
+        <Text style={st.label}>{t('date')}</Text>
+        <TextInput style={st.input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" placeholderTextColor={c.sub} autoCapitalize="none" maxLength={10} />
+        <Text style={st.label}>{t('customerNotes')}</Text>
+        <TextInput style={[st.input, { height: 70, textAlignVertical: 'top' }]} value={note} onChangeText={setNote} placeholder={t('customerNotes')} placeholderTextColor={c.sub} multiline maxLength={300} />
+        <Pressable style={[st.button, (!customer || !amount) ? st.buttonDisabled : null]} onPress={() => void save()} disabled={!customer || !amount} accessibilityRole="button">
           <Text style={st.buttonText}>{t('collection')}</Text>
         </Pressable>
+        <Text style={st.estimate}>{t('estimate')}</Text>
       </View>
 
       {recent.length > 0 ? (
@@ -138,7 +160,7 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
             <View key={r.opId} style={st.recentRow}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.meta} numberOfLines={1}>{r.customerName ?? '—'}</Text>
-                <Text style={st.sub}>{r.date}</Text>
+                <Text style={st.sub}>{r.date} · {r.opId.slice(0, 8)}{pendingIds.has(r.opId) ? ` · ${t('pending')}` : ''}</Text>
               </View>
               <Text style={st.money}>{displayMoney(r.total)}</Text>
             </View>
@@ -152,7 +174,7 @@ export function CollectionScreen({ onSaved }: { onSaved: () => void }) {
 function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof useTheme>['font']) {
   return StyleSheet.create({
     content: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 28 },
-    title: { color: c.text, fontSize: 22, fontFamily: font.extra, letterSpacing: -0.4, marginBottom: 14 },
+    title: { color: c.text, fontSize: 22, fontFamily: font.extra, marginBottom: 14 },
     card: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 13, marginBottom: 10 },
     cardTitle: { color: c.text, fontSize: 13, fontFamily: font.extra, marginBottom: 8 },
     customerCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 18, padding: 13, marginBottom: 10 },
@@ -160,18 +182,21 @@ function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof
     avatarText: { color: c.primary, fontSize: 16, fontFamily: font.extra },
     customerName: { color: c.text, fontSize: 13, fontFamily: font.extra },
     meta: { color: c.sub, fontSize: 10, fontFamily: font.regular, marginTop: 3 },
+    sub: { color: c.sub, fontSize: 9, fontFamily: font.regular, marginTop: 2 },
+    label: { color: c.sub, fontSize: 10, fontFamily: font.bold, marginTop: 10, marginBottom: 4 },
     change: { color: c.primary, fontSize: 10, fontFamily: font.bold },
     search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.bg, borderWidth: 1, borderColor: c.border, borderRadius: 14, paddingHorizontal: 12, height: 42, marginBottom: 10 },
     searchInput: { flex: 1, color: c.text, fontSize: 12, fontFamily: font.regular, paddingVertical: 0 },
     personRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderColor: c.border },
     personName: { color: c.text, fontSize: 12, fontFamily: font.bold, flexShrink: 1 },
     personMeta: { color: c.sub, fontSize: 10, fontFamily: font.regular },
-    amountInput: { backgroundColor: c.bg, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: 14, padding: 14, fontSize: 24, fontFamily: font.extra, textAlign: 'center', marginBottom: 10 },
-    button: { backgroundColor: c.primary, borderRadius: 16, padding: 15, alignItems: 'center' },
+    amountInput: { backgroundColor: c.bg, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: 14, padding: 14, fontSize: 24, fontFamily: font.extra, textAlign: 'center', marginBottom: 4 },
+    input: { backgroundColor: c.bg, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: 14, padding: 12, fontSize: 14, fontFamily: font.regular },
+    button: { backgroundColor: c.primary, borderRadius: 16, padding: 15, alignItems: 'center', marginTop: 12 },
     buttonDisabled: { opacity: 0.45 },
     buttonText: { color: '#fff', fontSize: 15, fontFamily: font.bold },
+    estimate: { color: c.sub, fontSize: 9, fontFamily: font.regular, marginTop: 8 },
     recentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderColor: c.border },
     money: { color: c.text, fontSize: 12, fontFamily: font.bold },
-    sub: { color: c.sub, fontSize: 9, fontFamily: font.regular, marginTop: 2 },
   });
 }

@@ -51,3 +51,17 @@ export function batches<T>(items: T[], size: number): T[][] {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
+
+/**
+ * Marks a rejected operation for another attempt WITHOUT changing its opId. The server's idempotency key therefore
+ * stays the same: a retry can only produce APPLIED/DUPLICATE, never a second financial document.
+ */
+export function retryRejected(items: OutboxItem[], opId: string): OutboxItem[] {
+  return items.map((i) => (i.opId === opId && i.status === 'REJECTED' ? { ...i, status: 'PENDING' as const, error: null } : i));
+}
+
+/** Only legacy duplicates should ever exist; opId is the primary key, but this makes the invariant explicit. */
+export function uniqueByOpId(items: OutboxItem[]): OutboxItem[] {
+  const seen = new Set<string>();
+  return items.filter((i) => (seen.has(i.opId) ? false : (seen.add(i.opId), true)));
+}

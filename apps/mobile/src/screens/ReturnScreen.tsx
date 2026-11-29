@@ -9,7 +9,6 @@ import { pick, t } from '../i18n';
 import { ProductPicker } from './ProductPicker';
 import { useTheme } from './theme';
 
-
 export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
   const { s, c } = useTheme();
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -21,6 +20,7 @@ export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
   const [refund, setRefund] = useState<'CREDIT' | 'CASH'>('CREDIT');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [picking, setPicking] = useState(false);
+  const [note, setNote] = useState('');
   const saving = useRef(false);
 
   useEffect(() => {
@@ -54,6 +54,7 @@ export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
         invoiceDate: date,
         paymentKind: refund,
         condition,
+        ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}),
         ...(customer ? { customerId: customer } : {}),
         lines: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, ...(l.unitId ? { unitId: l.unitId } : {}) })),
       },
@@ -81,8 +82,9 @@ export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
       saving.current = false;
       return Alert.alert(t('saveFailed'));
     }
-    Alert.alert(t('savedOffline'));
+    Alert.alert(t('savedOffline'), `${t('ref')}: ${opId.slice(0, 8)}`);
     setCart([]);
+    setNote('');
     saving.current = false;
     onSaved();
   }
@@ -115,6 +117,14 @@ export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
       {toggle<'GOOD' | 'DAMAGED'>([['GOOD', t('returnGood')], ['DAMAGED', t('returnDamaged')]], condition, setCondition)}
       {toggle<'CREDIT' | 'CASH'>([['CREDIT', t('returnCredit')], ['CASH', t('returnCash')]], refund, setRefund)}
       <Text style={s.sub}>{t('returnNote')}</Text>
+      <TextInput
+        style={s.input}
+        value={note}
+        onChangeText={setNote}
+        placeholder={t('customerNotes')}
+        placeholderTextColor={c.sub}
+        maxLength={500}
+      />
 
       {cart.map((l) => {
         const p = byId.get(l.productId)!;
@@ -126,6 +136,7 @@ export function ReturnScreen({ onSaved }: { onSaved: () => void }) {
               <TextInput
                 style={[s.input, { flex: 1, marginBottom: 0 }]}
                 keyboardType="decimal-pad"
+                maxLength={15}
                 value={l.quantity}
                 onChangeText={(v) => setCart((cur) => cur.map((x) => (x.productId === l.productId ? { ...x, quantity: v } : x)))}
               />

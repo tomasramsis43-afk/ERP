@@ -8,12 +8,13 @@ import { pruneOldReceipts, receiptsForDate, store } from '../db/database';
 import { getLang, t } from '../i18n';
 import { useTheme } from './theme';
 
-const kindKey: Record<ReceiptKind, 'receiptCashSale' | 'receiptCreditSale' | 'receiptReturnGood' | 'receiptReturnDamaged' | 'receiptCollection'> = {
+const kindKey: Record<ReceiptKind, 'receiptCashSale' | 'receiptCreditSale' | 'receiptReturnGood' | 'receiptReturnDamaged' | 'receiptCollection' | 'receiptExpense'> = {
   CASH_SALE: 'receiptCashSale',
   CREDIT_SALE: 'receiptCreditSale',
   RETURN_GOOD: 'receiptReturnGood',
   RETURN_DAMAGED: 'receiptReturnDamaged',
   COLLECTION: 'receiptCollection',
+  EXPENSE: 'receiptExpense',
 };
 
 const labels = (): ReceiptLabels => ({
@@ -30,7 +31,7 @@ const dir = () => (getLang() === 'ar' ? 'rtl' : 'ltr') as 'rtl' | 'ltr';
 const summaryLabels = (): SummaryLabels => ({
   title: t('daySummary'), date: t('date'), operations: t('operations'), cashSales: t('cashSales'), creditSales: t('creditSales'),
   collections: t('collections'), returnsGood: t('returnsGood'), returnsDamaged: t('returnsDamaged'), cashRefunds: t('cashRefunds'),
-  expectedCash: t('expectedCash'), estimate: t('estimate'),
+  expenses: t('expensesLabel'), expectedCash: t('expectedCash'), estimate: t('estimate'),
 });
 
 /** Renders HTML to a PDF file on the device (works offline) and opens the share sheet (print, save, send). */
@@ -79,6 +80,7 @@ export function DaySummaryScreen({ version }: { version: number }) {
         {row(t('returnsGood'), sum.returnsGood)}
         {row(t('returnsDamaged'), sum.returnsDamaged)}
         {row(t('cashRefunds'), sum.cashRefunds)}
+        {row(t('expensesLabel'), sum.expenses)}
         {row(t('expectedCash'), sum.expectedCash, true)}
       </View>
       <Pressable style={s.ghost} onPress={() => void sharePdf(daySummaryHtml(sum, summaryLabels(), dir()))} accessibilityRole="button">

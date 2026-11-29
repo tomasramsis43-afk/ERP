@@ -27,9 +27,10 @@ import { PhotoCaptureScreen } from './src/screens/PhotoCaptureScreen';
 import { PinLockScreen } from './src/screens/PinLockScreen';
 import { PinSetupScreen } from './src/screens/PinSetupScreen';
 import { NewCustomerScreen } from './src/screens/NewCustomerScreen';
-import { NotificationCenterScreen } from './src/screens/NotificationCenterScreen';
+import { NotificationCenterScreen, NotificationTarget } from './src/screens/NotificationCenterScreen';
 import { RepReportScreen } from './src/screens/RepReportScreen';
 import { ReturnScreen } from './src/screens/ReturnScreen';
+import { RouteScreen } from './src/screens/RouteScreen';
 import { SaleScreen } from './src/screens/SaleScreen';
 import { SyncScreen } from './src/screens/SyncScreen';
 import { TargetSetupScreen } from './src/screens/TargetSetupScreen';
@@ -39,9 +40,9 @@ import { VisitScreen } from './src/screens/VisitScreen';
 import { MoreScreen, MoreTab } from './src/screens/MoreScreen';
 import { useTheme } from './src/screens/theme';
 
-type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications';
+type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications' | 'route';
 
-const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync'];
+const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync', 'route'];
 
 /** Which bottom-bar item is highlighted for each screen. */
 function navFor(tab: Tab): NavKey {
@@ -66,6 +67,7 @@ export default function App() {
   const [saleCustomer, setSaleCustomer] = useState<string | null>(null);
   const [detailCustomer, setDetailCustomer] = useState<string | null>(null);
   const [visitCustomer, setVisitCustomer] = useState<string | null>(null);
+  const [collectionCustomer, setCollectionCustomer] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumped after each sync/save so screens reload local data
   const [, force] = useState(0);
 
@@ -88,6 +90,12 @@ export default function App() {
   }), []);
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const openNotification = useCallback((target: NotificationTarget) => {
+    if (target === 'sync') setTab('sync');
+    else if (target === 'van') setTab('van');
+    else if (target === 'close') setTab('close');
+    else setTab('today');
+  }, []);
 
   useEffect(() => (signedIn ? startAutoSync(bump) : undefined), [signedIn, bump]);
 
@@ -109,6 +117,7 @@ export default function App() {
 
   const selectNav = (key: NavKey) => {
     if (key === 'sale') setSaleCustomer(null);
+    if (key === 'collection') setCollectionCustomer(null);
     setTab(key);
   };
 
@@ -125,7 +134,7 @@ export default function App() {
           <TodayScreen
             version={version}
             onNewSale={(id) => { setSaleCustomer(id ?? null); setTab('sale'); }}
-            onCollection={() => setTab('collection')}
+            onCollection={() => { setCollectionCustomer(null); setTab('collection'); }}
             onReturn={() => setTab('return')}
             onCustomer={(id) => { setDetailCustomer(id); setTab('customerDetail'); }}
             onVisit={(id) => { setVisitCustomer(id ?? null); setTab('visit'); }}
@@ -141,8 +150,15 @@ export default function App() {
         {tab === 'sale' && <SaleScreen key={saleCustomer ?? 'none'} customerId={saleCustomer} onSaved={afterSave} />}
         {tab === 'return' && <ReturnScreen onSaved={afterSave} />}
         {tab === 'van' && <VanStockScreen version={version} />}
+        {tab === 'route' && (
+          <RouteScreen
+            version={version}
+            onVisit={(id) => { setVisitCustomer(id ?? null); setTab('visit'); }}
+            onCustomer={(id) => { setDetailCustomer(id); setTab('customerDetail'); }}
+          />
+        )}
         {tab === 'summary' && <DaySummaryScreen version={version} />}
-        {tab === 'collection' && <CollectionScreen onSaved={afterSave} />}
+        {tab === 'collection' && <CollectionScreen key={collectionCustomer ?? 'none'} customerId={collectionCustomer} onSaved={afterSave} />}
         {tab === 'close' && <CloseDayScreen version={version} onClosed={bump} />}
         {tab === 'sync' && <SyncScreen onSynced={bump} />}
         {tab === 'visit' && <VisitScreen customerId={visitCustomer} onSaved={afterSave} />}
@@ -154,6 +170,7 @@ export default function App() {
             onSell={(id) => { setSaleCustomer(id); setTab('sale'); }}
             onVisit={(id) => { setVisitCustomer(id); setTab('visit'); }}
             onCapturePhoto={(id) => { setDetailCustomer(id); setTab('photoCapture'); }}
+            onCollection={(id) => { setCollectionCustomer(id); setTab('collection'); }}
             onBack={() => setTab('customers')}
           />
         )}
@@ -163,7 +180,7 @@ export default function App() {
         {tab === 'photoCapture' && detailCustomer && (
           <PhotoCaptureScreen customerId={detailCustomer} onDone={() => setTab('customerDetail')} />
         )}
-        {tab === 'notifications' && <NotificationCenterScreen onOpenSync={() => setTab('sync')} />}
+        {tab === 'notifications' && <NotificationCenterScreen onOpen={openNotification} />}
         {tab === 'more' && (
           <MoreScreen
             version={version}

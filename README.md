@@ -25,7 +25,7 @@ Everything below is covered by automated tests that run in CI on every push (Pos
 ### Known limitations
 - Arabic PDF export uses bundled Cairo fonts plus text shaping/RTL (English PDF also works); Excel export remains available.
 - The web app is a read/report-oriented admin console: creating and editing documents (invoices, vouchers, etc.) is done through the API (OpenAPI docs at `/api/docs`) for now.
-- The mobile app has no push notifications, barcode scanning or printing; it needs a real-device test pass before field use.
+- The mobile app has no push notifications (the API has no FCM/APNs or device-token endpoint). It does have barcode scanning and offline PDF/text receipt sharing; it still needs a real-device test pass before field use.
 - Mobile pull is a full snapshot (no incremental sync); fine for a route's customers and a catalogue, not for very large catalogues.
 - Redis is used for shared rate-limit counters when `REDIS_URL` is set; an in-memory fallback keeps a single instance serving during a Redis outage.
 - Only PostgreSQL is required. ETA, WhatsApp, Google Vision OCR and e-commerce webhooks are optional; their configuration can be checked at `GET /api/v1/health/integrations` (requires `settings:view`). Live sandbox approval and platform credentials are still needed before real submissions.
