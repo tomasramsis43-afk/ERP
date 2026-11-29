@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp, useToast } from '@/components/Providers';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
 import { Badge, Button, Card, CardHead, DataTable, DateText, EmptyState, ErrorNote, Field, Input, Loading, Money, PageHeader, Select } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
-import { del, post } from '@/lib/api';
+import { post } from '@/lib/api';
 
 interface Conn { id: string; platform: string; storeName: string; storeUrl?: string | null; warehouseId?: string | null; isActive: boolean }
 interface Order { id: string; platform: string; remoteOrderId: string; remoteNumber?: string | null; status: string; customerName?: string | null; total: string; currency: string; createdAt: string; connection: { platform: string; storeName: string } }
@@ -12,6 +12,7 @@ interface Order { id: string; platform: string; remoteOrderId: string; remoteNum
 export default function EcommercePage() {
   const { tr } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
   const connections = useApi<Conn[]>('ecommerce/connections');
   const orders = useApi<Order[]>('ecommerce/orders');
   const [creating, setCreating] = useState(false);
@@ -28,8 +29,13 @@ export default function EcommercePage() {
   }
 
   async function delConn(id: string) {
-    try { await del(`ecommerce/connections/${id}`); toast.success(tr('تم الحذف', 'Deleted')); connections.reload?.(); }
-    catch (e) { toast.failure((e as Error).message); }
+    if (!(await confirm({ title: tr('حذف الاتصال', 'Delete connection'), message: tr('سيتم إيقاف استيراد الطلبات من هذا الاتصال.', 'Order imports from this connection will stop.'), danger: true }))) return;
+    try {
+      // The API intentionally exposes a soft-delete POST route, not DELETE.
+      await post(`ecommerce/connections/${id}/delete`);
+      toast.success(tr('تم الحذف', 'Deleted'));
+      connections.reload?.();
+    } catch (e) { toast.failure((e as Error).message); }
   }
 
   const origin = typeof window !== 'undefined' ? window.location.origin.replace('3000', '8000') : '';
@@ -43,6 +49,7 @@ export default function EcommercePage() {
 
       <Card style={{ marginBottom: 16 }}>
         <CardHead title={tr('الاتصالات', 'Connections')} />
+        <ErrorNote error={connections.error} />
         {connections.loading && !connections.data ? <Loading /> : null}
         {connections.data ? (
           <DataTable<Conn>
@@ -65,6 +72,7 @@ export default function EcommercePage() {
 
       <Card>
         <CardHead title={tr('الطلبات المستوردة', 'Imported orders')} />
+        <ErrorNote error={orders.error} />
         {orders.loading && !orders.data ? <Loading /> : null}
         {orders.data ? (
           <DataTable<Order>
@@ -100,7 +108,7 @@ export default function EcommercePage() {
               <Field label={tr('المخزن', 'Warehouse')}>
                 <Select value={form.warehouseId} onChange={(e) => setForm({ ...form, warehouseId: e.target.value })}>
                   <option value="">{tr('اختر…', 'Choose…')}</option>
-                  {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.code} · {w.nameAr}</option>)}
+                  {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.code} · {w.nameAr}{(w as { nameEn?: string }).nameEn ? ` / ${(w as { nameEn?: string }).nameEn}` : ''}</option>)}
                 </Select>
               </Field>
             </div>

@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp, useToast } from '@/components/Providers';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
 import { Badge, Button, Card, CardHead, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Modal, Money, PageHeader } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
-import { post, uuid } from '@/lib/api';
+import { patch, post, uuid } from '@/lib/api';
 import { today } from '@/lib/format';
 
 type Asset = {
@@ -25,6 +25,7 @@ type Asset = {
 export default function AssetsPage() {
   const { tr, lang } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
   const assets = useApi<Asset[]>('accounting/assets');
   const [creating, setCreating] = useState(false);
   const [depreciating, setDepreciating] = useState<Asset | null>(null);
@@ -68,9 +69,10 @@ export default function AssetsPage() {
   }
 
   async function dispose(asset: Asset) {
+    if (!(await confirm({ title: tr('استبعاد الأصل', 'Dispose asset'), message: tr('لا يمكن التراجع عن استبعاد الأصل.', 'Asset disposal cannot be undone.'), danger: true }))) return;
     setBusy(true);
     try {
-      await post(`accounting/assets/${asset.id}/dispose`, { disposalDate: today() });
+      await patch(`accounting/assets/${asset.id}/dispose`, { disposalDate: today() });
       toast.success(tr('تم استبعاد الأصل', 'Asset disposed'));
       assets.reload();
     } catch (err) {
