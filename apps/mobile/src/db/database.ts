@@ -1,3 +1,4 @@
+import { PrinterSettings, parsePrinterSettings, sanitizePrinterSettings } from '../core/printerSettings';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
@@ -271,5 +272,19 @@ export function pruneOldReceipts(today: string, keepDays = 30): Promise<void> {
     await d.withTransactionAsync(async () => {
       for (const row of all) if (!keep.has(row.opId)) await d.runAsync('DELETE FROM receipts WHERE opId = ?', [row.opId]);
     });
+  });
+}
+
+/** Printing preferences are stored with the other local snapshot values; corrupt data falls back to defaults. */
+export async function getPrinterSettings(): Promise<PrinterSettings> {
+  const d = await db();
+  const row = await d.getFirstAsync<{ value: string }>('SELECT value FROM snapshot WHERE key = ?', ['printerSettings']);
+  return parsePrinterSettings(row?.value ?? null);
+}
+
+export function savePrinterSettings(settings: PrinterSettings): Promise<void> {
+  return write(async () => {
+    const d = await db();
+    await d.runAsync('INSERT OR REPLACE INTO snapshot (key, value) VALUES (?, ?)', ['printerSettings', JSON.stringify(sanitizePrinterSettings(settings))]);
   });
 }

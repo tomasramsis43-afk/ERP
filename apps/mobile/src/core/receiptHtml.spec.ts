@@ -34,3 +34,36 @@ describe('receipt html', () => {
     expect(html).toContain('المتوقع');
   });
 });
+
+describe('receiptHtml printer options', () => {
+  const { receiptHtml } = require('./receiptHtml');
+  const r = {
+    opId: 'abcdef12-0000', kind: 'CASH_SALE', date: '2026-11-29', createdAt: '2026-11-29T10:00:00Z',
+    customerId: 'c', customerName: 'عميل', lines: [{ name: 'صنف', quantity: '2', amount: '10.00' }], total: '10.00',
+  };
+  const L = { title: { CASH_SALE: 'فاتورة' }, customer: 'العميل', date: 'التاريخ', total: 'الإجمالي', estimate: 'تقديري', ref: 'مرجع' };
+  const base = { paper: 'A4', copies: 1, header: '', footer: '', showRef: true };
+
+  it('prints the requested number of copies', () => {
+    const html = receiptHtml(r, L, 'rtl', { ...base, copies: 3 });
+    expect(html.match(/class="copy"/g)).toHaveLength(3);
+  });
+
+  it('adds header and footer escaped, and hides the reference when asked', () => {
+    const html = receiptHtml(r, L, 'rtl', { ...base, header: '<b>شركة</b>', footer: 'شكراً', showRef: false });
+    expect(html).toContain('&lt;b&gt;شركة&lt;/b&gt;');
+    expect(html).not.toContain('<b>شركة</b>');
+    expect(html).toContain('شكراً');
+    expect(html).not.toContain('abcdef12');
+  });
+
+  it('uses a narrow page for roll printers', () => {
+    expect(receiptHtml(r, L, 'rtl', { ...base, paper: 'ROLL_58' })).toContain('48mm');
+  });
+
+  it('keeps the old output shape when no options are given', () => {
+    const html = receiptHtml(r, L, 'rtl');
+    expect(html.match(/class="copy"/g)).toHaveLength(1);
+    expect(html).toContain('abcdef12');
+  });
+});

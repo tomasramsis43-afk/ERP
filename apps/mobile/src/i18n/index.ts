@@ -77,6 +77,11 @@ const dict = {
     customerNew: 'عميل جديد', customerDue: 'مستحق', customerOverLimit: 'تجاوز الحد', customerNotVisited: 'لم يُزر',
     customerActive: 'نشط', cashPayment: 'نقدي', creditPayment: 'آجل', hours: 'ساعة',
     retail: 'سعر التجزئة', wholesale: 'سعر الجملة',
+    printerSettings: 'إعدادات الطباعة', paperSize: 'مقاس الورق', paperA4: 'A4', paperRoll80: 'رول 80 مم', paperRoll58: 'رول 58 مم',
+    printCopies: 'عدد النسخ', printHeader: 'ترويسة (اسم الشركة)', printFooter: 'تذييل (هاتف أو شكر)', printShowRef: 'إظهار المرجع',
+    printPreview: 'معاينة الطباعة', print: 'طباعة', previewTitle: 'معاينة الفاتورة', settingsSaved: 'تم حفظ الإعدادات',
+    custodyTitle: 'العهدة', custodyServerBalance: 'رصيد العهدة (آخر مزامنة)', custodyToday: 'حركة اليوم', custodyIn: 'وارد', custodyOut: 'صادر',
+    custodyNet: 'الصافي', custodyDays: 'آخر الأيام', custodyMovements: 'آخر الحركات', custodyNone: 'لا توجد حركات نقدية',
   },
   en: {
     appName: 'Field Rep',
@@ -149,6 +154,11 @@ const dict = {
     customerNew: 'New customer', customerDue: 'Due', customerOverLimit: 'Over limit', customerNotVisited: 'Not visited',
     customerActive: 'Active', cashPayment: 'Cash', creditPayment: 'Credit', hours: 'h',
     retail: 'Retail price', wholesale: 'Wholesale price',
+    printerSettings: 'Printer settings', paperSize: 'Paper size', paperA4: 'A4', paperRoll80: '80 mm roll', paperRoll58: '58 mm roll',
+    printCopies: 'Copies', printHeader: 'Header (company name)', printFooter: 'Footer (phone or thanks)', printShowRef: 'Show reference',
+    printPreview: 'Print preview', print: 'Print', previewTitle: 'Invoice preview', settingsSaved: 'Settings saved',
+    custodyTitle: 'Custody', custodyServerBalance: 'Custody balance (last sync)', custodyToday: "Today's movement", custodyIn: 'In', custodyOut: 'Out',
+    custodyNet: 'Net', custodyDays: 'Recent days', custodyMovements: 'Recent movements', custodyNone: 'No cash movements',
   },
 } as const;
 

@@ -45,7 +45,7 @@ async function sharePdf(html: string): Promise<void> {
   }
 }
 
-export function DaySummaryScreen({ version }: { version: number }) {
+export function DaySummaryScreen({ version, onPreview }: { version: number; onPreview?: (r: Receipt) => void }) {
   const { s, c } = useTheme();
   const today = new Date().toISOString().slice(0, 10);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -98,6 +98,11 @@ export function DaySummaryScreen({ version }: { version: number }) {
               <Text style={s.text}>{t(kindKey[item.kind])}</Text>
               <Text style={s.sub}>{item.customerName ?? '—'} · {item.total}</Text>
             </View>
+            {onPreview ? (
+              <Pressable style={{ marginEnd: 12 }} onPress={() => onPreview(item)} accessibilityRole="button">
+                <Text style={{ color: c.primary }}>{t('printPreview')}</Text>
+              </Pressable>
+            ) : null}
             <Pressable onPress={() => void Share.share({ message: receiptText(item, labels()) })}>
               <Text style={{ color: c.primary }}>{t('share')}</Text>
             </Pressable>

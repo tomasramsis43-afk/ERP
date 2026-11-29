@@ -23,7 +23,11 @@ import { CustomerDetailScreen } from './src/screens/CustomerDetailScreen';
 import { CustomersScreen } from './src/screens/CustomersScreen';
 import { ExpenseScreen } from './src/screens/ExpenseScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
+import { CustodyScreen } from './src/screens/CustodyScreen';
 import { DaySummaryScreen } from './src/screens/DaySummaryScreen';
+import { PrinterSettingsScreen } from './src/screens/PrinterSettingsScreen';
+import { ReceiptPreviewScreen } from './src/screens/ReceiptPreviewScreen';
+import { Receipt } from './src/core/receipts';
 import { PhotoCaptureScreen } from './src/screens/PhotoCaptureScreen';
 import { PinLockScreen } from './src/screens/PinLockScreen';
 import { PinSetupScreen } from './src/screens/PinSetupScreen';
@@ -41,9 +45,9 @@ import { VisitScreen } from './src/screens/VisitScreen';
 import { MoreScreen, MoreTab } from './src/screens/MoreScreen';
 import { useTheme } from './src/screens/theme';
 
-type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications' | 'route';
+type Tab = 'today' | 'customers' | 'sale' | 'return' | 'collection' | 'van' | 'summary' | 'close' | 'sync' | 'more' | 'visit' | 'expense' | 'newCustomer' | 'customerDetail' | 'repReport' | 'pinSetup' | 'targetSetup' | 'photoCapture' | 'notifications' | 'route' | 'custody' | 'printer' | 'receiptPreview';
 
-const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync', 'route'];
+const MORE_TABS: MoreTab[] = ['return', 'van', 'summary', 'close', 'sync', 'route', 'custody', 'printer'];
 
 /** Which bottom-bar item is highlighted for each screen. */
 function navFor(tab: Tab): NavKey {
@@ -69,6 +73,7 @@ export default function App() {
   const [detailCustomer, setDetailCustomer] = useState<string | null>(null);
   const [visitCustomer, setVisitCustomer] = useState<string | null>(null);
   const [collectionCustomer, setCollectionCustomer] = useState<string | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<Receipt | null>(null);
   const [version, setVersion] = useState(0); // bumped after each sync/save so screens reload local data
   const [, force] = useState(0);
 
@@ -163,7 +168,10 @@ export default function App() {
             onCustomer={(id) => { setDetailCustomer(id); setTab('customerDetail'); }}
           />
         )}
-        {tab === 'summary' && <DaySummaryScreen version={version} />}
+        {tab === 'summary' && <DaySummaryScreen version={version} onPreview={(r) => { setPreviewReceipt(r); setTab('receiptPreview'); }} />}
+        {tab === 'receiptPreview' && previewReceipt && <ReceiptPreviewScreen receipt={previewReceipt} onBack={() => setTab('summary')} />}
+        {tab === 'custody' && <CustodyScreen version={version} />}
+        {tab === 'printer' && <PrinterSettingsScreen onDone={() => setTab('more')} />}
         {tab === 'collection' && <CollectionScreen key={collectionCustomer ?? 'none'} customerId={collectionCustomer} onSaved={afterSave} />}
         {tab === 'close' && <CloseDayScreen version={version} onClosed={bump} />}
         {tab === 'sync' && <SyncScreen onSynced={bump} />}
