@@ -24,6 +24,14 @@ export class FinancialAccountsService {
     return items.map((i) => ({ ...i, balance: balances.get(i.glAccountId) ?? '0.00' }));
   }
 
+  /** Kinds (CASHBOX/BANK) of the given accounts, in the same order; unknown ids yield undefined. */
+  async kindsOf(ids: ReadonlyArray<string | undefined>): Promise<Array<string | undefined>> {
+    const wanted = ids.filter((x): x is string => Boolean(x));
+    const rows = wanted.length ? await this.prisma.financialAccount.findMany({ where: { id: { in: wanted } }, select: { id: true, kind: true } }) : [];
+    const byId = new Map(rows.map((r) => [r.id, r.kind as string]));
+    return ids.map((id) => (id ? byId.get(id) : undefined));
+  }
+
   async get(id: string) {
     const fa = await this.prisma.financialAccount.findUnique({ where: { id } });
     if (!fa) throw new NotFoundException('Financial account not found');

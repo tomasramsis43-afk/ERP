@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
+import { assertCanPostToBanks } from './bank-posting';
 import { CashboxClosingService } from './cashbox-closing.service';
 import { ChequesService } from './cheques.service';
 import {
@@ -98,7 +99,8 @@ export class TreasuryController {
 
   @Post('treasury/vouchers')
   @RequirePermissions('treasury:create', 'treasury:post')
-  createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
+  async createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
+    assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId]), u.permissions);
     return this.vouchers.create(dto, u.id);
   }
 
