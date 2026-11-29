@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { del, post, patch } from '@/lib/api';
 import { useDebounced, usePaged, Paged } from '@/lib/hooks';
 import { queryString } from '@/lib/format';
+import { buildPayload } from '@/lib/payload';
 import { useApp, useConfirm, useToast } from './Providers';
 import { Button, Column, DataTable, ErrorNote, Field, IconButton, Input, Modal, Pagination, Select, Textarea, Check, PageHeader, Card } from './ui';
 
@@ -12,6 +13,8 @@ export interface FieldDef {
   label: string;
   type?: 'text' | 'number' | 'money' | 'date' | 'select' | 'checkbox' | 'textarea' | 'password' | 'email' | 'tel';
   required?: boolean;
+  /** Edit only: lets the user clear this optional field or remove an assignment (sent as null). The API must accept null. */
+  clearable?: boolean;
   col?: string;
   options?: { value: string; label: string }[];
   placeholder?: string;
@@ -359,13 +362,7 @@ export function ResourceForm({
     setBusy(true);
     setError(null);
     try {
-      const payload: Record<string, unknown> = {};
-      for (const f of visible) {
-        let v = values[f.name];
-        if (f.transform) v = f.transform(v);
-        if (v === '' || v === undefined || v === null) continue;
-        payload[f.name] = v;
-      }
+      const payload = buildPayload(visible, values, mode, initialRef.current);
       if (mode === 'create') await post(endpoint, payload);
       else await patch(`${endpoint}/${id}`, payload);
       onSaved();
