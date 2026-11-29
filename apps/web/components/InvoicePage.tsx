@@ -785,6 +785,7 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
   const { data, error, loading } = useApi<Invoice>(`${side}/invoices/${id}`);
   const company = useApi<CompanyProfile>('company-profile');
   const etaConfig = useApi<{ configured: boolean }>('eta/config');
+  const waConfig = useApi<{ configured: boolean }>('whatsapp/config');
   const [cancelling, setCancelling] = useState(false);
   const [submittingEta, setSubmittingEta] = useState(false);
   const isSales = side === 'sales';
@@ -847,6 +848,12 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
           <Button variant="ghost" icon="print" onClick={() => doPrint('receipt')} disabled={!data}>{tr('طباعة ريسيت', 'Print Receipt')}</Button>
           {isSales && data && data.status === 'POSTED' && !data.etaUuid && etaConfig.data?.configured ? (
             <Button variant="primary" icon="send" loading={submittingEta} onClick={submitEta}>{tr('إرسال إلى مصلحة الضرائب', 'Submit to Tax Authority')}</Button>
+          ) : null}
+          {isSales && data && data.status === 'POSTED' && waConfig.data?.configured && (data as any).customer?.phone ? (
+            <Button variant="ghost" icon="send" onClick={async () => {
+              try { await post(`whatsapp/send-invoice/${data.id}`, {}); toast.success(tr('تم الإرسال عبر WhatsApp', 'Sent via WhatsApp')); }
+              catch (e) { toast.failure((e as Error).message); }
+            }}>{tr('إرسال WhatsApp', 'Send WhatsApp')}</Button>
           ) : null}
           {data?.etaUuid ? (
             <Button variant="ghost" icon="refresh" onClick={async () => { try { await post(`eta/invoices/${data.id}/refresh`, {}); toast.success(tr('تم تحديث الحالة', 'Status refreshed')); onChanged(); } catch (e) { toast.failure((e as Error).message); } }}>{tr('تحديث حالة ETA', 'Refresh ETA status')}</Button>
