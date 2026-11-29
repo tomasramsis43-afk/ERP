@@ -50,6 +50,7 @@ export default function BatchesPage() {
   const [poWarehouse, setPoWarehouse] = useState('');
   const [poLines, setPoLines] = useState<Array<{ productId: string; code: string; name: string; qty: string; price: string }>>([]);
   const [poBusy, setPoBusy] = useState(false);
+  const [poError, setPoError] = useState('');
 
   function openPo() {
     const rows = (lowStock.data ?? []).map((r) => {
@@ -62,7 +63,11 @@ export default function BatchesPage() {
   }
 
   async function submitPo() {
-    if (!poSupplier || !poWarehouse || poLines.length === 0) return;
+    if (!poSupplier || !poWarehouse || poLines.length === 0) {
+      setPoError(tr('اختر موردًا ومخزنًا وتأكد من وجود أصناف في الاقتراح.', 'Select a supplier and warehouse and ensure there are suggestion lines.'));
+      return;
+    }
+    setPoError('');
     setPoBusy(true);
     try {
       await post('purchases/orders', {
@@ -73,7 +78,7 @@ export default function BatchesPage() {
       });
       toast.success(tr('تم إنشاء أمر الشراء', 'Purchase order created'));
       setPoOpen(false);
-    } catch (e) { toast.failure((e as Error).message); }
+    } catch (e) { setPoError((e as Error).message); toast.failure((e as Error).message); }
     finally { setPoBusy(false); }
   }
 
@@ -160,6 +165,7 @@ export default function BatchesPage() {
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 720 }}>
             <div className="modal-head"><h3>{tr('أمر شراء مقترح', 'Suggested purchase order')}</h3></div>
             <div className="modal-body" style={{ display: 'grid', gap: 12 }}>
+              <ErrorNote error={poError} />
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 <Field label={tr('المورد', 'Supplier')}>
                   <Select value={poSupplier} onChange={(e) => setPoSupplier(e.target.value)}>

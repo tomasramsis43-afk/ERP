@@ -33,6 +33,9 @@ export default function PosPage() {
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<Product[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [printWarning, setPrintWarning] = useState('');
 
   const customers = useApi<{ items: Customer[] }>('customers?pageSize=100');
 
@@ -55,15 +58,15 @@ export default function PosPage() {
   }, [company.data]);
 
   useEffect(() => {
-    if (!debounced.trim()) { setResults([]); return; }
+    if (!debounced.trim()) { setResults([]); setSearchError(''); return; }
     let cancelled = false;
     setSearching(true);
     (async () => {
       try {
         const res = await get<Product[]>(`products?${queryString({ q: debounced.trim(), pageSize: 20, active: 'true' })}`);
-        if (!cancelled) setResults(Array.isArray(res) ? res : (res as any)?.items ?? []);
-      } catch {
-        if (!cancelled) setResults([]);
+        if (!cancelled) { setResults(Array.isArray(res) ? res : (res as any)?.items ?? []); setSearchError(''); }
+      } catch (e) {
+        if (!cancelled) { setResults([]); setSearchError((e as Error).message || tr('تعذّر البحث عن الأصناف', 'Product search failed')); }
       } finally {
         if (!cancelled) setSearching(false);
       }
@@ -102,7 +105,12 @@ export default function PosPage() {
   }
 
   async function submit() {
-    if (!cart.length || !warehouseId) return;
+    if (!cart.length || !warehouseId) {
+      setActionError(tr('أضف أصنافًا واختر مخزنًا قبل الحفظ.', 'Add products and select a warehouse before saving.'));
+      return;
+    }
+    setActionError('');
+    setPrintWarning('');
     setSubmitting(true);
     try {
       const payload = {
@@ -167,11 +175,13 @@ export default function PosPage() {
           lang,
         );
       } catch {
-        // ignore print errors
+        // The invoice is saved; only receipt rendering failed. Keep the user informed.
+        setPrintWarning(tr('تم حفظ الفاتورة، لكن تعذّر طباعة الإيصال.', 'Invoice saved, but receipt printing failed.'));
       }
       setCart([]);
       setSearch('');
     } catch (err) {
+      setActionError((err as Error).message || tr('تعذّر حفظ الفاتورة', 'Could not save the invoice'));
       toast.failure((err as Error).message);
     } finally {
       setSubmitting(false);
@@ -183,7 +193,7 @@ export default function PosPage() {
   return (
     <>
       <PageHeader title={tr('نقطة البيع (POS)', 'Point of sale (POS)')} sub={tr('فوترة سريعة بالباركود', 'Fast barcode invoicing')} />
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, alignItems: 'start' }}>
+      <div className="pos-grid" style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, alignItems: 'start' }}>
         <Card>
           <div style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Input
@@ -275,8 +285,9 @@ export default function PosPage() {
             <Button icon="save" loading={submitting} disabled={!cart.length || !warehouseId} onClick={submit}>{tr('حفظ وطباعة', 'Save & print')}</Button>
           </div>
         </div>
-        <ErrorNote error={null} />
+        <ErrorNote error={searchError || actionError || printWarning} />
       </Card>
+      <style>{`@media (max-width: 1000px){ .pos-grid { grid-template-columns: 1fr !important; } }`}</style>
     </>
   );
 }
