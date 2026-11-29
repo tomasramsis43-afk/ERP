@@ -73,6 +73,16 @@ async function seedAdmin(): Promise<void> {
   }
   const role = await prisma.role.findUniqueOrThrow({ where: { code: 'SYSTEM_ADMIN' } });
   const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const portalRole = await prisma.role.upsert({
+    where: { code: 'PORTAL_CUSTOMER' },
+    update: {},
+    create: { code: 'PORTAL_CUSTOMER', nameAr: 'عميل البوابة', nameEn: 'Portal customer', isSystem: false },
+  });
+  const perm = await prisma.permission.findUnique({ where: { code: 'portal:view' } });
+  if (perm) {
+    await prisma.rolePermission.upsert({ where: { roleId_permissionId: { roleId: portalRole.id, permissionId: perm.id } }, update: {}, create: { roleId: portalRole.id, permissionId: perm.id } });
+  }
+  // admin user upsert remains below
   // Normally an existing admin is left untouched (its password may have been changed after first login).
   // Set SEED_ADMIN_RESET=true for one deploy to force the password (and active flag) to the env values.
   const reset = process.env.SEED_ADMIN_RESET === 'true';

@@ -14,3 +14,18 @@ export class RefreshDto {
   @MinLength(20)
   refreshToken!: string;
 }
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  @MinLength(20)
+  token!: string;
+
+  @IsString()
+  @MinLength(8)
+  newPassword!: string;
+}

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
@@ -104,6 +104,34 @@ export class AuthService {
       where: { tokenHash: hashToken(refreshToken), revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  /** Generates a password-reset token (valid 1 hour). Email delivery is external. */
+  async forgotPassword(email: string): Promise<{ token: string; expiresAt: Date }> {
+    const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user || !user.isActive) {
+      return { token: '', expiresAt: new Date(Date.now() + 3600_000) };
+    }
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 3600_000);
+    await this.prisma.passwordResetToken.create({ data: { userId: user.id, token, expiresAt } });
+    await this.audit.record({ userId: user.id, action: 'FORGOT_PASSWORD', entity: 'User', entityId: user.id });
+    return { token, expiresAt };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const rec = await this.prisma.passwordResetToken.findUnique({ where: { token } });
+    if (!rec || rec.usedAt || rec.expiresAt < new Date()) throw new BadRequestException('Invalid or expired reset token');
+    const user = await this.prisma.user.findUnique({ where: { id: rec.userId } });
+    if (!user || !user.isActive) throw new BadRequestException('User not found');
+    if (newPassword.length < 8) throw new BadRequestException('Password must be at least 8 characters');
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
+      this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    await this.audit.record({ userId: user.id, action: 'RESET_PASSWORD', entity: 'User', entityId: user.id });
   }
 
   private async issueTokens(userId: string, email: string, client: ClientInfo): Promise<TokenPair> {
