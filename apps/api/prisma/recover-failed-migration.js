@@ -8,7 +8,10 @@ const { PrismaClient } = require('@prisma/client');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
-const FAILED_MIGRATION = process.env.RECOVER_MIGRATION_NAME ?? '0026_tenant_isolation';
+// 0032 failed in production (its backfill hit the posted-entry guard) and has been corrected, so it is always checked too.
+const FAILED_MIGRATIONS = [
+  ...new Set([...(process.env.RECOVER_MIGRATION_NAME ?? '0026_tenant_isolation').split(',').map((n) => n.trim()).filter(Boolean), '0032_branch_scope_finance_hr']),
+];
 
 /**
  * `_prisma_migrations` has no `success` column: an unfinished, un-rolled-back
@@ -21,6 +24,14 @@ function isFailedMigration(row) {
 
 async function main() {
   const prisma = new PrismaClient();
+  try {
+    for (const FAILED_MIGRATION of FAILED_MIGRATIONS) await recover(prisma, FAILED_MIGRATION);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+async function recover(prisma, FAILED_MIGRATION) {
   try {
     // to_regclass returns NULL (not an error) on a fresh database.
     const tables = await prisma.$queryRawUnsafe(`SELECT to_regclass('_prisma_migrations')::text AS name`);
@@ -61,8 +72,6 @@ async function main() {
       return;
     }
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
