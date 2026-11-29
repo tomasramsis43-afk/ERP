@@ -23,6 +23,10 @@ export const RESOURCES = [
   'audit',
   'branches',
   'portal',
+  'ecommerce',
+  'whatsapp',
+  'ai',
+  'organizations',
 ] as const;
 
 export const ACTIONS = [

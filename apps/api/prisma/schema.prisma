@@ -143,6 +143,8 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([userId, createdAt])
   @@index([createdAt])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -219,6 +221,8 @@ model Account {
 
   @@index([parentId])
   @@index([type])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum EntryStatus {
@@ -254,6 +258,8 @@ model JournalEntry {
   @@index([entryDate])
   @@index([source, sourceId])
   @@index([status])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model JournalLine {
@@ -273,6 +279,8 @@ model JournalLine {
   @@index([entryId])
   @@index([accountId])
   @@index([partyType, partyId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// A reusable balanced entry template posted on a schedule (rent, salaries, accruals...).
@@ -292,6 +300,8 @@ model RecurringJournal {
   lines RecurringJournalLine[]
 
   @@index([isActive, nextRunDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model RecurringJournalLine {
@@ -306,6 +316,8 @@ model RecurringJournalLine {
   account  Account          @relation(fields: [accountId], references: [id])
 
   @@index([templateId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -320,6 +332,8 @@ model Unit {
 
   baseProducts Product[]     @relation("ProductBaseUnit")
   productUnits ProductUnit[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model ProductCategory {
@@ -333,6 +347,8 @@ model ProductCategory {
   products Product[]
 
   @@index([parentId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Product {
@@ -375,6 +391,8 @@ model Product {
   @@index([nameEn])
   purchaseOrderLines PurchaseOrderLine[]
   salesOrderLines SalesOrderLine[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// Additional selling/buying units. factor = number of BASE units in one of this unit
@@ -390,6 +408,8 @@ model ProductUnit {
   unit    Unit    @relation(fields: [unitId], references: [id])
 
   @@unique([productId, unitId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model CustomerPrice {
@@ -402,6 +422,8 @@ model CustomerPrice {
   product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, productId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -439,6 +461,8 @@ model Customer {
   @@index([routeId])
   @@index([representativeId])
   salesOrders SalesOrder[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Supplier {
@@ -457,6 +481,8 @@ model Supplier {
 
   @@index([nameAr])
   purchaseOrders PurchaseOrder[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -493,6 +519,8 @@ model Warehouse {
   ecommerceConnections EcommerceConnection[]
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model StockBalance {
@@ -506,6 +534,8 @@ model StockBalance {
 
   @@id([warehouseId, productId])
   @@index([productId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// Cost layer for FIFO valuation. Each inbound movement creates a layer; outbound
@@ -529,6 +559,8 @@ model StockLayer {
 
   @@index([productId, warehouseId, receivedAt])
   @@index([source, sourceId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum MovementType {
@@ -566,6 +598,8 @@ model StockMovement {
 
   @@index([productId, warehouseId, movementDate])
   @@index([source, sourceId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum TransferStatus {
@@ -587,6 +621,8 @@ model StockTransfer {
   from  Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
   to    Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
   lines StockTransferLine[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model StockTransferLine {
@@ -600,6 +636,8 @@ model StockTransferLine {
   product  Product       @relation(fields: [productId], references: [id])
 
   @@index([transferId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -680,6 +718,8 @@ model SalesInvoice {
   @@index([invoiceDate])
   @@index([representativeId, invoiceDate])
   @@index([originalInvoiceId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model SalesInvoiceLine {
@@ -702,6 +742,8 @@ model SalesInvoiceLine {
   @@index([invoiceId])
   @@index([productId])
   @@index([warehouseId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model PurchaseInvoice {
@@ -746,6 +788,8 @@ model PurchaseInvoice {
   @@index([purchaseOrderId])
   @@index([supplierId, invoiceDate])
   @@index([invoiceDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model PurchaseInvoiceLine {
@@ -767,6 +811,8 @@ model PurchaseInvoiceLine {
   @@index([invoiceId])
   @@index([productId])
   @@index([warehouseId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -788,6 +834,8 @@ model CreditOverride {
   invoice SalesInvoice @relation(fields: [invoiceId], references: [id])
 
   @@index([customerId, createdAt])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum FinancialAccountKind {
@@ -817,6 +865,8 @@ model FinancialAccount {
   cashboxClosings CashboxClosing[]
   salesInvoices   SalesInvoice[]
   purchaseInvoices PurchaseInvoice[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// End-of-day cash count of a cash box against the ledger balance. Differences are posted and need a reason.
@@ -840,6 +890,8 @@ model CashboxClosing {
   financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id])
 
   @@index([financialAccountId, closingDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum VoucherType {
@@ -878,6 +930,8 @@ model Voucher {
   @@index([partyType, partyId])
   @@index([representativeId, voucherDate])
   @@index([vehicleId, voucherDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum ChequeDirection {
@@ -916,6 +970,8 @@ model Cheque {
 
   @@index([direction, status, dueDate])
   @@index([partyType, partyId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model BankReconciliation {
@@ -930,6 +986,8 @@ model BankReconciliation {
   lines            ReconciledLine[]
 
   @@index([financialAccountId, statementDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// A journal line can be reconciled once (journal lines themselves stay immutable).
@@ -941,6 +999,8 @@ model ReconciledLine {
   reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
 
   @@index([reconciliationId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ---------------------------------------------------------------
@@ -968,6 +1028,8 @@ model GeoArea {
 
   @@index([parentId])
   @@index([level])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Route {
@@ -983,6 +1045,8 @@ model Route {
   representatives Representative[]
   vehicles        Vehicle[]
   visits          RouteVisit[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum VisitOutcome {
@@ -1013,6 +1077,8 @@ model RouteVisit {
   @@index([visitDate])
   @@index([routeId, visitDate])
   @@index([customerId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Vehicle {
@@ -1030,6 +1096,8 @@ model Vehicle {
   route          Route?          @relation(fields: [routeId], references: [id])
   warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
   representative Representative?
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Representative {
@@ -1055,6 +1123,8 @@ model Representative {
   commissionRules  CommissionRule[]
   commissionEntries CommissionEntry[]
   visits           RouteVisit[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum CommissionBasis {
@@ -1078,6 +1148,8 @@ model CommissionRule {
   representative Representative? @relation(fields: [representativeId], references: [id])
 
   @@index([basis, isActive])
+  organizationId String?
+  @@index([organizationId])
 }
 
 /// One row per commissioned document. sourceKey is unique, so a document is never commissioned twice.
@@ -1098,6 +1170,8 @@ model CommissionEntry {
 
   @@index([representativeId, paidAt])
   @@index([sourceType, sourceId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model RepClosing {
@@ -1124,6 +1198,8 @@ model RepClosing {
   lines          RepClosingLine[]
 
   @@unique([representativeId, closingDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model RepClosingLine {
@@ -1143,6 +1219,8 @@ model RepClosingLine {
   closing RepClosing @relation(fields: [closingId], references: [id], onDelete: Cascade)
 
   @@index([closingId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ============================================================================
@@ -1199,6 +1277,8 @@ model Employee {
   leaves       LeaveRequest[]
   advances     EmployeeAdvance[]
   payrollLines PayrollLine[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Attendance {
@@ -1214,6 +1294,8 @@ model Attendance {
 
   @@unique([employeeId, date])
   @@index([date])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model LeaveRequest {
@@ -1232,6 +1314,8 @@ model LeaveRequest {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, fromDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model EmployeeAdvance {
@@ -1251,6 +1335,8 @@ model EmployeeAdvance {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, status])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model PayrollRun {
@@ -1269,6 +1355,8 @@ model PayrollRun {
   createdAt        DateTime      @default(now())
 
   lines PayrollLine[]
+  organizationId String?
+  @@index([organizationId])
 }
 
 model PayrollLine {
@@ -1289,6 +1377,8 @@ model PayrollLine {
   employee Employee   @relation(fields: [employeeId], references: [id])
 
   @@unique([runId, employeeId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 // ============================================================================
@@ -1315,6 +1405,8 @@ model SyncOperation {
   receivedAt      DateTime   @default(now())
 
   @@index([userId, receivedAt])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum StockCountStatus {
@@ -1340,6 +1432,8 @@ model StockCount {
   lines     StockCountLine[]
 
   @@index([warehouseId, status])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model StockCountLine {
@@ -1355,6 +1449,8 @@ model StockCountLine {
   product    Product    @relation(fields: [productId], references: [id])
 
   @@unique([stockCountId, productId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum PurchaseOrderStatus {
@@ -1386,6 +1482,8 @@ model PurchaseOrder {
   invoices  PurchaseInvoice[]
 
   @@index([supplierId, status])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model PurchaseOrderLine {
@@ -1403,6 +1501,8 @@ model PurchaseOrderLine {
 
   @@index([purchaseOrderId])
   @@index([productId])
+  organizationId String?
+  @@index([organizationId])
 }
 
 enum SalesOrderKind {
@@ -1440,6 +1540,8 @@ model SalesOrder {
   invoices  SalesInvoice[]
 
   @@index([customerId, status])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model SalesOrderLine {
@@ -1458,6 +1560,8 @@ model SalesOrderLine {
 
   @@index([salesOrderId])
   @@index([productId])
+  organizationId String?
+  @@index([organizationId])
 }
 // ============================================================================
 // E-commerce integration
@@ -1480,6 +1584,8 @@ model EcommerceConnection {
   orders    EcommerceOrder[]
 
   @@index([platform, isActive])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model EcommerceOrder {
@@ -1504,6 +1610,8 @@ model EcommerceOrder {
 
   @@unique([connectionId, remoteOrderId])
   @@index([status, createdAt])
+  organizationId String?
+  @@index([organizationId])
 }
 // ============================================================================
 // Multi-tenant (SaaS)
@@ -1575,6 +1683,8 @@ model FixedAsset {
   depreciation            AssetDepreciation[]
 
   @@index([status, purchaseDate])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model AssetDepreciation {
@@ -1589,6 +1699,8 @@ model AssetDepreciation {
   asset FixedAsset @relation(fields: [assetId], references: [id])
 
   @@unique([assetId, period])
+  organizationId String?
+  @@index([organizationId])
 }
 
 model Budget {
@@ -1607,4 +1719,6 @@ model Budget {
 
   @@unique([year, month, accountId])
   @@index([year, month])
+  organizationId String?
+  @@index([organizationId])
 }

@@ -5,6 +5,7 @@ import { AiService } from './ai.service';
 
 @ApiTags('ai')
 @ApiBearerAuth()
+@RequirePermissions('settings:view')
 @Controller('ai')
 export class AiController {
   constructor(private readonly ai: AiService) {}

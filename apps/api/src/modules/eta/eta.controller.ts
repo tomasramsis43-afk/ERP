@@ -5,6 +5,7 @@ import { EtaService } from './eta.service';
 
 @ApiTags('eta')
 @ApiBearerAuth()
+@RequirePermissions('settings:view')
 @Controller('eta')
 export class EtaController {
   constructor(private readonly eta: EtaService) {}

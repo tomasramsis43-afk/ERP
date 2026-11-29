@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../database/prisma.service';
+import { tenantStorage } from '../../database/tenant-context';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PartyLedgerService } from '../parties/party-ledger.service';
 
@@ -9,24 +10,34 @@ export class PortalService {
   constructor(private readonly prisma: PrismaService, private readonly ledger: PartyLedgerService) {}
 
   async register(email: string, password: string, customerCode: string, phone: string) {
-    const customer = await this.prisma.customer.findUnique({ where: { code: customerCode } });
+    // Public registration must resolve the tenant from the customer code before any scoped query.
+    const customer = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+      this.prisma.customer.findUnique({ where: { code: customerCode } }),
+    );
     if (!customer || !customer.isActive) throw new BadRequestException('Customer not found');
     if (customer.phone && customer.phone !== phone) throw new BadRequestException('Phone does not match customer record');
-    const existing = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    const existing = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+      this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
+    );
     if (existing) throw new BadRequestException('Email already in use');
-    const role = await this.prisma.role.findUnique({ where: { code: 'PORTAL_CUSTOMER' } });
+    const role = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+      this.prisma.role.findUnique({ where: { code: 'PORTAL_CUSTOMER' } }),
+    );
     if (!role) throw new BadRequestException('Portal role not configured');
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await this.prisma.user.create({
-      data: {
-        email: email.toLowerCase(),
-        fullName: customer.nameAr,
-        passwordHash,
-        partyType: 'CUSTOMER',
-        partyId: customer.id,
-        roles: { create: [{ roleId: role.id }] },
-      },
-    });
+    const user = await tenantStorage.run({ organizationId: customer.organizationId, bypass: false }, () =>
+      this.prisma.user.create({
+        data: {
+          email: email.toLowerCase(),
+          fullName: customer.nameAr,
+          passwordHash,
+          partyType: 'CUSTOMER',
+          partyId: customer.id,
+          organizationId: customer.organizationId,
+          roles: { create: [{ roleId: role.id }] },
+        },
+      }),
+    );
     return { id: user.id, email: user.email };
   }
 

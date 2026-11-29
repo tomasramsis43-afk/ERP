@@ -1,9 +1,11 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Public } from '../../common/decorators/auth.decorators';
+import { Public, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { EcommerceService } from './ecommerce.service';
 
 @ApiTags('ecommerce')
+@ApiBearerAuth()
+@RequirePermissions('ecommerce:view')
 @Controller('ecommerce')
 export class EcommerceController {
   constructor(private readonly svc: EcommerceService) {}
@@ -13,15 +15,15 @@ export class EcommerceController {
   listConnections() { return this.svc.listConnections(); }
 
   @Post('connections')
-  @ApiBearerAuth()
+  @RequirePermissions('ecommerce:create')
   createConnection(@Body() body: any) { return this.svc.createConnection(body); }
 
   @Patch('connections/:id')
-  @ApiBearerAuth()
+  @RequirePermissions('ecommerce:update')
   updateConnection(@Param('id', ParseUUIDPipe) id: string, @Body() body: any) { return this.svc.updateConnection(id, body); }
 
   @Post('connections/:id/delete')
-  @ApiBearerAuth()
+  @RequirePermissions('ecommerce:delete')
   deleteConnection(@Param('id', ParseUUIDPipe) id: string) { return this.svc.deleteConnection(id); }
 
   @Get('orders')

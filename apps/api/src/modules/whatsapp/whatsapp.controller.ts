@@ -5,6 +5,7 @@ import { WhatsAppService } from './whatsapp.service';
 
 @ApiTags('whatsapp')
 @ApiBearerAuth()
+@RequirePermissions('settings:view')
 @Controller('whatsapp')
 export class WhatsAppController {
   constructor(private readonly wa: WhatsAppService) {}
