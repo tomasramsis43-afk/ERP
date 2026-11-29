@@ -47,13 +47,20 @@ async function seedAccessControl(): Promise<void> {
 
 /** Always ensure a default branch and attach legacy rows; safe on every restart. */
 async function seedMainBranch(): Promise<string> {
+  const org = await prisma.organization.upsert({
+    where: { slug: 'default' },
+    update: { name: 'Default Organization', status: 'ACTIVE' },
+    create: { name: 'Default Organization', slug: 'default', plan: 'FREE', status: 'ACTIVE' },
+  });
   const branch = await prisma.branch.upsert({
     where: { code: 'MAIN' },
-    update: { nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', isActive: true },
-    create: { code: 'MAIN', nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch' },
+    update: { nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', isActive: true, organizationId: org.id },
+    create: { code: 'MAIN', nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', organizationId: org.id },
   });
   await prisma.warehouse.updateMany({ where: { branchId: null }, data: { branchId: branch.id } });
   await prisma.user.updateMany({ where: { branchId: null }, data: { branchId: branch.id } });
+  await prisma.user.updateMany({ where: { organizationId: null }, data: { organizationId: org.id } });
+  await prisma.branch.updateMany({ where: { organizationId: null }, data: { organizationId: org.id } });
   return branch.id;
 }
 

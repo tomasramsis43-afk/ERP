@@ -22,10 +22,12 @@ model User {
   branchId     String?
   partyType    String?
   partyId      String?
+  organizationId String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   branch        Branch?       @relation(fields: [branchId], references: [id])
+  organization  Organization? @relation(fields: [organizationId], references: [id])
   roles         UserRole[]
   refreshTokens RefreshToken[]
   auditLogs     AuditLog[]
@@ -52,10 +54,13 @@ model Branch {
   nameEn    String
   address   String?
   isActive  Boolean  @default(true)
+  organizationId String?
   createdAt DateTime @default(now())
 
   users      User[]
   warehouses Warehouse[]
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
 
   @@index([isActive])
 }
@@ -1484,4 +1489,22 @@ model EcommerceOrder {
 
   @@unique([connectionId, remoteOrderId])
   @@index([status, createdAt])
+}
+// ============================================================================
+// Multi-tenant (SaaS)
+// ============================================================================
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  plan      String   @default("FREE")
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users    User[]
+  branches Branch[]
+
+  @@index([status])
 }

@@ -24,6 +24,7 @@ import { VehiclesModule } from './modules/vehicles/vehicles.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { AiModule } from './modules/ai/ai.module';
 import { EcommerceModule } from './modules/ecommerce/ecommerce.module';
 import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
@@ -44,6 +45,7 @@ import { UsersModule } from './modules/users/users.module';
     AccountingModule,
     CatalogModule,
     WarehousesModule,
+    OrganizationsModule,
     AiModule,
     EcommerceModule,
     WhatsAppModule,
