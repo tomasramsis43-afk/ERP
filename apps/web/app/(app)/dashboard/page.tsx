@@ -23,6 +23,21 @@ interface Dashboard {
   salesTrend: { date: string; amount: string; previous: string }[];
   topCustomers: { customer?: Name; total: string }[];
   topProducts: { product?: Name; quantity: string; revenue: string }[];
+  hr: {
+    totalEmployees: number;
+    activeEmployees: number;
+    inactiveEmployees: number;
+    newEmployeesThisMonth: number;
+    employeesOnLeaveToday: number;
+    absenteeismToday: number;
+    pendingLeaveRequests: number;
+    openAdvances: number;
+    totalSalariesMonth: string;
+    paidSalaries: number;
+    unpaidSalaries: number;
+    contractsEndingSoon: number;
+    documentExpiryAlerts: number;
+  };
 }
 interface Invoice {
   id: string; number: number; invoiceDate: string; kind: string; status: string; total: string;
@@ -63,6 +78,7 @@ export default function DashboardPage() {
   const reps = useOptions<{ id: string; nameAr: string; nameEn?: string | null }>('representatives?pageSize=100', (r) => ({ value: r.id, label: (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr) }), [lang]);
   const branches = useOptions<{ id: string; nameAr: string; nameEn?: string | null }>('branches', (r) => ({ value: r.id, label: (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr) }), [lang]);
   const invoices = useApi<{ items: Invoice[] }>('sales/invoices?pageSize=6');
+  const hr = useApi<HrDashboard>('hr/dashboard');
   const low = useApi<{ items: Balance[] }>('inventory/balances?lowOnly=true&pageSize=6');
   const accounts = useApi<FinAccount[]>('financial-accounts');
   const agingCustomers = useApi<AgingSummary>(`reports/aging/customers?asOf=${asOf}`);
