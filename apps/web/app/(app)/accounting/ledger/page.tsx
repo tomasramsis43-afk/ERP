@@ -27,7 +27,10 @@ export default function LedgerPage() {
 
   const tbTotals = useMemo(() => {
     const rows = tb.data?.rows ?? [];
-    return rows.reduce((a, r) => ({ d: a.d + Number(r.closingDebit), c: a.c + Number(r.closingCredit) }), { d: 0, c: 0 });
+    return rows.reduce(
+      (a, r) => ({ md: a.md + Number(r.movementDebit), mc: a.mc + Number(r.movementCredit), cd: a.cd + Number(r.closingDebit), cc: a.cc + Number(r.closingCredit) }),
+      { md: 0, mc: 0, cd: 0, cc: 0 },
+    );
   }, [tb.data]);
 
   return (
@@ -70,10 +73,10 @@ export default function LedgerPage() {
               footer={
                 <tr>
                   <td colSpan={4} style={{ fontWeight: 700 }}>{tr('الإجمالي', 'Total')}</td>
-                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.d.toFixed(2)} bold /></td>
-                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.c.toFixed(2)} bold /></td>
-                  <td />
-                  <td />
+                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.md.toFixed(2)} bold /></td>
+                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.mc.toFixed(2)} bold /></td>
+                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.cd.toFixed(2)} bold /></td>
+                  <td style={{ textAlign: 'end', fontWeight: 700 }}><Money value={tbTotals.cc.toFixed(2)} bold /></td>
                 </tr>
               }
             />

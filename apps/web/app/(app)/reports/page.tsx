@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/components/Providers';
 import { Badge, Button, Card, CardHead, Column, DataTable, DateText, EmptyState, ErrorNote, Field, Input, Loading, Money, PageHeader, Qty, Select, SummaryStrip, Tabs } from '@/components/ui';
-import { useApi } from '@/lib/hooks';
+import { useApi, useOptions } from '@/lib/hooks';
 import { download } from '@/lib/api';
 import { formatMoney, formatQty, queryString } from '@/lib/format';
 import { CompanyProfile, printReportDocument } from '@/components/PrintTemplates';
@@ -18,6 +18,8 @@ interface Balance {
   equity: Row[]; currentEarnings: string; totalEquity: string; totalLiabilitiesAndEquity: string; balanced: boolean;
 }
 interface CashFlow { openingCash: string; lines: { source: string; inflow: string; outflow: string; net: string }[]; totalInflow: string; totalOutflow: string; netChange: string; closingCash: string }
+interface VatDeclaration { from: string; to: string; outputVat: string; inputVat: string; netVat: string }
+interface SimpleOption { id: string; code?: string; nameAr: string; nameEn?: string | null }
 interface AgingRow { id: string; code: string; nameAr: string; nameEn: string; current: string; days1to30: string; days31to60: string; days61to90: string; over90: string; total: string; unappliedCredit: string }
 interface AgingReport { type: string; asOf: string; rows: AgingRow[]; totals: { current: string; days1to30: string; days31to60: string; days61to90: string; over90: string; total: string; unappliedCredit: string } }
 interface ProfitRow { key: string; code: string; nameAr: string; nameEn: string | null; quantity: string; revenue: string; cost: string; profit: string; marginPercent: string; invoices: number }
@@ -54,7 +56,7 @@ const REPORT_NAMES = [
 
 export default function ReportsPage() {
   const { tr, lang } = useApp();
-  const [tab, setTab] = useState<'income' | 'balance' | 'cashflow' | 'agingc' | 'agings' | 'profit' | 'inventory' | 'trade' | 'export'>('income');
+  const [tab, setTab] = useState<'income' | 'balance' | 'cashflow' | 'vat' | 'agingc' | 'agings' | 'profit' | 'inventory' | 'trade' | 'export'>('income');
   const today = new Date().toISOString().slice(0, 10);
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 7) + '-01');
   const [to, setTo] = useState(today);
@@ -64,6 +66,11 @@ export default function ReportsPage() {
   const [slowDays, setSlowDays] = useState('90');
   const [tradeView, setTradeView] = useState<TradeView>('sales-product');
   const [matrixMode, setMatrixMode] = useState<'product_area' | 'product_customer'>('product_area');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [areaId, setAreaId] = useState('');
+  const [routeId, setRouteId] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [exportName, setExportName] = useState('income-statement');
   const [exportFmt, setExportFmt] = useState<'xlsx' | 'pdf'>('xlsx');
   const [exportLang, setExportLang] = useState<'ar' | 'en'>(lang === 'ar' ? 'ar' : 'en');
@@ -71,38 +78,49 @@ export default function ReportsPage() {
   const income = useApi<Income>(tab === 'income' ? `reports/income-statement?from=${from}&to=${to}` : null);
   const balance = useApi<Balance>(tab === 'balance' ? `reports/balance-sheet?asOf=${asOf}` : null);
   const cashflow = useApi<CashFlow>(tab === 'cashflow' ? `reports/cash-flow?from=${from}&to=${to}` : null);
+  const vat = useApi<VatDeclaration>(tab === 'vat' ? `reports/vat?from=${from}&to=${to}` : null);
   const agingC = useApi<AgingReport>(tab === 'agingc' ? `reports/aging/customers?asOf=${asOf}` : null);
   const agingS = useApi<AgingReport>(tab === 'agings' ? `reports/aging/suppliers?asOf=${asOf}` : null);
   const profit = useApi<ProfitReport>(tab === 'profit' ? `reports/profitability?dimension=${dimension}&from=${from}&to=${to}` : null);
 
-  const valuation = useApi<ValuationReport>(tab === 'inventory' && invView === 'valuation' ? 'reports/inventory/valuation' : null);
-  const lowStock = useApi<LowRow[]>(tab === 'inventory' && invView === 'low' ? 'reports/inventory/low-stock' : null);
-  const overstock = useApi<OverRow[]>(tab === 'inventory' && invView === 'over' ? 'reports/inventory/overstock' : null);
+  // The slow-moving endpoint has no warehouse filter; the other three do.
+  const inventoryFilter = invView === 'slow' ? '' : queryString({ warehouseId });
+  const valuation = useApi<ValuationReport>(tab === 'inventory' && invView === 'valuation' ? `reports/inventory/valuation${inventoryFilter}` : null);
+  const lowStock = useApi<LowRow[]>(tab === 'inventory' && invView === 'low' ? `reports/inventory/low-stock${inventoryFilter}` : null);
+  const overstock = useApi<OverRow[]>(tab === 'inventory' && invView === 'over' ? `reports/inventory/overstock${inventoryFilter}` : null);
   const slow = useApi<SlowReport>(tab === 'inventory' && invView === 'slow' ? `reports/inventory/slow-moving?days=${encodeURIComponent(slowDays || '90')}` : null);
 
   const company = useApi<CompanyProfile>('company-profile');
+  const warehouses = useOptions<SimpleOption>('warehouses?pageSize=100', (r) => ({ value: r.id, label: lang === 'ar' ? `${r.code ?? ''} · ${r.nameAr}` : `${r.code ?? ''} · ${r.nameEn || r.nameAr}` }), [lang]);
+  const customers = useOptions<SimpleOption>('customers?pageSize=100', (r) => ({ value: r.id, label: lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr }), [lang]);
+  const suppliers = useOptions<SimpleOption>('suppliers?pageSize=100', (r) => ({ value: r.id, label: lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr }), [lang]);
+  const areas = useOptions<SimpleOption>('geo-areas', (r) => ({ value: r.id, label: lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr }), [lang]);
+  const routes = useOptions<SimpleOption>('routes', (r) => ({ value: r.id, label: lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr }), [lang]);
 
   const tradePath = useMemo(() => {
     if (tab !== 'trade') return null;
     const base = { from, to };
     switch (tradeView) {
       case 'sales-product':
-        return `reports/sales-by-product?${queryString(base)}`;
+        return `reports/sales-by-product${queryString({ ...base, warehouseId, customerId })}`;
       case 'sales-customer':
-        return `reports/sales-by-customer?${queryString(base)}`;
+        return `reports/sales-by-customer${queryString({ ...base, areaId, routeId })}`;
       case 'sales-area':
-        return `reports/sales-by-area?${queryString(base)}`;
+        return `reports/sales-by-area${queryString(base)}`;
       case 'matrix':
-        return `reports/sales-matrix?${queryString({ ...base, mode: matrixMode })}`;
+        return `reports/sales-matrix${queryString({ ...base, mode: matrixMode })}`;
       case 'purchase-product':
-        return `reports/purchases-by-product?${queryString(base)}`;
+        return `reports/purchases-by-product${queryString({ ...base, supplierId, warehouseId })}`;
       case 'purchase-supplier':
-        return `reports/purchases-by-supplier?${queryString(base)}`;
+        return `reports/purchases-by-supplier${queryString(base)}`;
       default:
         return null;
     }
-  }, [tab, tradeView, matrixMode, from, to]);
+  }, [tab, tradeView, matrixMode, from, to, warehouseId, customerId, areaId, routeId, supplierId]);
   const trade = useApi<TradeReport>(tradePath);
+  const tradeMetric = tradeView === 'purchase-product' ? 'netAmount' : tradeView === 'purchase-supplier' ? 'total' : 'netSales';
+  const topTradeRows = [...(trade.data?.rows ?? [])].sort((a, b) => num(b[tradeMetric]) - num(a[tradeMetric])).slice(0, 8);
+  const maxTrade = Math.max(1, ...topTradeRows.map((r) => num(r[tradeMetric])));
 
   const exportUrl = (name: string) => `reports/export/${name}?format=${exportFmt}&lang=${exportFmt === 'pdf' ? 'en' : exportLang}&${name.includes('balance') || name.includes('aging') ? `asOf=${asOf}` : `from=${from}&to=${to}`}`;
 
@@ -581,6 +599,7 @@ export default function ReportsPage() {
           { id: 'income', label: tr('قائمة الدخل', 'Income statement') },
           { id: 'balance', label: tr('الميزانية', 'Balance sheet') },
           { id: 'cashflow', label: tr('التدفقات', 'Cash flow') },
+          { id: 'vat', label: tr('ضريبة القيمة المضافة', 'VAT') },
           { id: 'agingc', label: tr('أعمار العملاء', 'Customer aging') },
           { id: 'agings', label: tr('أعمار الموردين', 'Supplier aging') },
           { id: 'profit', label: tr('الربحية', 'Profitability') },
@@ -590,7 +609,7 @@ export default function ReportsPage() {
         ]} />
       </div>
 
-      {(tab === 'income' || tab === 'cashflow') ? (
+      {(tab === 'income' || tab === 'cashflow' || tab === 'vat') ? (
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} dir="ltr" />
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 150 }} dir="ltr" />
@@ -633,6 +652,36 @@ export default function ReportsPage() {
             <Select value={matrixMode} onChange={(e) => setMatrixMode(e.target.value as 'product_area' | 'product_customer')} style={{ width: 'auto', minWidth: 180 }}>
               <option value="product_area">{tr('حسب المنطقة', 'By area')}</option>
               <option value="product_customer">{tr('حسب العميل', 'By customer')}</option>
+            </Select>
+          ) : null}
+          {(tradeView === 'sales-product' || tradeView === 'purchase-product') ? (
+            <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+              <option value="">{tr('كل المخازن', 'All warehouses')}</option>
+              {warehouses.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          ) : null}
+          {tradeView === 'sales-product' ? (
+            <Select value={customerId} onChange={(e) => setCustomerId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+              <option value="">{tr('كل العملاء', 'All customers')}</option>
+              {customers.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          ) : null}
+          {tradeView === 'sales-customer' ? (
+            <>
+              <Select value={areaId} onChange={(e) => setAreaId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+                <option value="">{tr('كل المناطق', 'All areas')}</option>
+                {areas.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+              <Select value={routeId} onChange={(e) => setRouteId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+                <option value="">{tr('كل المسارات', 'All routes')}</option>
+                {routes.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            </>
+          ) : null}
+          {tradeView === 'purchase-product' ? (
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+              <option value="">{tr('كل الموردين', 'All suppliers')}</option>
+              {suppliers.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Select>
           ) : null}
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} dir="ltr" />
@@ -697,6 +746,22 @@ export default function ReportsPage() {
             {cashflow.data.closingCash !== undefined ? (
               <div className="mt-16"><Badge tone="info">{tr('ختامي', 'Closing')}: <Money value={cashflow.data.closingCash} bold /></Badge></div>
             ) : null}
+          </Card>
+        ) : null
+      ) : null}
+
+      {tab === 'vat' ? (
+        vat.loading && !vat.data ? <Loading /> : vat.error ? <ErrorNote error={vat.error} /> : vat.data ? (
+          <Card>
+            <CardHead title={tr('إقرار ضريبة القيمة المضافة', 'VAT declaration')} sub={`${vat.data.from} → ${vat.data.to}`} />
+            <div className="summary-strip">
+              <div className="summary-cell"><div className="label">{tr('ضريبة المخرجات', 'Output VAT')}</div><div className="value"><Money value={vat.data.outputVat} bold /></div></div>
+              <div className="summary-cell"><div className="label">{tr('ضريبة المدخلات', 'Input VAT')}</div><div className="value"><Money value={vat.data.inputVat} /></div></div>
+              <div className="summary-cell"><div className="label">{tr('صافي الضريبة', 'Net VAT')}</div><div className="value"><Money value={vat.data.netVat} bold /></div></div>
+            </div>
+            <div className="hint" style={{ padding: '12px 16px 16px' }}>
+              {tr('تُطرح مرتجعات المبيعات من المخرجات ومرتجعات المشتريات من المدخلات. القيمة السالبة تعني ضريبة قابلة للاسترداد.', 'Sales returns reduce output VAT and purchase returns reduce input VAT. A negative net means recoverable VAT.')}
+            </div>
           </Card>
         ) : null
       ) : null}
@@ -779,6 +844,22 @@ export default function ReportsPage() {
               }
               sub={`${trade.data.from} → ${trade.data.to}`}
             />
+            {topTradeRows.length > 0 ? (
+              <div className="card-body" style={{ paddingBottom: 0 }}>
+                <div className="chart-bars" style={{ height: 110 }}>
+                  {topTradeRows.map((r, i) => {
+                    const value = num(r[tradeMetric]);
+                    const rowLabel = String(r.nameAr ?? r.productNameAr ?? r.customerName ?? r.supplierName ?? r.dimNameAr ?? r.code ?? `#${i + 1}`);
+                    return (
+                      <div className="bar-wrap" key={`${rowLabel}-${i}`} title={`${rowLabel} — ${money(value.toFixed(2))}`}>
+                        <div className="bar" style={{ height: `${Math.max(2, (value / maxTrade) * 100)}%` }} />
+                        <div className="bar-label" title={rowLabel}>{rowLabel.slice(0, 10)}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
             <DataTable<Record<string, unknown>>
               rows={trade.data.rows}
               rowKey={(r, i) => `${String(r.productId ?? r.customerId ?? r.areaId ?? r.supplierId ?? r.code ?? '')}:${i}`}
@@ -812,7 +893,12 @@ export default function ReportsPage() {
             </Select>
             {invView === 'slow' ? (
               <Input type="number" min="1" max="3650" value={slowDays} onChange={(e) => setSlowDays(e.target.value)} style={{ width: 120 }} dir="ltr" placeholder={tr('عدد الأيام', 'Days')} />
-            ) : null}
+            ) : (
+              <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} style={{ width: 'auto', minWidth: 170 }}>
+                <option value="">{tr('كل المخازن', 'All warehouses')}</option>
+                {warehouses.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            )}
             <Button variant="ghost" icon="printer" onClick={printInventory}>
               {tr('طباعة', 'Print')}
             </Button>
@@ -948,7 +1034,7 @@ export default function ReportsPage() {
           </div>
           <div className="hint" style={{ padding: '0 16px 16px' }}>
             {tr('يتم إنشاء التقرير من القيود المرحّلة فقط.', 'Reports are generated from posted journal entries only.')}
-            {exportFmt === 'pdf' ? ' ' + tr('ملف PDF متاح بالإنجليزية فقط؛ استخدم Excel للعربية.', 'PDF export is English only; use Excel for Arabic.') : ''}
+            {' ' + tr(' كل من Excel و PDF يدعمان العربية والإنجليزية.', 'Excel and PDF both support Arabic and English.')}
           </div>
         </Card>
       ) : null}

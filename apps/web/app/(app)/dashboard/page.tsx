@@ -26,7 +26,7 @@ interface Dashboard {
 }
 interface Invoice {
   id: string; number: number; invoiceDate: string; kind: string; status: string; total: string;
-  paymentKind: string; customer: { code: string; nameAr: string } | null;
+  paymentKind: string; customer: { code: string; nameAr: string; nameEn?: string | null } | null;
 }
 interface Balance {
   warehouseId: string; productId: string; quantity: string;
@@ -34,6 +34,14 @@ interface Balance {
   warehouse: { code: string };
 }
 interface FinAccount { id: string; code: string; kind: 'CASHBOX' | 'BANK'; nameAr: string; nameEn: string; balance: string }
+interface AgingTotals { current: string; days1to30: string; days31to60: string; days61to90: string; over90: string; total: string }
+interface AgingSummary { totals: AgingTotals }
+interface ProfitSummary { totals: { revenue: string; profit: string; marginPercent: string } }
+interface CashFlowSummary { netChange: string; closingCash: string }
+interface VatSummary { outputVat: string; inputVat: string; netVat: string }
+
+const n = (v?: string | null) => Number(v ?? 0) || 0;
+const overdue = (t: AgingTotals) => (n(t.days1to30) + n(t.days31to60) + n(t.days61to90) + n(t.over90)).toFixed(2);
 
 /** Percentage change; null when there is nothing to compare with. */
 function pct(now: string, before: string): number | null {
@@ -46,6 +54,8 @@ export default function DashboardPage() {
   const [days, setDays] = useState(14);
   const [repId, setRepId] = useState('');
   const [branchId, setBranchId] = useState('');
+  const asOf = today();
+  const periodFrom = `${asOf.slice(0, 7)}-01`;
   const qs = new URLSearchParams({ days: String(days) });
   if (repId) qs.set('representativeId', repId);
   if (branchId) qs.set('branchId', branchId);
@@ -55,8 +65,15 @@ export default function DashboardPage() {
   const invoices = useApi<{ items: Invoice[] }>('sales/invoices?pageSize=6');
   const low = useApi<{ items: Balance[] }>('inventory/balances?lowOnly=true&pageSize=6');
   const accounts = useApi<FinAccount[]>('financial-accounts');
+  const agingCustomers = useApi<AgingSummary>(`reports/aging/customers?asOf=${asOf}`);
+  const agingSuppliers = useApi<AgingSummary>(`reports/aging/suppliers?asOf=${asOf}`);
+  const profitability = useApi<ProfitSummary>(`reports/profitability?dimension=product&from=${periodFrom}&to=${asOf}`);
+  const cashFlow = useApi<CashFlowSummary>(`reports/cash-flow?from=${periodFrom}&to=${asOf}`);
+  const vat = useApi<VatSummary>(`reports/vat?from=${periodFrom}&to=${asOf}`);
 
   const name = (n?: Name | null) => (n ? (lang === 'ar' ? n.nameAr : n.nameEn || n.nameAr) : '—');
+  const label = (ar: string, en?: string | null) => (lang === 'ar' ? ar : en || ar);
+  const financeError = [agingCustomers.error, agingSuppliers.error, profitability.error, cashFlow.error, vat.error].filter(Boolean).join(' · ');
   const max = useMemo(() => Math.max(1, ...(data?.salesTrend ?? []).flatMap((d) => [Number(d.amount), Number(d.previous)])), [data]);
 
   if (loading && !data) return <Loading />;
@@ -109,13 +126,53 @@ export default function DashboardPage() {
         />
       </div>
 
+      <ErrorNote error={financeError} />
+      <div className="kpi-grid" style={{ marginTop: 12 }}>
+        <StatCard
+          label={tr('ديون عملاء متأخرة', 'Overdue receivables')}
+          value={<Money value={agingCustomers.data ? overdue(agingCustomers.data.totals) : ''} />}
+          icon="alert"
+          tone={agingCustomers.data && n(overdue(agingCustomers.data.totals)) > 0 ? 'warn' : undefined}
+          hint={tr('أعمار الديون بعد الاستحقاق', 'Aging buckets past current')}
+        />
+        <StatCard
+          label={tr('ديون موردين متأخرة', 'Overdue payables')}
+          value={<Money value={agingSuppliers.data ? overdue(agingSuppliers.data.totals) : ''} />}
+          icon="alert"
+          tone={agingSuppliers.data && n(overdue(agingSuppliers.data.totals)) > 0 ? 'danger' : undefined}
+          hint={tr('التزامات مستحقة بعد الشهر الجاري', 'Payables past current bucket')}
+        />
+        <StatCard
+          label={tr('هامش الربح الإجمالي', 'Gross margin')}
+          value={profitability.data ? `${profitability.data.totals.marginPercent}%` : ''}
+          icon="trending"
+          hint={tr('ربح المبيعات المُرحّلة', 'Gross profit on posted sales')}
+        />
+        <StatCard
+          label={tr('صافي التدفق النقدي', 'Net cash flow')}
+          value={<Money value={cashFlow.data?.netChange ?? ''} />}
+          icon="wallet"
+          tone={cashFlow.data && n(cashFlow.data.netChange) < 0 ? 'warn' : undefined}
+          hint={tr('من أول الشهر حتى اليوم', 'Month to date')}
+        />
+        <StatCard
+          label={tr('صافي ضريبة القيمة المضافة', 'Net VAT')}
+          value={<Money value={vat.data?.netVat ?? ''} />}
+          icon="receipt"
+          tone={vat.data && n(vat.data.netVat) < 0 ? 'info' : undefined}
+          hint={tr('مخرجات مطروحًا منها المدخلات', 'Output less input VAT')}
+        />
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.65fr) minmax(0, 1fr)', gap: 16, marginBottom: 16 }} className="dash-grid">
         <Card>
           <CardHead title={tr(`حركة المبيعات — آخر ${days} يومًا`, `Sales trend — last ${days} days`)} sub={tr('القيم بالجنيه', 'Amounts in EGP')}>
             <div className="legend"><span><i style={{ background: 'var(--primary)' }} /> {tr('المبيعات', 'Sales')}</span> <span><i style={{ background: 'var(--line, #cbd5e1)' }} /> {tr('الفترة السابقة', 'Previous period')}</span></div>
           </CardHead>
           <div className="card-body">
-            <div className="chart-bars">
+            {data.salesTrend.length === 0 ? (
+              <div className="empty" style={{ padding: 24 }}>{tr('لا توجد مبيعات في هذه الفترة', 'No sales in this period')}</div>
+            ) : <div className="chart-bars">
               {data.salesTrend.map((d, i) => {
                 const h = Math.max(2, (Math.max(0, Number(d.amount)) / max) * 100);
                 const ph = Math.max(0, (Math.max(0, Number(d.previous)) / max) * 100);
@@ -130,7 +187,7 @@ export default function DashboardPage() {
                   </div>
                 );
               })}
-            </div>
+            </div>}
           </div>
         </Card>
 
@@ -139,7 +196,8 @@ export default function DashboardPage() {
             <Link href="/treasury" className="link text-sm">{tr('عرض', 'View')}</Link>
           </CardHead>
           <div className="card-body" style={{ paddingTop: 8 }}>
-            {accounts.loading ? <Loading /> : (accounts.data ?? []).length === 0 ? <div className="empty" style={{ padding: 20 }}>{tr('لا توجد خزائن', 'No cash boxes')}</div> : (
+            <ErrorNote error={accounts.error} />
+            {accounts.loading && !accounts.data ? <Loading /> : (accounts.data ?? []).length === 0 ? <div className="empty" style={{ padding: 20 }}>{tr('لا توجد خزائن', 'No cash boxes')}</div> : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {(accounts.data ?? []).map((a) => (
                   <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--line-2)' }}>
@@ -147,7 +205,7 @@ export default function DashboardPage() {
                       <Icon name={a.kind === 'BANK' ? 'bank' : 'coins'} size={16} />
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500 }}>{lang === 'ar' ? a.nameAr : a.nameEn}</div>
+                      <div style={{ fontSize: 13, fontWeight: 500 }}>{label(a.nameAr, a.nameEn)}</div>
                       <div className="text-sm muted">{a.kind === 'BANK' ? tr('بنك', 'Bank') : tr('خزينة', 'Cash box')} · {a.code}</div>
                     </div>
                     <Money value={a.balance} bold />
@@ -168,6 +226,7 @@ export default function DashboardPage() {
           <CardHead title={tr('أحدث فواتير البيع', 'Latest sales invoices')}>
             <Link href="/sales" className="link text-sm">{tr('الكل', 'All')}</Link>
           </CardHead>
+          <ErrorNote error={invoices.error} />
           <DataTable<Invoice>
             compact
             rows={invoices.data?.items ?? []}
@@ -175,7 +234,7 @@ export default function DashboardPage() {
             loading={invoices.loading && !invoices.data}
             columns={[
               { key: 'no', header: '#', render: (r) => <span className="mono">#{r.number}</span>, width: '70px' },
-              { key: 'cust', header: tr('العميل', 'Customer'), render: (r) => r.customer?.nameAr ?? tr('نقدي', 'Cash') },
+              { key: 'cust', header: tr('العميل', 'Customer'), render: (r) => (r.customer ? label(r.customer.nameAr, r.customer.nameEn) : tr('نقدي', 'Cash')) },
               { key: 'date', header: tr('التاريخ', 'Date'), render: (r) => <DateText value={r.invoiceDate} /> },
               { key: 'kind', header: tr('النوع', 'Type'), render: (r) => r.kind === 'RETURN' ? <Badge tone="warn">{tr('مرتجع', 'Return')}</Badge> : <Badge tone={r.paymentKind === 'CREDIT' ? 'info' : 'ok'}>{r.paymentKind === 'CREDIT' ? tr('آجل', 'Credit') : tr('نقدي', 'Cash')}</Badge> },
               { key: 'total', header: tr('الإجمالي', 'Total'), align: 'end', render: (r) => <Money value={r.total} /> },
@@ -187,6 +246,7 @@ export default function DashboardPage() {
           <CardHead title={tr('تنبيهات المخزون', 'Stock alerts')} sub={tr('أصناف وصلت لحد الطلب', 'Products at or below reorder level')}>
             <Link href="/inventory" className="link text-sm">{tr('المخزون', 'Inventory')}</Link>
           </CardHead>
+          <ErrorNote error={low.error} />
           <DataTable<Balance>
             compact
             rows={low.data?.items ?? []}
@@ -194,7 +254,7 @@ export default function DashboardPage() {
             loading={low.loading && !low.data}
             columns={[
               { key: 'code', header: tr('الكود', 'Code'), render: (r) => <span className="mono">{r.product.code}</span> },
-              { key: 'name', header: tr('الصنف', 'Product'), render: (r) => r.product.nameAr },
+              { key: 'name', header: tr('الصنف', 'Product'), render: (r) => label(r.product.nameAr, r.product.nameEn) },
               { key: 'wh', header: tr('المخزن', 'Warehouse'), render: (r) => r.warehouse.code },
               { key: 'qty', header: tr('الرصيد', 'On hand'), align: 'end', render: (r) => <span className={Number(r.quantity) <= 0 ? 'neg' : ''}>{formatQty(r.quantity)}</span> },
               { key: 'reorder', header: tr('حد الطلب', 'Reorder'), align: 'end', render: (r) => formatQty(r.product.reorderLevel) },

@@ -12,6 +12,8 @@ import { AuditService } from '../audit/audit.service';
 import { UnitConversionService } from '../catalog/unit-conversion.service';
 import { StockService } from '../inventory/stock.service';
 import { PartyLedgerService } from '../parties/party-ledger.service';
+import { CashboxClosingService } from '../treasury/cashbox-closing.service';
+import { FinancialAccountsService } from '../treasury/financial-accounts.service';
 import { CreateSalesInvoiceDto, CreateSalesReturnDto } from './dto/sales.dto';
 import { SalesOrdersService } from './sales-orders.service';
 
@@ -51,6 +53,7 @@ export class SalesService {
     private readonly parties: PartyLedgerService,
     private readonly audit: AuditService,
     private readonly orders: SalesOrdersService,
+    private readonly finance: FinancialAccountsService,
   ) {}
 
   createInvoice(dto: CreateSalesInvoiceDto, user: AuthUser) {
@@ -91,11 +94,11 @@ export class SalesService {
       const custodyGl = await this.repCustodyAccount(tx, dto, warehouse, user);
       let cashGlOverride = custodyGl;
       let financialAccountId: string | undefined;
+      let cashAccount: { id: string; code: string; kind: string; glAccountId: string } | undefined;
       if (!custodyGl && dto.paymentKind === 'CASH' && dto.financialAccountId) {
-        const fa = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId } });
-        if (!fa || !fa.isActive) throw new BadRequestException('Financial account not found or inactive');
-        cashGlOverride = fa.glAccountId;
-        financialAccountId = fa.id;
+        cashAccount = await this.guardCashAccount(tx, dto.financialAccountId, date);
+        cashGlOverride = cashAccount.glAccountId;
+        financialAccountId = cashAccount.id;
       }
 
       const customer = dto.customerId ? await tx.customer.findUnique({ where: { id: dto.customerId } }) : null;
@@ -114,6 +117,8 @@ export class SalesService {
       const vatTotal = this.vat.compute(net, vatCfg, dto.applyVat);
       const total = net.plus(vatTotal);
       if (total.lte(0)) throw new BadRequestException('Document total must be greater than zero');
+      // A cash return pays money out of the cashbox, unlike a cash sale.
+      if (kind === 'RETURN' && cashAccount) await this.finance.assertCanPay(tx, cashAccount, roundMoney(total));
 
       let creditOverride: { balance: Decimal; limit: string } | null = null;
       if (kind === 'SALE' && dto.paymentKind === 'CREDIT' && customer) {
@@ -558,6 +563,13 @@ export class SalesService {
       throw new BadRequestException("A representative sells only from their own vehicle's warehouse");
     }
     return rep.financialAccount.glAccountId;
+  }
+
+  /** Locks a selected cashbox and enforces the same closed-day freeze used by vouchers. */
+  private async guardCashAccount(tx: Tx, accountId: string, date: Date) {
+    const fa = await this.finance.lock(tx, accountId);
+    await CashboxClosingService.assertDayOpen(tx, [fa.id], date);
+    return fa;
   }
 
   private async postJournal(

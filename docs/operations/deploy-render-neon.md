@@ -23,6 +23,22 @@ Time: about 30 minutes, no server administration needed.
 ## 3. Mobile app and desktop program
 In the mobile app's login screen, type the API address (`https://erp-api-xxxx.onrender.com`). The desktop program opens the `erp-web` address.
 
+## 4. Deploying a non-default branch (PR validation)
+
+The Blueprint uses `autoDeploy: true` and has no `branch` override, so Render tracks the repository's default
+branch (`main`). To deploy a feature branch such as `feature/complete-financial-management` without merging it:
+
+1. Open the `erp-api` service in Render, go to **Settings → Build & Deploy**, and set the branch to
+   `feature/complete-financial-management`.
+2. Trigger **Manual Deploy → Deploy latest commit**. Do the same for `erp-web` if the branch also changes UI code.
+3. Confirm the API start logs show the migration count from that branch. On `c003fa3` this must be
+   `27 migrations found`; the old `26 migrations found` and `Migration recovery: migration history not present
+   yet (fresh database)` output mean Render is still deploying `main`.
+4. After validation, either leave the branch selected intentionally or restore `main` after merging the PR.
+
+Do not run `prisma db push`, seed resets, or manual SQL against the production Neon database to work around a
+P3009 failure: use the branch's idempotent migrations and the corrected recovery script instead.
+
 ## Good to know
 - Render's free plan puts a service to sleep after 15 idle minutes; the next request waits about a minute. For real work use the paid Starter plan for `erp-api` (about 7 USD/month) so representatives can sync at any time. Neon's free plan also pauses an idle database and wakes it on demand.
 - Backups: Neon keeps point-in-time history (length depends on the plan) and you can also run `infrastructure/scripts/backup.sh` against the Neon connection string. Do a backup before every update.

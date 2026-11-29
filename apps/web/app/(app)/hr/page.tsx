@@ -172,6 +172,7 @@ function LeavesTab() {
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line
   const [form, setForm] = useState({ employeeId: '', type: 'ANNUAL', fromDate: today(), toDate: today(), reason: '' });
   const [busy, setBusy] = useState(false);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [ferr, setFerr] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -187,11 +188,14 @@ function LeavesTab() {
   }
 
   async function decide(id: string, approve: boolean) {
+    if (decidingId) return;
+    setDecidingId(id);
     try {
       await post(`hr/leaves/${id}/decide`, { approve });
       toast.success(tr('تم اتخاذ القرار', 'Decision recorded'));
       setRefreshKey((n) => n + 1);
     } catch (e) { toast.failure((e as Error).message); }
+    finally { setDecidingId(null); }
   }
 
   return (
@@ -228,8 +232,8 @@ function LeavesTab() {
                   width: '1%',
                   render: (r) => r.status === 'PENDING' ? (
                     <div className="row-actions">
-                      <IconButton icon="check" title={tr('اعتماد', 'Approve')} onClick={() => decide(r.id, true)} />
-                      <IconButton icon="x" danger title={tr('رفض', 'Reject')} onClick={() => decide(r.id, false)} />
+                      <IconButton icon="check" title={tr('اعتماد', 'Approve')} disabled={decidingId !== null} onClick={() => decide(r.id, true)} />
+                      <IconButton icon="x" danger title={tr('رفض', 'Reject')} disabled={decidingId !== null} onClick={() => decide(r.id, false)} />
                     </div>
                   ) : null,
                 },

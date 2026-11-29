@@ -27,7 +27,12 @@ export class FixedAssetsService {
   }
 
   async get(id: string) {
-    const asset = await this.prisma.fixedAsset.findUnique({
+    return this.load(this.prisma, id);
+  }
+
+  /** The same read must work inside an open transaction: the outer client cannot see uncommitted rows. */
+  private async load(client: PrismaService | Prisma.TransactionClient, id: string) {
+    const asset = await client.fixedAsset.findUnique({
       where: { id },
       include: { depreciation: { orderBy: { period: 'desc' } } },
     });
@@ -87,9 +92,9 @@ export class FixedAssetsService {
           tx,
         );
         await tx.fixedAsset.update({ where: { id: asset.id }, data: { acquisitionEntryId: entry.id } });
-        return this.get(asset.id);
+        return this.load(tx, asset.id);
       }
-      return this.get(asset.id);
+      return this.load(tx, asset.id);
     });
     await this.audit.record({ userId: actorId, action: 'CREATE_ASSET', entity: 'FixedAsset', entityId: result.id, newData: { code: result.code, cost: result.cost.toString() } });
     return result;
@@ -97,21 +102,23 @@ export class FixedAssetsService {
 
   /** Straight-line monthly depreciation, adjusted in the final month; one entry per asset per period. */
   async depreciate(id: string, dto: DepreciateAssetDto, actorId: string) {
-    const asset = await this.prisma.fixedAsset.findUnique({ where: { id } });
-    if (!asset) throw new NotFoundException('Fixed asset not found');
-    if (asset.status !== 'ACTIVE') throw new BadRequestException('Asset is disposed');
-    if (await this.prisma.assetDepreciation.findUnique({ where: { assetId_period: { assetId: id, period: dto.period } } })) {
-      throw new ConflictException('Depreciation already posted for this period');
-    }
-
-    const depreciable = dec(asset.cost.toString()).minus(asset.salvageValue.toString());
-    const monthly = depreciable.div(asset.usefulLifeMonths);
-    const remaining = depreciable.minus(asset.accumulatedDepreciation.toString());
-    if (remaining.lte(0)) throw new BadRequestException('Asset is fully depreciated');
-    const amount = roundMoney(Decimal.min(monthly, remaining));
-    if (amount.lte(0)) throw new BadRequestException('Nothing to depreciate');
-
+    // Every read that decides the amount must happen inside the same transaction,
+    // otherwise concurrent periods can overwrite each other's accumulated depreciation.
     const result = await this.prisma.$transaction(async (tx) => {
+      const asset = await tx.fixedAsset.findUnique({ where: { id } });
+      if (!asset) throw new NotFoundException('Fixed asset not found');
+      if (asset.status !== 'ACTIVE') throw new BadRequestException('Asset is disposed');
+      if (await tx.assetDepreciation.findUnique({ where: { assetId_period: { assetId: id, period: dto.period } } })) {
+        throw new ConflictException('Depreciation already posted for this period');
+      }
+
+      const depreciable = dec(asset.cost.toString()).minus(asset.salvageValue.toString());
+      const monthly = depreciable.div(asset.usefulLifeMonths);
+      const remaining = depreciable.minus(asset.accumulatedDepreciation.toString());
+      if (remaining.lte(0)) throw new BadRequestException('Asset is fully depreciated');
+      const amount = roundMoney(Decimal.min(monthly, remaining));
+      if (amount.lte(0)) throw new BadRequestException('Nothing to depreciate');
+
       const { entry } = await this.posting.post(
         {
           entryDate: periodEnd(dto.period),
@@ -134,9 +141,9 @@ export class FixedAssetsService {
         where: { id },
         data: { accumulatedDepreciation: dec(asset.accumulatedDepreciation.toString()).plus(amount).toFixed(2) },
       });
-      return { record, asset: updated };
+      return { record, asset: updated, amount };
     });
-    await this.audit.record({ userId: actorId, action: 'DEPRECIATE_ASSET', entity: 'FixedAsset', entityId: id, newData: { period: dto.period, amount: amount.toFixed(2) } });
+    await this.audit.record({ userId: actorId, action: 'DEPRECIATE_ASSET', entity: 'FixedAsset', entityId: id, newData: { period: dto.period, amount: result.amount.toFixed(2) } });
     return result;
   }
 

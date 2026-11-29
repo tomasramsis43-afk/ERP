@@ -21,6 +21,14 @@ function asObjects(value: unknown): DataObject[] {
   return value && typeof value === 'object' ? [value as DataObject] : [];
 }
 
+/** Converts a Prisma upsert into a create call once the tenant ownership pre-check finds no row. */
+export function upsertCreateArgs(args: DataObject): DataObject {
+  const createArgs: DataObject = { data: args.create };
+  if (args.select !== undefined) createArgs.select = args.select;
+  if (args.include !== undefined) createArgs.include = args.include;
+  return createArgs;
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private cachedDefaultOrgId: string | null | undefined;
@@ -51,10 +59,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
 
       if (READ_ONE.has(action)) {
+        const flat = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
         const found = await next({
           ...params,
           action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId } },
+          args: { ...args, where: { ...flat, organizationId: orgId } },
         });
         return found;
       }
@@ -76,16 +85,26 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
 
       if (WRITE_ONE.has(action)) {
-        const uniqueWhere = asObjects(args.where)[0] ?? {};
+        const uniqueWhere = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
         const owned = await next({
           ...params,
           action: 'findFirst',
           args: { where: { ...uniqueWhere, organizationId: orgId } },
         });
-        if (!owned) throw new NotFoundException('Record not found in this organization');
+
         if (action === 'upsert') {
-          this.stampCreate(args.create, params.model, orgId);
+          // An upsert whose row does not exist yet must create, not 404. Prisma's
+          // `where` is a unique selector, so it cannot carry the tenant predicate;
+          // convert to an explicitly stamped create once ownership is established.
+          if (!owned) {
+            this.stampCreate(args.create, params.model, orgId);
+            return next({ ...params, action: 'create', args: upsertCreateArgs(args) });
+          }
+          this.stampNestedWrites(args.update, params.model, orgId);
+          return next({ ...params, args });
         }
+
+        if (!owned) throw new NotFoundException('Record not found in this organization');
         this.stampNestedWrites(args.data, params.model, orgId);
         return next({ ...params, args });
       }
@@ -100,6 +119,36 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   private isTenantModel(model: string): boolean {
     return !!this.model(model)?.fields.some((f) => f.name === 'organizationId');
+  }
+
+  /**
+   * A composite unique selector (`customerId_productId: {...}`) is valid only for
+   * findUnique. Because tenant scoping converts those reads to findFirst, the
+   * selector must be expanded into its flat fields before the tenant predicate
+   * is added. The same applies to the ownership pre-check used by writes.
+   */
+  private flattenUniqueWhere(model: string, where: DataObject): DataObject {
+    const definition = this.model(model);
+    const fieldNames = new Set(definition?.fields.map((f) => f.name) ?? []);
+    const selectors = new Set(
+      (definition?.uniqueFields ?? []).map((fields) => fields.join('_')),
+    );
+    if (definition?.primaryKey) selectors.add(definition.primaryKey.fields.join('_'));
+
+    const flat: DataObject = {};
+    for (const [key, value] of Object.entries(where)) {
+      const isCompositeSelector =
+        value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        (selectors.has(key) ||
+          (key.includes('_') &&
+            Object.keys(value).length > 0 &&
+            Object.keys(value).every((part) => fieldNames.has(part))));
+      if (isCompositeSelector) Object.assign(flat, value as DataObject);
+      else flat[key] = value;
+    }
+    return flat;
   }
 
   /** Resolves a relation field to its model from the Prisma DMMF, so nested writes can be scoped. */
@@ -139,6 +188,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         this.stampNestedWrites(relation.update, child, orgId, depth + 1);
       }
     }
+  }
+
+  /** Tenant id for raw SQL queries that cannot go through the middleware. Null means explicit bypass. */
+  async tenantId(): Promise<string | null> {
+    const ctx = tenantStorage.getStore();
+    if (ctx?.bypass) return null;
+    return ctx?.organizationId ?? (await this.defaultOrgId());
   }
 
   /** Background jobs and seed scripts run without a request context; they use the default organization. */

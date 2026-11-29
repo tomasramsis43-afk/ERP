@@ -32,11 +32,16 @@ export class BudgetsService {
     });
   }
 
-  /** Budget vs actual from POSTED journals; actuals respect each account's normal balance. */
+  /**
+   * Budget vs actual from POSTED journals; actuals respect each account's normal balance.
+   * Omitting month means the annual budget (month 0). Comparing annual actuals against every
+   * monthly budget row would multiply both budget and actual, so it is deliberately avoided.
+   */
   async variance(year: number, month?: number) {
-    const budgets = await this.list(year, month);
-    if (budgets.length === 0) return { year, month: month ?? 0, rows: [], totals: { budget: '0.00', actual: '0.00', variance: '0.00' } };
-    const { from, to } = monthRange(year, month ?? 0);
+    const scope = month === undefined ? 0 : month;
+    const budgets = await this.list(year, scope);
+    if (budgets.length === 0) return { year, month: scope, rows: [], totals: { budget: '0.00', actual: '0.00', variance: '0.00' } };
+    const { from, to } = monthRange(year, scope);
     const accountIds = [...new Set(budgets.map((b) => b.accountId))];
     const lines = await this.prisma.journalLine.findMany({
       where: { accountId: { in: accountIds }, entry: { status: 'POSTED', entryDate: { gte: from, lte: to } } },
@@ -70,7 +75,7 @@ export class BudgetsService {
     });
     return {
       year,
-      month: month ?? 0,
+      month: scope,
       rows,
       totals: {
         budget: totalBudget.toFixed(2),

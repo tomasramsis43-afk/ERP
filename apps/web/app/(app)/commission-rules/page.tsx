@@ -33,6 +33,7 @@ export default function CommissionRulesPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const name = (list: Named[] | null | undefined, id: string | null) => {
@@ -78,12 +79,15 @@ export default function CommissionRulesPage() {
       danger: true,
     });
     if (!ok) return;
+    setDeactivatingId(r.id);
     try {
       await post(`representatives/commission-rules/${r.id}/deactivate`);
       toast.success(tr('تم إيقاف القاعدة', 'Rule deactivated'));
       rules.reload();
     } catch (e2) {
       toast.failure((e2 as Error).message);
+    } finally {
+      setDeactivatingId(null);
     }
   }
 
@@ -106,7 +110,7 @@ export default function CommissionRulesPage() {
               { key: 'product', header: tr('الصنف', 'Product'), render: (r) => name(products.data?.items, r.productId) ?? '—' },
               { key: 'customer', header: tr('العميل', 'Customer'), render: (r) => name(customers.data?.items, r.customerId) ?? '—' },
               { key: 'area', header: tr('المنطقة', 'Area'), render: (r) => name(areas.data, r.geoAreaId) ?? '—' },
-              { key: 'act', header: '', align: 'end', render: (r) => <Button variant="ghost" size="sm" onClick={() => deactivate(r)}>{tr('إيقاف', 'Deactivate')}</Button> },
+              { key: 'act', header: '', align: 'end', render: (r) => <Button variant="ghost" size="sm" loading={deactivatingId === r.id} disabled={deactivatingId !== null} onClick={() => deactivate(r)}>{tr('إيقاف', 'Deactivate')}</Button> },
             ]}
             empty={<EmptyState title={tr('لا توجد قواعد عمولات', 'No commission rules yet')} />}
           />

@@ -34,7 +34,7 @@ export class AdminService {
       taxNumber: String(map.get('company.taxNumber') ?? ''),
       logo: String(map.get('company.logo') ?? ''),
       vatEnabled: map.get('vat.enabled') === true,
-      vatRate: Number(map.get('vat.rate') ?? 0.14) || 0.14,
+      vatRate: map.has('vat.rate') ? Number(map.get('vat.rate')) : 0.14,
     };
   }
 

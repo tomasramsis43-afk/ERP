@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useApp, useToast } from '@/components/Providers';
+import { useApp, useConfirm, useToast } from '@/components/Providers';
 import { Badge, Button, Card, Check, DataTable, DateText, DetailGrid, EmptyState, ErrorNote, Field, IconButton, Input, Loading, Modal, PageHeader, Pagination, Select, Tabs, Textarea } from '@/components/ui';
 import { useApi, useOptions, usePaged } from '@/lib/hooks';
 import { post, patch, put } from '@/lib/api';
@@ -525,6 +525,7 @@ function SettingsTab() {
 function PeriodsTab() {
   const { tr, lang } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
   const { data, error, loading, reload } = useApi<Period[]>('fiscal-periods');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: '', startDate: '', endDate: '' });
@@ -544,6 +545,13 @@ function PeriodsTab() {
   }
 
   async function closePeriod(id: string) {
+    const ok = await confirm({
+      title: tr('إغلاق الفترة المالية', 'Close fiscal period'),
+      message: tr('لن يمكن ترحيل قيود جديدة على هذه الفترة. تأكد من مراجعة الأرصدة أولًا.', 'No new journals can be posted to this period. Review the balances first.'),
+      confirmLabel: tr('إغلاق', 'Close'),
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true); setFerr(null);
     try {
       await patch(`fiscal-periods/${id}`, { status: 'CLOSED' });

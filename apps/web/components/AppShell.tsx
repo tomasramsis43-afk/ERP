@@ -168,7 +168,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleNav = useMemo(
     () =>
-      NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || !me || can(me, i.perm)) })).filter((g) => g.items.length > 0),
+      // Never show protected navigation before permissions are loaded (fail closed).
+      NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || (!!me && can(me, i.perm))) })).filter((g) => g.items.length > 0),
     [me],
   );
 

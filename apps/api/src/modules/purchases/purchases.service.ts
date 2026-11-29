@@ -11,6 +11,8 @@ import { JournalPostingService, Tx } from '../accounting/journal/journal-posting
 import { AuditService } from '../audit/audit.service';
 import { UnitConversionService } from '../catalog/unit-conversion.service';
 import { StockService } from '../inventory/stock.service';
+import { CashboxClosingService } from '../treasury/cashbox-closing.service';
+import { FinancialAccountsService } from '../treasury/financial-accounts.service';
 import { CreatePurchaseInvoiceDto } from './dto/purchases.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
@@ -48,6 +50,7 @@ export class PurchasesService {
     private readonly vat: VatService,
     private readonly audit: AuditService,
     private readonly orders: PurchaseOrdersService,
+    private readonly finance: FinancialAccountsService,
   ) {}
 
   createInvoice(dto: CreatePurchaseInvoiceDto, user: AuthUser) {
@@ -97,11 +100,11 @@ export class PurchasesService {
 
       let cashGlOverride: string | undefined;
       let financialAccountId: string | undefined;
+      let cashAccount: { id: string; code: string; kind: string; glAccountId: string } | undefined;
       if (dto.paymentKind === 'CASH' && dto.financialAccountId) {
-        const fa = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId } });
-        if (!fa || !fa.isActive) throw new BadRequestException('Financial account not found or inactive');
-        cashGlOverride = fa.glAccountId;
-        financialAccountId = fa.id;
+        cashAccount = await this.guardCashAccount(tx, dto.financialAccountId, date);
+        cashGlOverride = cashAccount.glAccountId;
+        financialAccountId = cashAccount.id;
       }
 
       const validWhIds = new Set([warehouse.id]);
@@ -138,6 +141,8 @@ export class PurchasesService {
       if (subtotal.lte(0)) throw new BadRequestException('Document total must be greater than zero');
       const vatTotal = this.vat.compute(subtotal, await this.vat.config(tx), dto.applyVat);
       const total = subtotal.plus(vatTotal);
+      // Invoice payment plus freight leaves the selected cashbox.
+      if (cashAccount) await this.finance.assertCanPay(tx, cashAccount, roundMoney(total.plus(shipping)));
 
       const invoice = await tx.purchaseInvoice.create({
         data: {
@@ -348,6 +353,13 @@ export class PurchasesService {
     return inv;
   }
 
+  /** Locks a selected cashbox and enforces the same closed-day freeze used by vouchers. */
+  private async guardCashAccount(tx: Tx, accountId: string, date: Date) {
+    const fa = await this.finance.lock(tx, accountId);
+    await CashboxClosingService.assertDayOpen(tx, [fa.id], date);
+    return fa;
+  }
+
   private async postJournal(
     tx: Tx,
     kind: PurchaseDocKind,
@@ -373,7 +385,9 @@ export class PurchasesService {
       lines.push({ accountId: acc.INVENTORY, debit: a.inventoryValue, credit: 0 });
       if (a.vat.gt(0)) lines.push({ accountId: acc.VAT_RECEIVABLE, debit: a.vat, credit: 0 });
       lines.push({ accountId: settle, debit: 0, credit: a.total, ...party });
-      if (a.shipping.gt(0)) lines.push({ accountId: acc.CASH, debit: 0, credit: a.shipping });
+      // Freight is credited to the same settlement account as the invoice (tagged to the
+      // supplier on credit), so ageing and landed cost stay in sync.
+      if (a.shipping.gt(0)) lines.push({ accountId: settle, debit: 0, credit: a.shipping, ...party });
     } else {
       // Supplier credit at the invoice price; inventory leaves at cost; the gap is booked as an adjustment.
       lines.push({ accountId: settle, debit: a.total, credit: 0, ...party });

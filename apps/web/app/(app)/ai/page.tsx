@@ -13,6 +13,7 @@ export default function AiPage() {
   const [image, setImage] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState('');
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -23,13 +24,17 @@ export default function AiPage() {
   }
 
   async function run() {
-    if (!image) return;
+    if (!image) {
+      setError(tr('اختر صورة أولًا.', 'Choose an image first.'));
+      return;
+    }
+    setError('');
     setBusy(true);
     try {
       const res = await post<any>('ai/ocr-invoice', { image });
       setResult(res);
       toast.success(tr('تم استخراج النص', 'Text extracted'));
-    } catch (e) { toast.failure((e as Error).message); }
+    } catch (e) { setError((e as Error).message); toast.failure((e as Error).message); }
     finally { setBusy(false); }
   }
 
@@ -40,9 +45,13 @@ export default function AiPage() {
         <div style={{ padding: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <input type="file" accept="image/*" onChange={onFile} />
           <Button loading={busy} disabled={!image || !cfg.data?.configured} onClick={run}>{tr('استخراج', 'Extract')}</Button>
-          {!cfg.data?.configured ? <span className="muted">{tr('OCR غير مهيأ (أضف GOOGLE_VISION_API_KEY)', 'OCR not configured (add GOOGLE_VISION_API_KEY)')}</span> : null}
+          {!cfg.data?.configured ? <span className="muted">{tr('OCR غير مهيأ (أضف GOOGLE_VISION_API_KEY)', 'OCR not configured (add GOOGLE_VISION_API_KEY)')}</span> : !image ? <span className="muted">{tr('اختر صورة فاتورة قبل الاستخراج.', 'Choose an invoice image before extracting.')}</span> : null}
         </div>
       </Card>
+      <ErrorNote error={cfg.error || error} />
+      {!result ? (
+        <EmptyState title={tr('لا توجد نتيجة بعد', 'No result yet')} sub={tr('ارفع صورة فاتورة لاستخراج البيانات', 'Upload an invoice image to extract its data')} />
+      ) : null}
       {result ? (
         <Card>
           <CardHead title={tr('النتيجة', 'Result')} />
