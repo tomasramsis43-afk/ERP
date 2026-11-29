@@ -17,6 +17,7 @@ import {
   UpdateEmployeeDto,
 } from './dto/hr.dto';
 import { EmployeesService } from './employees.service';
+import { HrDashboardService } from './hr-dashboard.service';
 import { LeaveService } from './leave.service';
 import { PayrollService } from './payroll.service';
 
@@ -30,7 +31,15 @@ export class HrController {
     private readonly leave: LeaveService,
     private readonly advances: AdvancesService,
     private readonly payroll: PayrollService,
+    private readonly dashboard: HrDashboardService,
   ) {}
+
+  // ---- dashboard ----
+  @Get('dashboard')
+  @RequirePermissions('hr:view')
+  hrDashboard() {
+    return this.dashboard.summary();
+  }
 
   // ---- employees ----
   @Get('employees')
