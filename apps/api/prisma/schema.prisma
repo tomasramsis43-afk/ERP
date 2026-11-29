@@ -20,6 +20,8 @@ model User {
   locale       String    @default("ar")
   lastLoginAt  DateTime?
   branchId     String?
+  partyType    String?
+  partyId      String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

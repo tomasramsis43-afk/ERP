@@ -22,6 +22,7 @@ export const RESOURCES = [
   'settings',
   'audit',
   'branches',
+  'portal',
 ] as const;
 
 export const ACTIONS = [

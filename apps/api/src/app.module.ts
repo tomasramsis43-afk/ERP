@@ -24,6 +24,7 @@ import { VehiclesModule } from './modules/vehicles/vehicles.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { TreasuryModule } from './modules/treasury/treasury.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
+import { PortalModule } from './modules/portal/portal.module';
 import { EtaModule } from './modules/eta/eta.module';
 import { HealthController } from './modules/health/health.controller';
 import { UsersModule } from './modules/users/users.module';
@@ -40,6 +41,7 @@ import { UsersModule } from './modules/users/users.module';
     AccountingModule,
     CatalogModule,
     WarehousesModule,
+    PortalModule,
     EtaModule,
     InventoryModule,
     PartiesModule,

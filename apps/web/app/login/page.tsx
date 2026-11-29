@@ -37,7 +37,10 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       if (res.ok) {
-        router.replace('/dashboard');
+        const meRes = await fetch('/api/auth/me', { credentials: 'include' }).catch(() => null);
+        const me = meRes && meRes.ok ? await meRes.json().catch(() => null) : null;
+        const perms: string[] = me?.permissions ?? [];
+        router.replace(perms.includes('portal:view') ? '/portal' : '/dashboard');
       } else {
         const body = await res.json().catch(() => null);
         setError(body?.message ?? tr('بيانات الدخول غير صحيحة', 'Invalid email or password'));
