@@ -18,8 +18,11 @@
 - Day closing is online-only and blocked while any operation is unsent.
 - Session: tokens in SecureStore; sign-out also calls `POST /auth/logout` to revoke the server session when online;
   an explicit 401/403 shows login, a network failure does not; the outbox is never touched by logout or expiry.
-- Not implemented: OS-level background sync when the app is closed, incremental pull, payload compression, and
-  server push notifications. The OS never guarantees background execution; manual sync and reconnect/foreground
-  sync remain the reliable paths.
+- OS-level background sync (`src/sync/backgroundSync.ts`, `expo-background-fetch`): registered after sign-in,
+  unregistered on sign-out, at most every 15 minutes, and it shares `runSync()` with the foreground so runs never
+  overlap. It does nothing when no session exists. The OS never guarantees background execution; manual sync and
+  reconnect/foreground sync remain the reliable paths. Changing native modules needs a new EAS build, not just an
+  OTA update.
+- Not implemented: payload compression and server push notifications.
 - Server-side validation limits are mirrored on the client (money 2 decimals, quantities 4, text max lengths) so an
   offline operation is not permanently rejected just because of a client-side typo.
