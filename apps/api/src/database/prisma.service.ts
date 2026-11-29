@@ -51,10 +51,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
 
       if (READ_ONE.has(action)) {
+        const flat = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
         const found = await next({
           ...params,
           action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId } },
+          args: { ...args, where: { ...flat, organizationId: orgId } },
         });
         return found;
       }
@@ -76,7 +77,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
 
       if (WRITE_ONE.has(action)) {
-        const uniqueWhere = asObjects(args.where)[0] ?? {};
+        const uniqueWhere = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
         const owned = await next({
           ...params,
           action: 'findFirst',
@@ -100,6 +101,36 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   private isTenantModel(model: string): boolean {
     return !!this.model(model)?.fields.some((f) => f.name === 'organizationId');
+  }
+
+  /**
+   * A composite unique selector (`customerId_productId: {...}`) is valid only for
+   * findUnique. Because tenant scoping converts those reads to findFirst, the
+   * selector must be expanded into its flat fields before the tenant predicate
+   * is added. The same applies to the ownership pre-check used by writes.
+   */
+  private flattenUniqueWhere(model: string, where: DataObject): DataObject {
+    const definition = this.model(model);
+    const fieldNames = new Set(definition?.fields.map((f) => f.name) ?? []);
+    const selectors = new Set(
+      (definition?.uniqueFields ?? []).map((fields) => fields.join('_')),
+    );
+    if (definition?.primaryKey) selectors.add(definition.primaryKey.fields.join('_'));
+
+    const flat: DataObject = {};
+    for (const [key, value] of Object.entries(where)) {
+      const isCompositeSelector =
+        value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        (selectors.has(key) ||
+          (key.includes('_') &&
+            Object.keys(value).length > 0 &&
+            Object.keys(value).every((part) => fieldNames.has(part))));
+      if (isCompositeSelector) Object.assign(flat, value as DataObject);
+      else flat[key] = value;
+    }
+    return flat;
   }
 
   /** Resolves a relation field to its model from the Prisma DMMF, so nested writes can be scoped. */

@@ -127,10 +127,17 @@ foreign key delete action and the two `etaUuid` indexes added by migration `0016
 declare what the applied migrations already created. The schema now declares `onDelete: Cascade` for the asset
 relation and `@@index([etaUuid])` on both invoice models, so no production DDL or data change is needed.
 
-With that drift removed, CI reached the database-backed suites and exposed a latent login bug: the seed created the
-admin user without `organizationId`, so the tenant middleware could not update `lastLoginAt` on the first successful
-login and every e2e login returned 401. `seedAdmin()` now assigns the default organization to newly created admins.
-`prisma validate`, `prisma generate` and API typecheck passed locally.
+With that drift removed, CI reached the database-backed suites and exposed two latent bugs:
+
+1. The seed created the admin user without `organizationId`, so the tenant middleware could not update
+   `lastLoginAt` on the first successful login and e2e logins returned 401. `seedAdmin()` now assigns the default
+   organization to newly created admins.
+2. Tenant scoping converts `findUnique` to `findFirst`, but left Prisma composite selectors such as
+   `customerId_productId` and `representativeId_closingDate` in the `where` clause. Prisma rejected those queries
+   with 500 errors. `PrismaService.flattenUniqueWhere()` now expands composite selectors to flat fields for both
+   reads and write ownership checks, with a new unit spec.
+
+`prisma validate`, `prisma generate`, API typecheck and the new middleware spec passed locally.
 
 ## 3. Verification
 
