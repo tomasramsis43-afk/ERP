@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { AuthUser } from './decorators/auth.decorators';
 import { assertOwnRep, repScope } from './rep-scope';
 
-const user = (roles: string[], permissions: string[] = []): AuthUser => ({ id: 'u1', email: 'u@x', roles, permissions, branchId: null });
+const user = (roles: string[], permissions: string[] = []): AuthUser => ({ id: 'u1', email: 'u@x', roles, permissions, branchId: null, organizationId: null });
 const prismaWith = (rep: unknown) => ({ representative: { findUnique: jest.fn().mockResolvedValue(rep) } }) as never;
 
 describe('repScope', () => {
