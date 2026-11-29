@@ -10,7 +10,7 @@ import { queryString, today } from '@/lib/format';
 
 export default function HrPage() {
   const { tr, lang } = useApp();
-  const [tab, setTab] = useState<'employees' | 'attendance' | 'leaves' | 'advances' | 'payroll'>('employees');
+  const [tab, setTab] = useState<'employees' | 'attendance' | 'leaves' | 'advances' | 'payroll' | 'eos'>('employees');
   return (
     <>
       <PageHeader title={tr('الموارد البشرية', 'Human resources')} sub={tr('الموظفون والحضور والاجازات والسلف والمرتبات', 'Employees, attendance, leave, advances and payroll')} />
@@ -21,6 +21,7 @@ export default function HrPage() {
           { id: 'leaves', label: tr('الإجازات', 'Leave') },
           { id: 'advances', label: tr('السلف', 'Advances') },
           { id: 'payroll', label: tr('المرتبات', 'Payroll') },
+          { id: 'eos', label: tr('نهاية الخدمة', 'End of service') },
         ]} />
       </div>
       {tab === 'employees' ? <EmployeesTab /> : null}
@@ -28,6 +29,7 @@ export default function HrPage() {
       {tab === 'leaves' ? <LeavesTab /> : null}
       {tab === 'advances' ? <AdvancesTab /> : null}
       {tab === 'payroll' ? <PayrollTab /> : null}
+      {tab === 'eos' ? <EndOfServiceTab /> : null}
     </>
   );
 }
@@ -471,7 +473,8 @@ function PayrollDetailModal({ id, onClose }: { id: string; onClose: () => void }
             { key: 'base', header: tr('الأساسي', 'Base'), align: 'end', render: (r) => <Money value={r.baseSalary} /> },
             { key: 'allow', header: tr('البدلات', 'Allowance'), align: 'end', render: (r) => <Money value={r.allowance} /> },
             { key: 'abs', header: tr('غياب', 'Absence'), align: 'end', render: (r) => <Money value={r.absenceDeduction} /> },
-            { key: 'si', header: tr('تأمينات', 'Social ins.'), align: 'end', render: (r) => <Money value={r.socialInsurance} /> },
+            { key: 'si', header: tr('تأمينات الموظف', 'Employee SI'), align: 'end', render: (r) => <Money value={r.socialInsurance} /> },
+            { key: 'esi', header: tr('تأمينات صاحب العمل', 'Employer SI'), align: 'end', render: (r) => <Money value={r.employerSocialInsurance} /> },
             { key: 'tax', header: tr('ضريبة', 'Income tax'), align: 'end', render: (r) => <Money value={r.incomeTax} /> },
             { key: 'adv', header: tr('سلف', 'Advances'), align: 'end', render: (r) => <Money value={r.advanceDeduction} /> },
             { key: 'net', header: tr('الصافي', 'Net'), align: 'end', render: (r) => <Money value={r.netPay} bold /> },
@@ -480,5 +483,83 @@ function PayrollDetailModal({ id, onClose }: { id: string; onClose: () => void }
         />
       ) : null}
     </Modal>
+  );
+}
+
+/* ---------------- end of service (Egypt) ---------------- */
+
+function EndOfServiceTab() {
+  const { tr, lang } = useApp();
+  const toast = useToast();
+  const employees = useApi<{ items: any[] }>('hr/employees?pageSize=100');
+  const [employeeId, setEmployeeId] = useState('');
+  const [terminationDate, setTerminationDate] = useState(today());
+  const [preview, setPreview] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function loadPreview() {
+    if (!employeeId) return;
+    setBusy(true);
+    try {
+      setPreview(await post(`hr/employees/${employeeId}/end-of-service/preview`, { terminationDate }));
+    } catch (e) {
+      toast.failure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!employeeId) return;
+    setBusy(true);
+    try {
+      await post(`hr/employees/${employeeId}/end-of-service`, { terminationDate, idempotencyKey: uuid() });
+      toast.success(tr('تم تسجيل مكافأة نهاية الخدمة وترحيلها', 'End-of-service gratuity posted'));
+      setPreview(null);
+      setEmployeeId('');
+      employees.reload();
+    } catch (e) {
+      toast.failure((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHead title={tr('مكافأة نهاية الخدمة', 'End-of-service gratuity')} sub={tr('شهر عن كل سنة خدمة كاملة مع حساب الكسر — وفق النظام المصري', 'One month per completed year of service, prorated for the remainder')} />
+      <div className="card-body" style={{ display: 'grid', gap: 12 }}>
+        <div className="row" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <Field label={tr('الموظف', 'Employee')}>
+              <Select value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setPreview(null); }}>
+                <option value="">{tr('اختر موظفًا…', 'Choose an employee…')}</option>
+                {(employees.data?.items ?? []).filter((e) => e.isActive).map((e) => (
+                  <option key={e.id} value={e.id}>{e.code} · {lang === 'ar' ? e.nameAr : e.nameEn || e.nameAr}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <Field label={tr('تاريخ انتهاء الخدمة', 'Termination date')}>
+              <Input type="date" value={terminationDate} onChange={(e) => { setTerminationDate(e.target.value); setPreview(null); }} />
+            </Field>
+          </div>
+          <div style={{ alignSelf: 'end' }}>
+            <Button variant="ghost" loading={busy} disabled={!employeeId} onClick={loadPreview}>{tr('معاينة الحساب', 'Preview')}</Button>
+          </div>
+        </div>
+        {preview ? (
+          <div className="callout">
+            <div>{tr('سنوات الخدمة الكاملة', 'Completed years')}: {preview.completedYears}</div>
+            <div>{tr('أيام الكسر', 'Partial days')}: {preview.partialDays}</div>
+            <div>{tr('المكافأة المستحقة', 'Gratuity due')}: <Money value={preview.amount} bold /></div>
+            <div style={{ marginTop: 8 }}>
+              <Button icon="save" loading={busy} onClick={confirm}>{tr('اعتماد وترحيل القيد', 'Approve and post')}</Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </Card>
   );
 }

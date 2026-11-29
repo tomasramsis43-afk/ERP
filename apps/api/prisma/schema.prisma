@@ -1180,6 +1180,8 @@ model Employee {
   jobTitle   String?
   phone      String?
   hireDate   DateTime @db.Date
+  /// Set when the employee is terminated; end-of-service gratuity is calculated from hireDate to this date.
+  terminationDate DateTime? @db.Date
   baseSalary Decimal  @db.Decimal(18, 2)
   allowance  Decimal  @default(0) @db.Decimal(18, 2)
   isActive   Boolean  @default(true)
@@ -1251,6 +1253,8 @@ model PayrollRun {
   status           PayrollStatus @default(POSTED)
   totalGross       Decimal       @db.Decimal(18, 2)
   totalDeductions  Decimal       @db.Decimal(18, 2)
+  /// Employer's social-insurance contribution (expense, not deducted from net pay).
+  totalEmployerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
   totalNet         Decimal       @db.Decimal(18, 2)
   journalEntryId   String?
   paymentVoucherId String?
@@ -1270,6 +1274,7 @@ model PayrollLine {
   absenceDeduction Decimal @db.Decimal(18, 2)
   advanceDeduction Decimal @db.Decimal(18, 2)
   socialInsurance  Decimal @default(0) @db.Decimal(18, 2)
+  employerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
   incomeTax        Decimal @default(0) @db.Decimal(18, 2)
   netPay           Decimal @db.Decimal(18, 2)
 

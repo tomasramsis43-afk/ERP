@@ -1,4 +1,4 @@
-import { absentDaysOf, computePayLine } from './payroll-calc';
+import { absentDaysOf, computePayLine, employerSocialInsurance, endOfServiceGratuity } from './payroll-calc';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
@@ -44,6 +44,25 @@ describe('computePayLine', () => {
     const r = computePayLine({ baseSalary: '2750.50', allowance: '120', absentDays: 3, advances: [{ id: 'a', remaining: '900', monthly: '333.33' }] });
     const lhs = r.advanceDeduction.plus(r.socialInsurance).plus(r.incomeTax).plus(r.net);
     expect(r.expense.toFixed(2)).toBe(lhs.toFixed(2));
+  });
+});
+
+describe('Egyptian statutory additions', () => {
+  it('applies the employer social-insurance share and caps it at the insurable wage', () => {
+    expect(employerSocialInsurance('3000').toFixed(2)).toBe('562.50');
+    expect(employerSocialInsurance('50000').toFixed(2)).toBe('2043.75'); // 18.75% of 10,900
+    expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 0, advances: [] }).employerSocialInsurance.toFixed(2)).toBe('562.50');
+  });
+
+  it('pays one month per completed year and prorates the partial year', () => {
+    const r = endOfServiceGratuity({ hireDate: d('2020-06-15'), terminationDate: d('2024-09-14'), lastMonthlySalary: '5000' });
+    expect(r.completedYears).toBe(4);
+    expect(r.partialDays).toBe(91);
+    expect(r.amount.toFixed(2)).toBe('21246.58');
+  });
+
+  it('rejects a termination date before the hire date', () => {
+    expect(() => endOfServiceGratuity({ hireDate: d('2024-01-01'), terminationDate: d('2023-01-01'), lastMonthlySalary: '1000' })).toThrow();
   });
 });
 

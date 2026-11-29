@@ -21,6 +21,8 @@ export interface PayResult {
   absenceDeduction: Decimal;
   advanceDeduction: Decimal;
   socialInsurance: Decimal;
+  /** Employer contribution — a company expense, never deducted from the employee's net pay. */
+  employerSocialInsurance: Decimal;
   incomeTax: Decimal;
   /** Salary cost for the month: base + allowance - absence. */
   expense: Decimal;
@@ -46,6 +48,47 @@ export function absentDaysOf(
 
 const SI_CAP = new Decimal('10900'); // max insurable monthly wage (Egypt)
 const SI_RATE = new Decimal('0.11'); // employee share
+const SI_EMPLOYER_RATE = new Decimal('0.1875'); // employer share (Egypt)
+
+/** Employer's monthly social-insurance contribution on the insurable wage. */
+export function employerSocialInsurance(baseSalary: string): Decimal {
+  return roundMoney(Decimal.min(dec(baseSalary), SI_CAP).times(SI_EMPLOYER_RATE));
+}
+
+export interface EndOfServiceInput {
+  hireDate: Date;
+  terminationDate: Date;
+  /** Last monthly salary used as the gratuity base (base + allowance). */
+  lastMonthlySalary: string;
+}
+
+export interface EndOfServiceResult {
+  completedYears: number;
+  partialDays: number;
+  amount: Decimal;
+}
+
+/**
+ * Egyptian end-of-service gratuity: one month of the last salary per completed year,
+ * prorated for the remaining days of service (365-day year).
+ */
+export function endOfServiceGratuity(i: EndOfServiceInput): EndOfServiceResult {
+  if (i.terminationDate < i.hireDate) throw new Error('Termination date must be after hire date');
+  const years = i.terminationDate.getUTCFullYear() - i.hireDate.getUTCFullYear();
+  let anniversary = new Date(Date.UTC(i.hireDate.getUTCFullYear() + years, i.hireDate.getUTCMonth(), i.hireDate.getUTCDate()));
+  let completedYears = years;
+  if (anniversary > i.terminationDate) {
+    completedYears -= 1;
+    anniversary = new Date(Date.UTC(i.hireDate.getUTCFullYear() + completedYears, i.hireDate.getUTCMonth(), i.hireDate.getUTCDate()));
+  }
+  const partialDays = Math.max(0, Math.round((i.terminationDate.getTime() - anniversary.getTime()) / DAY));
+  const months = new Decimal(completedYears).plus(new Decimal(partialDays).div(365));
+  return {
+    completedYears,
+    partialDays,
+    amount: roundMoney(dec(i.lastMonthlySalary).times(months)),
+  };
+}
 
 /** Annual Egyptian income tax (progressive brackets) converted to a monthly amount. */
 function egyptianIncomeTaxMonthly(grossMonthly: Decimal): Decimal {
@@ -95,6 +138,7 @@ export function computePayLine(i: PayInput): PayResult {
   // Egyptian social insurance (employee share), capped at the insurable wage.
   const siBase = Decimal.min(base, SI_CAP);
   const socialInsurance = roundMoney(siBase.times(SI_RATE));
+  const employerSi = employerSocialInsurance(base.toString());
 
   // Income tax on the (absence-adjusted) gross, annualised.
   const incomeTax = egyptianIncomeTaxMonthly(expense);
@@ -113,5 +157,5 @@ export function computePayLine(i: PayInput): PayResult {
     room = room.minus(take);
   }
   const net = expense.minus(socialInsurance).minus(incomeTax).minus(advanceDeduction);
-  return { absenceDeduction: absence, advanceDeduction, socialInsurance, incomeTax, expense, net, repayments };
+  return { absenceDeduction: absence, advanceDeduction, socialInsurance, employerSocialInsurance: employerSi, incomeTax, expense, net, repayments };
 }

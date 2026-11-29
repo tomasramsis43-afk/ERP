@@ -108,6 +108,8 @@ export const CHART_OF_ACCOUNTS: SeedAccount[] = [
   { code: '23', nameAr: 'مستحقات للغير', nameEn: 'Accrued Liabilities', type: 'LIABILITY', parent: '2', postable: true },
   { code: '24', nameAr: 'ضريبة القيمة المضافة', nameEn: 'VAT Payable', type: 'LIABILITY', parent: '2', postable: true },
   { code: '25', nameAr: 'شيكات تحت الدفع', nameEn: 'Cheques Payable', type: 'LIABILITY', parent: '2', postable: true },
+  { code: '26', nameAr: 'مكافأة نهاية الخدمة مستحقة', nameEn: 'End-of-Service Provision', type: 'LIABILITY', parent: '2', postable: true },
+  { code: '27', nameAr: 'التأمينات الاجتماعية مستحقة', nameEn: 'Social Insurance Payable', type: 'LIABILITY', parent: '2', postable: true },
   { code: '3', nameAr: 'حقوق الملكية', nameEn: 'Equity', type: 'EQUITY', postable: false },
   { code: '31', nameAr: 'رأس المال', nameEn: 'Capital', type: 'EQUITY', parent: '3', postable: true },
   { code: '32', nameAr: 'الأرباح المرحلة', nameEn: 'Retained Earnings', type: 'EQUITY', parent: '3', postable: true },
@@ -128,5 +130,7 @@ export const CHART_OF_ACCOUNTS: SeedAccount[] = [
   { code: '58', nameAr: 'مصروفات تسويقية', nameEn: 'Marketing Expenses', type: 'EXPENSE', parent: '5', postable: true },
   { code: '59', nameAr: 'عجز وزيادة العهد', nameEn: 'Custody Shortage/Overage', type: 'EXPENSE', parent: '5', postable: true },
   { code: '60', nameAr: 'فروقات الجرد', nameEn: 'Inventory Adjustments', type: 'EXPENSE', parent: '5', postable: true },
+  { code: '61', nameAr: 'التأمينات الاجتماعية (صاحب العمل)', nameEn: 'Employer Social Insurance', type: 'EXPENSE', parent: '5', postable: true },
+  { code: '62', nameAr: 'مكافآت نهاية الخدمة', nameEn: 'End-of-Service Gratuity', type: 'EXPENSE', parent: '5', postable: true },
   { code: '34', nameAr: 'أرصدة افتتاحية', nameEn: 'Opening Balance Equity', type: 'EQUITY', parent: '3', postable: true },
 ];
