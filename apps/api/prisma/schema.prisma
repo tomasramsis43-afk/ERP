@@ -644,6 +644,12 @@ model SalesInvoice {
   createdById       String?
   createdAt         DateTime        @default(now())
 
+  /// Egyptian Tax Authority e-invoicing
+  etaUuid        String?
+  etaStatus      String?
+  etaSubmittedAt DateTime?
+  etaResponse    Json?
+
   customer  Customer?  @relation(fields: [customerId], references: [id])
   warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
   financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
@@ -704,6 +710,12 @@ model PurchaseInvoice {
   cancelledAt    DateTime?
   createdById    String?
   createdAt      DateTime        @default(now())
+
+  /// Egyptian Tax Authority e-invoicing
+  etaUuid        String?
+  etaStatus      String?
+  etaSubmittedAt DateTime?
+  etaResponse    Json?
 
   supplier  Supplier  @relation(fields: [supplierId], references: [id])
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])

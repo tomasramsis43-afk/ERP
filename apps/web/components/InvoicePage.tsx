@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -71,6 +71,9 @@ interface Invoice {
   lines?: InvoiceLine[];
   representativeId?: string | null;
   warehouseId?: string;
+  etaUuid?: string | null;
+  etaStatus?: string | null;
+  etaSubmittedAt?: string;
 }
 
 interface FinAccOption { id: string; code: string; kind: 'CASHBOX' | 'BANK'; nameAr: string; nameEn: string; isActive: boolean }
@@ -763,10 +766,13 @@ function InvoiceForm({
 
 function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: string; onClose: () => void; onChanged: () => void }) {
   const { tr, lang } = useApp();
+  const toast = useToast();
   const me = useMe();
   const { data, error, loading } = useApi<Invoice>(`${side}/invoices/${id}`);
   const company = useApi<CompanyProfile>('company-profile');
+  const etaConfig = useApi<{ configured: boolean }>('eta/config');
   const [cancelling, setCancelling] = useState(false);
+  const [submittingEta, setSubmittingEta] = useState(false);
   const isSales = side === 'sales';
   const party = data ? (isSales ? data.customer : data.supplier) : null;
 
@@ -805,12 +811,32 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
     );
   }
 
+  async function submitEta() {
+    if (!data) return;
+    setSubmittingEta(true);
+    try {
+      await post(`eta/invoices/${data.id}/submit`, {});
+      toast.success(tr('تم إرسال الفاتورة إلى مصلحة الضرائب', 'Invoice submitted to the Tax Authority'));
+      onChanged();
+    } catch (err) {
+      toast.failure((err as Error).message);
+    } finally {
+      setSubmittingEta(false);
+    }
+  }
+
   return (
     <Modal open onClose={onClose} title={data ? `${tr('مستند', 'Document')} #${data.number}` : tr('مستند', 'Document')} size="xl"
       footer={
         <>
           <Button variant="ghost" icon="print" onClick={() => doPrint('a4')} disabled={!data}>{tr('طباعة فاتورة A4', 'Print A4')}</Button>
           <Button variant="ghost" icon="print" onClick={() => doPrint('receipt')} disabled={!data}>{tr('طباعة ريسيت', 'Print Receipt')}</Button>
+          {isSales && data && data.status === 'POSTED' && !data.etaUuid && etaConfig.data?.configured ? (
+            <Button variant="primary" icon="send" loading={submittingEta} onClick={submitEta}>{tr('إرسال إلى مصلحة الضرائب', 'Submit to Tax Authority')}</Button>
+          ) : null}
+          {data?.etaUuid ? (
+            <Button variant="ghost" icon="refresh" onClick={async () => { try { await post(`eta/invoices/${data.id}/refresh`, {}); toast.success(tr('تم تحديث الحالة', 'Status refreshed')); onChanged(); } catch (e) { toast.failure((e as Error).message); } }}>{tr('تحديث حالة ETA', 'Refresh ETA status')}</Button>
+          ) : null}
           {data && data.status === 'POSTED' && can(me, `${side}:cancel`) ? (
             <Button variant="danger" icon="x" onClick={() => setCancelling(true)}>{tr('إلغاء المستند', 'Cancel document')}</Button>
           ) : null}
@@ -829,6 +855,7 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
               { label: tr('السداد', 'Payment'), value: data.paymentKind === 'CASH' ? tr('نقدي', 'Cash') : tr('آجل', 'Credit') },
               ...(data.financialAccount ? [{ label: tr('الخزنة', 'Cashbox'), value: `${data.financialAccount.code} · ${lang === 'ar' ? data.financialAccount.nameAr : data.financialAccount.nameEn ?? data.financialAccount.nameAr}` }] : []),
               { label: tr('الحالة', 'Status'), value: data.status === 'POSTED' ? <Badge tone="ok">{tr('مرحّل', 'Posted')}</Badge> : <Badge tone="danger">{tr('ملغي', 'Cancelled')}</Badge> },
+               ...(data.etaUuid ? [{ label: tr('ETA', 'Tax Authority'), value: <Badge tone="info">{data.etaStatus ?? 'SUBMITTED'}</Badge> }] : []),
               { label: tr('ملاحظات', 'Notes'), value: data.note || '—' },
               ...(data.cancelReason ? [{ label: tr('سبب الإلغاء', 'Cancel reason'), value: data.cancelReason }] : []),
             ]}
