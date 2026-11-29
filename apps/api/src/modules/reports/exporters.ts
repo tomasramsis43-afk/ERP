@@ -1,9 +1,25 @@
 import { BadRequestException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import * as path from 'path';
+import { ArabicShaper } from 'arabic-persian-reshaper';
+import bidiFactory from 'bidi-js';
 import { Lang, Table } from './export-tables';
 
+const bidi = bidiFactory();
+
 const hasArabic = (s: string) => /[؀-ۿ]/.test(s);
+
+/** Reshape + reorder Arabic text so pdfkit (LTR) renders it correctly. */
+function shape(text: string): string {
+  if (!hasArabic(text)) return text;
+  const shaped = (ArabicShaper as any).convertArabic(String(text));
+  const levels = bidi.getEmbeddingLevels(shaped);
+  return bidi.getReorderedString(shaped, levels);
+}
+
+const FONT_REGULAR = path.join(__dirname, '..', '..', '..', 'assets', 'fonts', 'Cairo-Regular.ttf');
+const FONT_BOLD = path.join(__dirname, '..', '..', '..', 'assets', 'fonts', 'Cairo-Bold.ttf');
 
 export async function renderXlsx(table: Table, lang: Lang): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -17,7 +33,6 @@ export async function renderXlsx(table: Table, lang: Lang): Promise<Buffer> {
   head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
   const bold = new Set(table.boldRows ?? []);
   table.rows.forEach((r, i) => {
-    // Numbers are written as numbers so the sheet can be summed and sorted.
     const row = ws.addRow(table.columns.map((c) => (c.numeric && r[c.key] !== undefined && r[c.key] !== '' ? Number(r[c.key]) : r[c.key] ?? '')));
     if (bold.has(i)) row.font = { bold: true };
     table.columns.forEach((c, ci) => {
@@ -27,15 +42,12 @@ export async function renderXlsx(table: Table, lang: Lang): Promise<Buffer> {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-/**
- * PDF export uses the built-in Latin fonts, which cannot shape Arabic; Arabic PDFs are
- * produced by printing the web view. Arabic data in an English PDF is refused rather than garbled.
- */
-export function renderPdf(table: Table): Promise<Buffer> {
-  const everything = [table.title, table.subtitle ?? '', ...table.columns.map((c) => c.header), ...table.rows.flatMap((r) => Object.values(r))];
-  if (everything.some(hasArabic)) throw new BadRequestException('PDF export supports English only; use lang=en or export Excel');
+export function renderPdf(table: Table, lang: Lang = 'en'): Promise<Buffer> {
+  const isAr = lang === 'ar' || [table.title, table.subtitle ?? '', ...table.columns.map((c) => c.header), ...table.rows.flatMap((r) => Object.values(r))].some((v) => hasArabic(String(v ?? '')));
   const landscape = table.columns.length > 4;
   const doc = new PDFDocument({ size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 36 });
+  // Register Arabic font if available
+  try { doc.registerFont('Cairo', FONT_REGULAR); doc.registerFont('Cairo-Bold', FONT_BOLD); } catch { /* fallback */ }
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
@@ -49,19 +61,22 @@ export function renderPdf(table: Table): Promise<Buffer> {
 
   const drawRow = (cells: string[], isBold: boolean) => {
     const y = doc.y;
-    let x = 36;
-    doc.font(isBold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+    let x = isAr ? 36 + usable : 36;
+    doc.font(isBold ? 'Cairo-Bold' : 'Cairo').fontSize(8.5);
     cells.forEach((text, i) => {
-      doc.text(text, x, y, { width: widths[i] - 6, align: table.columns[i].numeric ? 'right' : 'left', lineBreak: false, ellipsis: true });
-      x += widths[i];
+      const shaped = shape(text);
+      const w = widths[i] - 6;
+      const xx = isAr ? x - w : x;
+      doc.text(shaped, xx, y, { width: w, align: isAr ? 'right' : (table.columns[i].numeric ? 'right' : 'left'), lineBreak: false, ellipsis: true });
+      if (isAr) x -= widths[i]; else x += widths[i];
     });
     doc.y = y + 14;
   };
 
-  doc.font('Helvetica-Bold').fontSize(15).text(table.title, 36, 36);
-  doc.font('Helvetica').fontSize(9).text(table.subtitle ?? '');
+  doc.font('Cairo-Bold').fontSize(15).text(shape(table.title), 36, 36, { align: isAr ? 'right' : 'left' });
+  doc.font('Cairo').fontSize(9).text(shape(table.subtitle ?? ''), 36, doc.y, { align: isAr ? 'right' : 'left' });
   doc.moveDown(0.8);
-  drawRow(table.columns.map((c) => c.header), true);
+  drawRow(table.columns.map((c) => shape(c.header)), true);
   doc.moveTo(36, doc.y).lineTo(36 + usable, doc.y).stroke();
   doc.y += 3;
   table.rows.forEach((r, i) => {
@@ -69,7 +84,7 @@ export function renderPdf(table: Table): Promise<Buffer> {
       doc.addPage();
       doc.y = 36;
     }
-    drawRow(table.columns.map((c) => fmt(r[c.key], c.numeric)), bold.has(i));
+    drawRow(table.columns.map((c) => shape(fmt(r[c.key], c.numeric))), bold.has(i));
   });
   doc.end();
   return done;

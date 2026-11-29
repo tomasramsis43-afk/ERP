@@ -188,7 +188,7 @@ export class ReportsController {
     if (format !== 'xlsx' && format !== 'pdf') throw new BadRequestException('format must be xlsx or pdf');
     if (lang !== 'ar' && lang !== 'en') throw new BadRequestException('lang must be ar or en');
     const table = await this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang });
-    const buffer = format === 'xlsx' ? await renderXlsx(table, lang as Lang) : await renderPdf(table);
+    const buffer = format === 'xlsx' ? await renderXlsx(table, lang as Lang) : await renderPdf(table, lang as Lang);
     return new StreamableFile(buffer, {
       type: format === 'xlsx' ? XLSX : 'application/pdf',
       disposition: `attachment; filename="${report}.${format}"`,
