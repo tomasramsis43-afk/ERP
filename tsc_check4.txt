@@ -1,0 +1,73 @@
+﻿src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(66,4): error TS2304: Cannot find name 'ArrayMinSize'.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(67,4): error TS2304: Cannot find name 'ArrayMaxSize'.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(75,4): error TS2304: Cannot find name 'ArrayMinSize'.
+src/modules/inventory/goods-issue/dto/goods-issue.dto.ts(76,4): error TS2304: Cannot find name 'ArrayMaxSize'.
+src/modules/inventory/goods-issue/goods-issue.module.ts(2,10): error TS2300: Duplicate identifier 'GoodsIssueController'.
+src/modules/inventory/goods-issue/goods-issue.module.ts(2,38): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-issue/controller/goods-issue.controller.ts' is not a module.
+src/modules/inventory/goods-issue/goods-issue.module.ts(4,10): error TS2300: Duplicate identifier 'GoodsIssueController'.
+src/modules/inventory/goods-issue/goods-issue.module.ts(4,38): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-issue/controller/goods-issue.controller.ts' is not a module.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(9,28): error TS2307: Cannot find module '../../../common/utils/pagination' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(10,31): error TS2307: Cannot find module '../../../database/prisma.service' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(11,30): error TS2307: Cannot find module '../../audit/audit.service' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(12,39): error TS2307: Cannot find module '../accounting/journal/journal-posting.service' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(13,39): error TS2307: Cannot find module '../accounts/system-accounts.service' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(19,8): error TS2307: Cannot find module './dto/goods-issue.dto' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(20,40): error TS2307: Cannot find module '../storage/storage-location.service' or its corresponding type declarations.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(53,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(54,32): error TS2339: Property 'resolveIssueLines' does not exist on type 'GoodsIssueService'.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(55,58): error TS7006: Parameter 'l' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(108,32): error TS7006: Parameter 'l' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(114,43): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(169,32): error TS2304: Cannot find name 'GoodsDocStatus'.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(169,72): error TS2304: Cannot find name 'GoodsDocStatus'.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(192,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(209,37): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(209,40): error TS7006: Parameter 'b' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(300,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-issue/service/goods-issue.service.ts(306,18): error TS2339: Property 'postGoodsIssue' does not exist on type 'GoodsIssueService'.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(2,10): error TS2300: Duplicate identifier 'GoodsReceiptController'.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(2,40): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-receipt/controller/goods-receipt.controller.ts' is not a module.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(4,10): error TS2300: Duplicate identifier 'GoodsReceiptController'.
+src/modules/inventory/goods-receipt/goods-receipt.module.ts(4,40): error TS2306: File 'D:/ERP-main/apps/api/src/modules/inventory/goods-receipt/controller/goods-receipt.controller.ts' is not a module.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(8,28): error TS2307: Cannot find module '../../../common/utils/pagination' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(9,31): error TS2307: Cannot find module '../../../database/prisma.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(10,10): error TS2300: Duplicate identifier 'AuditService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(10,30): error TS2307: Cannot find module '../../audit/audit.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(11,10): error TS2300: Duplicate identifier 'JournalPostingService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(11,39): error TS2307: Cannot find module '../accounting/journal/journal-posting.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(12,10): error TS2300: Duplicate identifier 'SystemAccountsService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(12,39): error TS2307: Cannot find module '../accounts/system-accounts.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(13,10): error TS2300: Duplicate identifier 'toDate'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(14,10): error TS2300: Duplicate identifier 'AuditService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(14,30): error TS2307: Cannot find module '../../audit/audit.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(15,10): error TS2300: Duplicate identifier 'JournalPostingService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(15,39): error TS2307: Cannot find module '../accounting/journal/journal-posting.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(16,10): error TS2300: Duplicate identifier 'SystemAccountsService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(16,39): error TS2307: Cannot find module '../accounts/system-accounts.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(17,10): error TS2300: Duplicate identifier 'toDate'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(22,8): error TS2307: Cannot find module './dto/goods-receipt.dto' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(23,40): error TS2307: Cannot find module '../storage/storage-location.service' or its corresponding type declarations.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(56,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(57,32): error TS2339: Property 'resolveLines' does not exist on type 'GoodsReceiptService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(58,58): error TS7006: Parameter 'l' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(111,32): error TS7006: Parameter 'l' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(117,43): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(170,11): error TS2322: Type '{ status?: string | undefined; warehouseId?: string | undefined; }' is not assignable to type 'GoodsReceiptWhereInput'.
+  Types of property 'status' are incompatible.
+    Type 'string | undefined' is not assignable to type 'GoodsDocStatus | EnumGoodsDocStatusFilter<"GoodsReceipt"> | undefined'.
+      Type 'string' is not assignable to type 'GoodsDocStatus | EnumGoodsDocStatusFilter<"GoodsReceipt"> | undefined'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(195,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(208,20): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(208,34): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(209,21): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(209,35): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(212,37): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(212,40): error TS7006: Parameter 'b' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(216,21): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(301,58): error TS7006: Parameter 'tx' implicitly has an 'any' type.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(307,18): error TS2339: Property 'postGoodsReceipt' does not exist on type 'GoodsReceiptService'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(330,21): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(332,19): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(334,35): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(373,29): error TS2304: Cannot find name 'Decimal'.
+src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(373,39): error TS2304: Cannot find name 'Decimal'.
