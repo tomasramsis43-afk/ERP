@@ -136,6 +136,11 @@ With that drift removed, CI reached the database-backed suites and exposed two l
    `customerId_productId` and `representativeId_closingDate` in the `where` clause. Prisma rejected those queries
    with 500 errors. `PrismaService.flattenUniqueWhere()` now expands composite selectors to flat fields for both
    reads and write ownership checks, with a new unit spec.
+3. The same ownership pre-check treated every `upsert` of a not-yet-existing row (attendance, route visits,
+   customer prices, budgets, settings) as a cross-tenant 404. Tenant-aware upserts now convert to an explicitly
+   stamped `create` when no owned row exists; existing rows still take the validated update path.
+4. Credit purchases with freight posted the freight to the supplier payable, inflating the supplier balance. The
+   journal now posts the invoiced goods (including VAT) to payables and the freight from the cashbox with no party.
 
 `prisma validate`, `prisma generate`, API typecheck and the new middleware spec passed locally.
 

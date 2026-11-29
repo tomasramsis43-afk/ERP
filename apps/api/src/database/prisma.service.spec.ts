@@ -1,4 +1,4 @@
-import { PrismaService } from './prisma.service';
+import { PrismaService, upsertCreateArgs } from './prisma.service';
 
 /** Tenant scoping rewrites findUnique to findFirst; composite selectors must be flattened. */
 describe('PrismaService tenant query rewriting', () => {
@@ -25,5 +25,18 @@ describe('PrismaService tenant query rewriting', () => {
       AND: [{ isActive: true }],
     });
     expect(flat).toEqual({ id: 'c1', AND: [{ isActive: true }] });
+  });
+
+  it('drops upsert-only keys when converting a missing row to a create', () => {
+    const args = upsertCreateArgs({
+      where: { employeeId_date: { employeeId: 'e1', date: '2026-01-01' } },
+      create: { employeeId: 'e1', date: '2026-01-01', status: 'PRESENT' },
+      update: { status: 'ABSENT' },
+      select: { id: true },
+    });
+    expect(args).toEqual({
+      data: { employeeId: 'e1', date: '2026-01-01', status: 'PRESENT' },
+      select: { id: true },
+    });
   });
 });

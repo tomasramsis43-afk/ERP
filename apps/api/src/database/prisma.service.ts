@@ -21,6 +21,14 @@ function asObjects(value: unknown): DataObject[] {
   return value && typeof value === 'object' ? [value as DataObject] : [];
 }
 
+/** Converts a Prisma upsert into a create call once the tenant ownership pre-check finds no row. */
+export function upsertCreateArgs(args: DataObject): DataObject {
+  const createArgs: DataObject = { data: args.create };
+  if (args.select !== undefined) createArgs.select = args.select;
+  if (args.include !== undefined) createArgs.include = args.include;
+  return createArgs;
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private cachedDefaultOrgId: string | null | undefined;
@@ -83,10 +91,20 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           action: 'findFirst',
           args: { where: { ...uniqueWhere, organizationId: orgId } },
         });
-        if (!owned) throw new NotFoundException('Record not found in this organization');
+
         if (action === 'upsert') {
-          this.stampCreate(args.create, params.model, orgId);
+          // An upsert whose row does not exist yet must create, not 404. Prisma's
+          // `where` is a unique selector, so it cannot carry the tenant predicate;
+          // convert to an explicitly stamped create once ownership is established.
+          if (!owned) {
+            this.stampCreate(args.create, params.model, orgId);
+            return next({ ...params, action: 'create', args: upsertCreateArgs(args) });
+          }
+          this.stampNestedWrites(args.update, params.model, orgId);
+          return next({ ...params, args });
         }
+
+        if (!owned) throw new NotFoundException('Record not found in this organization');
         this.stampNestedWrites(args.data, params.model, orgId);
         return next({ ...params, args });
       }
