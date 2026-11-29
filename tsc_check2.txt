@@ -1,6 +1,0 @@
-﻿src/modules/inventory/goods-issue/service/goods-issue.service.ts(10,66): error TS1127: Invalid character.
-src/modules/inventory/goods-issue/service/goods-issue.service.ts(10,67): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
-src/modules/inventory/goods-issue/service/goods-issue.service.ts(10,90): error TS1434: Unexpected keyword or identifier.
-src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(9,66): error TS1127: Invalid character.
-src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(9,67): error TS1435: Unknown keyword or identifier. Did you mean 'import'?
-src/modules/inventory/goods-receipt/service/goods-receipt.service.ts(9,90): error TS1434: Unexpected keyword or identifier.
