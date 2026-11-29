@@ -1912,7 +1912,8 @@ model Organization {
 model PasswordResetToken {
   id        String   @id @default(uuid())
   userId    String
-  token     String   @unique
+  /// SHA-256 of the token sent to the user. The raw token is never stored.
+  tokenHash String   @unique
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())

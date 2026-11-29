@@ -128,12 +128,12 @@ export class AdminController {
   @Post('roles')
   @RequirePermissions('roles:create')
   createRole(@Body() body: RoleBody, @CurrentUser() u: AuthUser) {
-    return this.admin.createRole(body, u.id);
+    return this.admin.createRole(body, u);
   }
 
   @Patch('roles/:id')
   @RequirePermissions('roles:update')
   updateRole(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateRoleBody, @CurrentUser() u: AuthUser) {
-    return this.admin.updateRole(id, body, u.id);
+    return this.admin.updateRole(id, body, u);
   }
 }

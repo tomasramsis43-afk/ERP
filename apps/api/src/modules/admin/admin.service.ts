@@ -1,5 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { assertCanManageRole, assertCanSetPermissions, isSystemAdmin } from '../../common/access-control';
+import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -131,8 +133,13 @@ export class AdminService {
     }));
   }
 
-  async createRole(dto: { code: string; nameAr: string; nameEn: string; permissionCodes?: string[] }, actorId: string) {
+  async createRole(dto: { code: string; nameAr: string; nameEn: string; permissionCodes?: string[] }, actor: AuthUser) {
     if (!/^[A-Z][A-Z0-9_]{2,39}$/.test(dto.code)) throw new BadRequestException('Role code must be UPPER_SNAKE_CASE');
+    if (dto.code === 'SYSTEM_ADMIN' && !isSystemAdmin(actor)) {
+      throw new ForbiddenException('Only a system administrator can create the SYSTEM_ADMIN role');
+    }
+    // No privilege escalation: a role can never carry permissions its creator does not hold.
+    assertCanSetPermissions(actor, dto.permissionCodes ?? []);
     if (await this.prisma.role.findUnique({ where: { code: dto.code } })) throw new ConflictException('Role code already exists');
     const permissionIds = await this.resolvePermissions(dto.permissionCodes ?? []);
     const role = await this.prisma.role.create({
@@ -143,16 +150,22 @@ export class AdminService {
         permissions: { create: permissionIds.map((permissionId) => ({ permissionId })) },
       },
     });
-    await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Role', entityId: role.id, newData: { code: role.code } });
+    await this.audit.record({ userId: actor.id, action: 'CREATE', entity: 'Role', entityId: role.id, newData: { code: role.code } });
     return this.listRoles().then((rows) => rows.find((r) => r.id === role.id));
   }
 
-  async updateRole(id: string, dto: { nameAr?: string; nameEn?: string; permissionCodes?: string[] }, actorId: string) {
-    const existing = await this.prisma.role.findUnique({ where: { id }, include: { permissions: true } });
+  async updateRole(id: string, dto: { nameAr?: string; nameEn?: string; permissionCodes?: string[] }, actor: AuthUser) {
+    const existing = await this.prisma.role.findUnique({
+      where: { id },
+      include: { permissions: { include: { permission: true } } },
+    });
     if (!existing) throw new NotFoundException('Role not found');
+    const current = { code: existing.code, permissions: existing.permissions.map((p) => p.permission.code) };
+    assertCanManageRole(actor, current);
     if (existing.code === 'SYSTEM_ADMIN' && dto.permissionCodes) {
       throw new BadRequestException('The system administrator always keeps every permission');
     }
+    if (dto.permissionCodes) assertCanSetPermissions(actor, dto.permissionCodes);
     const permissionIds = dto.permissionCodes ? await this.resolvePermissions(dto.permissionCodes) : null;
     await this.prisma.$transaction(async (tx) => {
       await tx.role.update({
@@ -167,7 +180,7 @@ export class AdminService {
       }
     });
     await this.audit.record({
-      userId: actorId,
+      userId: actor.id,
       action: 'UPDATE',
       entity: 'Role',
       entityId: id,

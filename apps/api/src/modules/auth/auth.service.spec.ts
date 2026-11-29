@@ -99,4 +99,68 @@ describe('AuthService', () => {
     const { service } = build(null, { id: 't', userId: 'u1', revokedAt: new Date(), expiresAt: new Date(Date.now() + 1e6) });
     await expect(service.refresh('x'.repeat(30), {})).rejects.toThrow(UnauthorizedException);
   });
+
+  describe('password reset', () => {
+    const original = process.env.PASSWORD_RESET_EXPOSE_TOKEN;
+
+    afterEach(() => {
+      if (original === undefined) delete process.env.PASSWORD_RESET_EXPOSE_TOKEN;
+      else process.env.PASSWORD_RESET_EXPOSE_TOKEN = original;
+    });
+
+    function buildReset(user: Record<string, unknown> | null) {
+      const prisma = {
+        user: { findUnique: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue({}) },
+        passwordResetToken: {
+          create: jest.fn().mockResolvedValue({}),
+          findUnique: jest.fn().mockResolvedValue(null),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops as Promise<unknown>[])),
+      };
+      const audit = { record: jest.fn().mockResolvedValue(undefined) };
+      return { service: new AuthService(prisma as never, new JwtService({}), audit as never), prisma };
+    }
+
+    it('never returns the reset token in production responses', async () => {
+      delete process.env.PASSWORD_RESET_EXPOSE_TOKEN;
+      const { service } = buildReset({ id: 'u1', email: 'a@b.c', isActive: true });
+      const result = await service.forgotPassword('a@b.c');
+      expect(result).toEqual({ ok: true });
+      expect(JSON.stringify(result)).not.toMatch(/token/i);
+    });
+
+    it('stores only the hash of the reset token', async () => {
+      process.env.PASSWORD_RESET_EXPOSE_TOKEN = 'true';
+      const { service, prisma } = buildReset({ id: 'u1', email: 'a@b.c', isActive: true });
+      const result = await service.forgotPassword('a@b.c');
+      const raw = result.token!;
+      expect(raw).toBeTruthy();
+      const stored = prisma.passwordResetToken.create.mock.calls[0][0].data;
+      expect(stored.tokenHash).toBe(hashToken(raw));
+      expect(stored.tokenHash).not.toBe(raw);
+      // Older links are invalidated.
+      expect(prisma.passwordResetToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', usedAt: null },
+        data: { usedAt: expect.any(Date) },
+      });
+    });
+
+    it('answers identically for unknown accounts (no enumeration)', async () => {
+      process.env.PASSWORD_RESET_EXPOSE_TOKEN = 'true';
+      const { service, prisma } = buildReset(null);
+      await expect(service.forgotPassword('nobody@example.com')).resolves.toEqual({ ok: true });
+      expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
+    });
+
+    it('looks the reset token up by hash, not by its raw value', async () => {
+      const { service, prisma } = buildReset({ id: 'u1', email: 'a@b.c', isActive: true });
+      await expect(service.resetPassword('raw-token-value-that-is-long', 'new-password-123')).rejects.toThrow();
+      expect(prisma.passwordResetToken.findUnique).toHaveBeenCalledWith({
+        where: { tokenHash: hashToken('raw-token-value-that-is-long') },
+      });
+    });
+  });
 });
