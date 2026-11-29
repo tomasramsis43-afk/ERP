@@ -45,6 +45,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/purchases', ar: 'فواتير ومرتجعات الشراء', en: 'Purchases & returns', icon: 'truck', perm: 'purchases:view', exact: true },
       { href: '/purchases/orders', ar: 'أوامر الشراء', en: 'Purchase orders', icon: 'clipboard', perm: 'purchases:view' },
+      { href: '/ai', ar: 'الذكاء الاصطناعي / OCR', en: 'AI / OCR', icon: 'chart', perm: 'purchases:view' },
       { href: '/suppliers', ar: 'الموردون', en: 'Suppliers', icon: 'building', perm: 'suppliers:view' },
     ],
   },
