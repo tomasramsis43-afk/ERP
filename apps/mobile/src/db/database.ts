@@ -171,6 +171,14 @@ export function discardRejected(opId: string): Promise<void> {
   });
 }
 
+/** Retries a rejected operation with the SAME opId, preserving server-side idempotency. */
+export function retryRejectedOp(opId: string): Promise<void> {
+  return write(async () => {
+    const d = await db();
+    await d.runAsync("UPDATE outbox SET status = 'PENDING', error = NULL WHERE opId = ? AND status = 'REJECTED'", [opId]);
+  });
+}
+
 /** This installation's identity (random UUID, created once, kept across restarts). */
 export const getDeviceId = (): Promise<string> =>
   ensureDeviceId({ get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v) }, () => Crypto.randomUUID());

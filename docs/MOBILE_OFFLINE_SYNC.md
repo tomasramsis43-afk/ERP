@@ -1,16 +1,25 @@
 # Mobile offline and sync design (as implemented)
 
-- Every financial action is saved locally by `saveOperation`: outbox row + receipt + van stock in ONE SQLite transaction.
-  The operation id (`opId`, UUID) is created once and is the server's idempotency key (`sync:<opId>`).
+- Every financial action is saved locally by `saveOperation`: outbox row + receipt + van stock in ONE SQLite
+  transaction. The operation id (`opId`, UUID) is created once and is the server's idempotency key (`sync:<opId>`).
 - All SQLite writes pass through one serial queue (`core/serial.ts`).
 - Sync (`sync/syncEngine.ts`): push pending operations oldest first in batches of 100; apply the server's answer per
   operation (`APPLIED`/`DUPLICATE` delete, `REJECTED` flag with reason, `RETRY`/missing keep and count an attempt);
   only then pull a snapshot. The snapshot is stored only if nothing is pending (checked inside the write transaction).
 - HTTP 200 is not treated as success; each operation's own result decides.
-- `startAutoSync`: runs on reconnect, one shared run for button/timer/reconnect, backoff 5 s doubling to 5 min.
-- States shown: LOCAL_PENDING, SYNCING, RETRY_PENDING, SERVER_REJECTED. Accepted operations leave the queue (receipts
-  stay 30 days). CONFLICT does not exist: final money/stock decisions are made by the server (rejections are shown).
+- `startAutoSync` runs on reconnect **and when the app returns to the foreground** (`AppState`), with one shared run
+  for button/timer/reconnect/foreground; backoff starts at 5 s and doubles to 5 min.
+- States shown: LOCAL_PENDING, SYNCING, RETRY_PENDING, SERVER_REJECTED. Accepted operations leave the queue
+  (receipts stay 30 days). Rejected operations can be retried from the Sync screen with the **same** `opId`, so a
+  retry can only produce APPLIED/DUPLICATE, never a second document. Discarding is explicit and user-driven.
+- Server-side idempotency and the `RouteVisit` unique key `(representative, customer, visitDate)` are the final
+  guarantee against duplicates. The phone's duplicate check is advisory and asks before re-logging.
+- CONFLICT does not exist: final money/stock decisions are made by the server (rejections are shown).
 - Day closing is online-only and blocked while any operation is unsent.
-- Session: tokens in SecureStore; a refresh failure by explicit 401/403 shows login, a network failure does not;
-  the outbox is never touched by logout or expiry.
-- Not implemented: incremental pull, background (OS-level) sync when the app is closed, payload compression.
+- Session: tokens in SecureStore; sign-out also calls `POST /auth/logout` to revoke the server session when online;
+  an explicit 401/403 shows login, a network failure does not; the outbox is never touched by logout or expiry.
+- Not implemented: OS-level background sync when the app is closed, incremental pull, payload compression, and
+  server push notifications. The OS never guarantees background execution; manual sync and reconnect/foreground
+  sync remain the reliable paths.
+- Server-side validation limits are mirrored on the client (money 2 decimals, quantities 4, text max lengths) so an
+  offline operation is not permanently rejected just because of a client-side typo.

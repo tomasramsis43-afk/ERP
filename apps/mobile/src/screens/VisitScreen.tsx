@@ -1,13 +1,15 @@
 import * as Crypto from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { VISIT_OUTCOMES, VisitOutcome } from '../core/fieldOps';
-import { Customer, local, enqueue } from '../db/database';
+import { isValidDate } from '../core/validation';
+import { useDebouncedValue } from '../core/hooks/useDebouncedValue';
+import { normalizeText } from '../core/search';
+import { isDuplicateVisit } from '../core/visit';
+import { Customer, local, enqueue, store } from '../db/database';
 import { pick, t } from '../i18n';
 import { useTheme } from './theme';
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
   const outcomeLabel = (o: VisitOutcome): string => ({
     SALE: t('outcomeSale'),
@@ -35,25 +37,30 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [serverVisits, setServerVisits] = useState<{ customerId: string }[]>([]);
+  const debounced = useDebouncedValue(q, 200);
 
   useEffect(() => {
-    void local.customers().then(setCustomers);
+    void Promise.all([local.customers(), local.visitsToday()]).then(([cs, vs]) => {
+      setCustomers(cs);
+      setServerVisits(vs);
+    });
   }, []);
 
   const matches = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = normalizeText(debounced);
     const list = needle
-      ? customers.filter((x) => `${x.code} ${x.nameAr} ${x.nameEn ?? ''} ${x.phone ?? ''}`.toLowerCase().includes(needle))
+      ? customers.filter((x) => normalizeText(`${x.code} ${x.nameAr} ${x.nameEn ?? ''} ${x.phone ?? ''}`).includes(needle))
       : customers;
     return list.slice(0, 40);
-  }, [customers, q]);
+  }, [customers, debounced]);
 
   const who = customers.find((x) => x.id === customer) ?? null;
 
-  async function save() {
-    if (saving) return;
-    if (!customer) return Alert.alert(t('selectCustomer'));
-    if (!DAY.test(date)) return Alert.alert(t('date'));
+  async function persist() {
+    if (savingRef.current || !customer) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await enqueue({
@@ -63,15 +70,38 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
         status: 'PENDING',
         error: null,
         attempts: 0,
-        payload: { customerId: customer, outcome, visitDate: date, note: note.trim() || undefined },
+        payload: {
+          customerId: customer,
+          outcome,
+          visitDate: date,
+          ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}),
+        },
       });
     } catch {
+      savingRef.current = false;
       setSaving(false);
       return Alert.alert(t('opFailed'));
     }
+    savingRef.current = false;
     setSaving(false);
+    setNote('');
     Alert.alert(t('opSaved'));
     onSaved();
+  }
+
+  async function save() {
+    if (savingRef.current) return;
+    if (!customer) return Alert.alert(t('selectCustomer'));
+    if (!isValidDate(date)) return Alert.alert(t('date'));
+    const outbox = await store.loadOutbox();
+    if (isDuplicateVisit(customer, date, serverVisits, outbox)) {
+      // The server upserts on (representative, customer, date), so a deliberate re-log is safe.
+      return Alert.alert(t('duplicateVisit'), t('change'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('save'), onPress: () => void persist() },
+      ]);
+    }
+    await persist();
   }
 
   return (
@@ -101,6 +131,7 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
               value={q}
               onChangeText={setQ}
               autoCorrect={false}
+              maxLength={60}
             />
           </View>
           {matches.length === 0 ? (
@@ -145,6 +176,7 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
         placeholder={t('visitNote')}
         placeholderTextColor={c.sub}
         multiline
+        maxLength={500}
       />
 
       <Text style={st.label}>{t('date')}</Text>
@@ -155,6 +187,7 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
         placeholder="YYYY-MM-DD"
         placeholderTextColor={c.sub}
         autoCapitalize="none"
+        maxLength={10}
       />
 
       <Pressable style={[st.button, saving ? st.buttonDisabled : null]} onPress={save} disabled={saving} accessibilityRole="button">

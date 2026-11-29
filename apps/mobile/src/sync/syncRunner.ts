@@ -1,4 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
+import { AppState, AppStateStatus } from 'react-native';
 import { syncApi } from '../api/client';
 import { backoffMs } from '../core/backoff';
 import { singleFlight } from '../core/http';
@@ -57,9 +58,16 @@ export function startAutoSync(onDone: (r: SyncReport) => void): () => void {
       clear();
     }
   });
+  // Coming back from the background is a second, independent trigger: network state may not change at all.
+  // The OS never guarantees background execution; manual sync and reconnect sync remain the reliable paths.
+  const onAppState = (state: AppStateStatus) => {
+    if (state === 'active' && online) void attempt();
+  };
+  const appState = AppState.addEventListener('change', onAppState);
   return () => {
     stopped = true;
     clear();
     unsubscribe();
+    appState.remove();
   };
 }

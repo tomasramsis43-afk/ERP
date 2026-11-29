@@ -3,6 +3,7 @@ import { Alert, ScrollView, Text, TextInput, Pressable, View } from 'react-nativ
 import { get, post } from '../api/client';
 import { Product } from '../core/cart';
 import { NetworkError } from '../core/http';
+import { moneyDifference } from '../core/validation';
 import { local, RepProfile, store } from '../db/database';
 import { pick, t } from '../i18n';
 import { useTheme } from './theme';
@@ -16,7 +17,9 @@ interface Preview {
   lines: { productId: string; expectedQty: string }[];
 }
 
-const NUM = /^\d{1,14}(\.\d{1,4})?$/;
+/** Matches the server DTO exactly: money has 2 decimals, counted quantities up to 4. */
+const CASH = /^\d{1,16}(\.\d{1,2})?$/;
+const QTY = /^\d{1,14}(\.\d{1,4})?$/;
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
@@ -59,11 +62,11 @@ export function CloseDayScreen({ version, onClosed }: { version: number; onClose
   }
 
   const lines = preview?.lines ?? [];
-  const cashDiff = preview && NUM.test(declared) ? Number(declared) - Number(preview.expectedCash) : null;
-  const allCounted = lines.every((l) => NUM.test(counts[l.productId] ?? ''));
-  const stockDiff = lines.filter((l) => NUM.test(counts[l.productId] ?? '') && Number(counts[l.productId]) !== Number(l.expectedQty)).length;
-  const hasDiff = Boolean(cashDiff) || stockDiff > 0;
-  const ready = Boolean(preview) && NUM.test(declared) && allCounted && (!hasDiff || reason.trim().length >= 3);
+  const cashDiff = preview && CASH.test(declared) ? moneyDifference(declared, preview.expectedCash, 2) : null;
+  const allCounted = lines.every((l) => QTY.test(counts[l.productId] ?? ''));
+  const stockDiff = lines.filter((l) => QTY.test(counts[l.productId] ?? '') && moneyDifference(counts[l.productId], l.expectedQty, 4) !== '0.0000').length;
+  const hasDiff = Boolean(cashDiff && cashDiff !== '0.00') || stockDiff > 0;
+  const ready = Boolean(preview) && CASH.test(declared) && allCounted && (!hasDiff || reason.trim().length >= 3);
   const name = useMemo(() => (id: string) => { const p = products.get(id); return p ? pick(p.nameAr, p.nameEn) : id; }, [products]);
 
   async function close() {
@@ -102,17 +105,17 @@ export function CloseDayScreen({ version, onClosed }: { version: number; onClose
             <Text style={s.sub}>{t('creditSales')}: {preview.salesCredit}</Text>
             <Text style={s.sub}>{t('collections')}: {preview.collections}</Text>
           </View>
-          <TextInput style={s.input} placeholder={t('declaredCash')} placeholderTextColor={c.sub} keyboardType="decimal-pad" value={declared} onChangeText={setDeclared} />
-          {cashDiff !== null ? <Text style={cashDiff === 0 ? s.sub : s.error}>{t('difference')}: {cashDiff.toFixed(2)}</Text> : null}
+          <TextInput style={s.input} placeholder={t('declaredCash')} placeholderTextColor={c.sub} keyboardType="decimal-pad" maxLength={19} value={declared} onChangeText={setDeclared} />
+          {cashDiff !== null ? <Text style={cashDiff === '0.00' ? s.sub : s.error}>{t('difference')}: {cashDiff}</Text> : null}
           {lines.map((l) => {
             const v = counts[l.productId] ?? '';
-            const diff = NUM.test(v) ? Number(v) - Number(l.expectedQty) : null;
+            const diff = QTY.test(v) ? moneyDifference(v, l.expectedQty, 4) : null;
             return (
               <View key={l.productId} style={s.card}>
                 <Text style={s.text}>{name(l.productId)}</Text>
                 <Text style={s.sub}>{t('expected')}: {l.expectedQty}</Text>
-                <TextInput style={s.input} placeholder={t('counted')} placeholderTextColor={c.sub} keyboardType="decimal-pad" value={v} onChangeText={(x) => setCounts({ ...counts, [l.productId]: x })} />
-                {diff !== null ? <Text style={diff === 0 ? s.sub : s.error}>{t('difference')}: {diff}</Text> : null}
+                <TextInput style={s.input} placeholder={t('counted')} placeholderTextColor={c.sub} keyboardType="decimal-pad" maxLength={19} value={v} onChangeText={(x) => setCounts({ ...counts, [l.productId]: x })} />
+                {diff !== null ? <Text style={diff === '0.0000' ? s.sub : s.error}>{t('difference')}: {diff}</Text> : null}
               </View>
             );
           })}

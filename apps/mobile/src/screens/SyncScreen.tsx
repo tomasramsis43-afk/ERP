@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { OutboxItem } from '../core/outbox';
 import { OpDisplayState, displayState } from '../core/opState';
-import { discardRejected, local, store } from '../db/database';
+import { discardRejected, local, retryRejectedOp, store } from '../db/database';
 import { t } from '../i18n';
 import { SyncReport } from '../sync/syncEngine';
 import { runSync } from '../sync/syncRunner';
@@ -71,9 +71,14 @@ export function SyncScreen({ onSynced }: { onSynced: () => void }) {
         <View key={i.opId} style={[s.card, { borderColor: c.danger }]}>
           <Text style={s.text}>{typeLabel(i.type)} · {stateLabel[displayState(i, busy)]}</Text>
           <Text style={s.error}>{t('reasonRejected')}: {i.error}</Text>
-          <Pressable style={s.ghost} onPress={() => discard(i.opId)}>
-            <Text style={{ color: c.danger }}>{t('discard')}</Text>
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable style={s.ghost} onPress={() => void retryRejectedOp(i.opId).then(refresh)} accessibilityRole="button">
+              <Text style={{ color: c.primary }}>{t('retryRejected')}</Text>
+            </Pressable>
+            <Pressable style={s.ghost} onPress={() => discard(i.opId)} accessibilityRole="button">
+              <Text style={{ color: c.danger }}>{t('discard')}</Text>
+            </Pressable>
+          </View>
         </View>
       ))}
     </ScrollView>

@@ -1,8 +1,8 @@
 import * as Crypto from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CartLine, CustomerPrice, Product, applySale, estimateCartTotal, isPositiveQuantity, lineTotal, stockShortages } from '../core/cart';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CartLine, CustomerPrice, PriceList, Product, applySale, estimateCartTotal, isPositiveQuantity, lineTotal, stockShortages } from '../core/cart';
 import { customerStatus, displayMoney } from '../core/fieldDay';
 import { format } from '../core/money';
 import { OutboxItem } from '../core/outbox';
@@ -33,6 +33,8 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
   const [cart, setCart] = useState<CartLine[]>([]);
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
+  const [priceList, setPriceList] = useState<PriceList>('RETAIL');
+  const [preview, setPreview] = useState<Payment | null>(null);
   const saving = useRef(false); // blocks a second tap while the first save is still running
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
   }, []);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const total = useMemo(() => estimateCartTotal(byId, cart, customer, prices, 'RETAIL'), [cart, byId, customer, prices]);
+  const total = useMemo(() => estimateCartTotal(byId, cart, customer, prices, priceList), [cart, byId, customer, prices, priceList]);
   const who = useMemo(() => customers.find((x) => x.id === customer) ?? null, [customers, customer]);
   const matches = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -61,7 +63,23 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
   }
 
   function unitPrice(p: Product): string {
-    return format(lineTotal(p, { productId: p.id, quantity: '1' }, customer, prices, 'RETAIL'), 2);
+    return format(lineTotal(p, { productId: p.id, quantity: '1' }, customer, prices, priceList), 2);
+  }
+
+  /** Validation before anything is written, including the confirmation step. */
+  function validate(payment: Payment): boolean {
+    if (saving.current || cart.length === 0) return false;
+    if (payment === 'CREDIT' && !customer) { Alert.alert(t('selectCustomer')); return false; }
+    if (cart.some((l) => !isPositiveQuantity(l.quantity))) { Alert.alert(t('quantity')); return false; }
+    if (stockShortages(byId, cart, stock).length) { Alert.alert(t('insufficientStock')); return false; }
+    if (who && customerStatus(who) === 'OVER_LIMIT') {
+      Alert.alert(t('overLimit'), t('overLimitConfirm'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('confirmSale'), onPress: () => setPreview(payment) },
+      ]);
+      return false;
+    }
+    return true;
   }
 
   async function save(payment: Payment) {
@@ -83,6 +101,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
       payload: {
         invoiceDate: now.toISOString().slice(0, 10),
         paymentKind: payment,
+        priceList,
         ...(customer ? { customerId: customer } : {}),
         lines: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, ...(l.unitId ? { unitId: l.unitId } : {}) })),
       },
@@ -96,7 +115,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
       customerName: who ? pick(who.nameAr, who.nameEn) : null,
       lines: cart.map((l) => {
         const p = byId.get(l.productId)!;
-        return { name: pick(p.nameAr, p.nameEn), quantity: l.quantity, amount: format(lineTotal(p, l, customer, prices, 'RETAIL'), 2) };
+        return { name: pick(p.nameAr, p.nameEn), quantity: l.quantity, amount: format(lineTotal(p, l, customer, prices, priceList), 2) };
       }),
       total,
     };
@@ -108,8 +127,9 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
       saving.current = false;
       return Alert.alert(t('saveFailed'));
     }
-    Alert.alert(t('savedOffline'));
+    Alert.alert(t('savedOffline'), `${t('ref')}: ${opId.slice(0, 8)}`);
     setCart([]);
+    setPreview(null);
     saving.current = false;
     onSaved();
   }
@@ -174,6 +194,22 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
           </View>
         )}
 
+        <View style={st.priceRow}>
+          {(['RETAIL', 'WHOLESALE'] as PriceList[]).map((list) => (
+            <Pressable
+              key={list}
+              style={[st.priceChip, priceList === list ? st.priceChipOn : null]}
+              onPress={() => setPriceList(list)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: priceList === list }}
+            >
+              <Text style={[st.priceText, priceList === list ? st.priceTextOn : null]}>
+                {list === 'RETAIL' ? t('retail') : t('wholesale')}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={st.itemsHead}>
           <Text style={st.section}>{t('cartItems')} · {cart.length} {t('itemsCount')}</Text>
           <Pressable style={st.addBtn} onPress={() => setPicking(true)} accessibilityRole="button">
@@ -214,6 +250,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
                     keyboardType="decimal-pad"
                     value={l.quantity}
                     selectTextOnFocus
+                    maxLength={15}
                     onChangeText={(v) => setCart((cur) => cur.map((x) => (x.productId === l.productId ? { ...x, quantity: v } : x)))}
                   />
                   <Pressable
@@ -248,7 +285,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
         <View style={st.actions}>
           <Pressable
             style={[st.payBtn, st.creditBtn, cart.length === 0 ? st.payDisabled : null]}
-            onPress={() => void save('CREDIT')}
+            onPress={() => { if (validate('CREDIT')) setPreview('CREDIT'); }}
             disabled={cart.length === 0}
             accessibilityRole="button"
           >
@@ -256,7 +293,7 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
           </Pressable>
           <Pressable
             style={[st.payBtn, st.cashBtn, cart.length === 0 ? st.payDisabled : null]}
-            onPress={() => void save('CASH')}
+            onPress={() => { if (validate('CASH')) setPreview('CASH'); }}
             disabled={cart.length === 0}
             accessibilityRole="button"
           >
@@ -272,6 +309,41 @@ export function SaleScreen({ customerId, onSaved }: { customerId: string | null;
         onPick={add}
         onClose={() => setPicking(false)}
       />
+
+      <Modal visible={preview !== null} animationType="fade" transparent onRequestClose={() => setPreview(null)}>
+        <View style={st.modalBackdrop}>
+          <View style={st.modal}>
+            <Text style={st.modalTitle}>{t('previewInvoice')}</Text>
+            {who ? <Text style={st.meta} numberOfLines={1}>{pick(who.nameAr, who.nameEn)}</Text> : null}
+            <Text style={st.meta}>{t('paymentMethod')}: {preview === 'CASH' ? t('cashPayment') : t('creditPayment')}</Text>
+            <View style={st.divider} />
+            {cart.map((l) => {
+              const p = byId.get(l.productId);
+              return (
+                <View key={l.productId} style={st.modalRow}>
+                  <Text style={st.modalLine} numberOfLines={1}>{p ? pick(p.nameAr, p.nameEn) : l.productId}</Text>
+                  <Text style={st.modalQty}>{l.quantity}</Text>
+                  <Text style={st.modalAmount}>{p ? format(lineTotal(p, l, customer, prices, priceList), 2) : '—'}</Text>
+                </View>
+              );
+            })}
+            <View style={st.divider} />
+            <View style={st.modalTotalRow}>
+              <Text style={st.modalTotalLabel}>{t('total')}</Text>
+              <Text style={st.modalTotal}>{displayMoney(total)} {t('currency')}</Text>
+            </View>
+            <Text style={st.estimate}>{t('estimate')}</Text>
+            <View style={st.modalActions}>
+              <Pressable style={[st.modalBtn, st.modalCancel]} onPress={() => setPreview(null)} accessibilityRole="button">
+                <Text style={st.modalCancelText}>{t('cancel')}</Text>
+              </Pressable>
+              <Pressable style={[st.modalBtn, st.modalConfirm]} onPress={() => { if (preview) void save(preview); }} accessibilityRole="button">
+                <Text style={st.modalConfirmText}>{t('confirmSale')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -326,5 +398,28 @@ function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof
     creditText: { color: c.primary, fontSize: 12, fontFamily: font.extra },
     cashText: { color: '#fff', fontSize: 12, fontFamily: font.extra },
     payDisabled: { opacity: 0.45 },
+    priceRow: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 8 },
+    priceChip: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.card },
+    priceChipOn: { backgroundColor: c.soft, borderColor: c.primary },
+    priceText: { color: c.sub, fontSize: 10, fontFamily: font.bold },
+    priceTextOn: { color: c.primary },
+    estimate: { color: c.sub, fontSize: 9, fontFamily: font.regular, marginTop: 6 },
+    divider: { height: 1, backgroundColor: c.border, marginVertical: 10 },
+    modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
+    modal: { backgroundColor: c.card, borderRadius: 20, padding: 18, maxHeight: '85%' },
+    modalTitle: { color: c.text, fontSize: 17, fontFamily: font.extra, marginBottom: 8 },
+    modalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
+    modalLine: { flex: 1, color: c.text, fontSize: 12, fontFamily: font.regular },
+    modalQty: { color: c.sub, fontSize: 11, fontFamily: font.bold, width: 40, textAlign: 'center' },
+    modalAmount: { color: c.text, fontSize: 12, fontFamily: font.bold, minWidth: 70, textAlign: 'right' },
+    modalTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    modalTotalLabel: { color: c.sub, fontSize: 12, fontFamily: font.bold },
+    modalTotal: { color: c.text, fontSize: 18, fontFamily: font.extra },
+    modalActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+    modalBtn: { flex: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
+    modalCancel: { borderWidth: 1, borderColor: c.border },
+    modalConfirm: { backgroundColor: c.primary },
+    modalCancelText: { color: c.text, fontFamily: font.bold, fontSize: 13 },
+    modalConfirmText: { color: '#fff', fontFamily: font.bold, fontSize: 13 },
   });
 }

@@ -15,19 +15,21 @@ describe('summarizeDay', () => {
         r('6', 'RETURN_DAMAGED', '5.50'),
         r('7', 'CASH_SALE', '999.00', '2026-11-26'),
         { ...r('8', 'RETURN_GOOD', '4.00'), cashRefund: true },
+        r('9', 'EXPENSE', '20.00'),
       ],
       '2026-11-27',
     );
     expect(s).toEqual({
       date: '2026-11-27',
-      count: 7,
+      count: 8,
       cashSales: '100.30',
       creditSales: '50.00',
       collections: '30.05',
       returnsGood: '14.00',
       returnsDamaged: '5.50',
       cashRefunds: '4.00',
-      expectedCash: '126.35',
+      expenses: '20.00',
+      expectedCash: '106.35',
     });
   });
 
@@ -47,7 +49,7 @@ describe('receiptText', () => {
   it('lists lines, total and a short reference', () => {
     const text = receiptText(
       { ...r('abcdef12-0000', 'CASH_SALE', '24.00'), customerName: 'Ali', lines: [{ name: 'Tea', quantity: '2', amount: '24.00' }] },
-      { title: { CASH_SALE: 'Cash sale', CREDIT_SALE: '', RETURN_GOOD: '', RETURN_DAMAGED: '', COLLECTION: '' }, customer: 'Customer', date: 'Date', total: 'Total', estimate: 'Estimate', ref: 'Ref' },
+      { title: { CASH_SALE: 'Cash sale', CREDIT_SALE: '', RETURN_GOOD: '', RETURN_DAMAGED: '', COLLECTION: '', EXPENSE: '' }, customer: 'Customer', date: 'Date', total: 'Total', estimate: 'Estimate', ref: 'Ref' },
     );
     expect(text).toContain('Cash sale');
     expect(text).toContain('Customer: Ali');
