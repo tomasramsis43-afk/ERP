@@ -20,6 +20,14 @@ export class CreateUserDto {
   /** Defaults to the creator's branch. Leave unset for a system-wide creator. */
   @IsOptional() @IsUUID()
   branchId?: string;
+
+  /** For portal users: CUSTOMER or SUPPLIER. */
+  @IsOptional() @IsString()
+  partyType?: string;
+
+  /** For portal users: the customer/supplier id. */
+  @IsOptional() @IsUUID()
+  partyId?: string;
 }
 
 export class UpdateUserStatusDto {

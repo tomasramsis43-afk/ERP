@@ -219,10 +219,12 @@ function UsersTab() {
     'branches?pageSize=100',
     (b) => ({ value: b.id, label: `${b.code} · ${lang === 'ar' ? b.nameAr : b.nameEn}` }),
   );
+  const customers = useOptions<{ id: string; code: string; nameAr: string }>('customers?pageSize=200', (c) => ({ value: c.id, label: `${c.code} - ${c.nameAr}` }));
+  const suppliers = useOptions<{ id: string; code: string; nameAr: string }>('suppliers?pageSize=200', (s) => ({ value: s.id, label: `${s.code} - ${s.nameAr}` }));
   const { data, error, loading, reload } = usePaged<User>(`users?${queryString({ page, pageSize })}`);
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line
-  const [form, setForm] = useState({ email: '', fullName: '', password: '', roleCodes: [] as string[], branchId: '' });
-  useEffect(() => { if (creating) setForm({ email: '', fullName: '', password: '', roleCodes: [], branchId: '' }); }, [creating]);
+  const [form, setForm] = useState({ email: '', fullName: '', password: '', roleCodes: [] as string[], branchId: '', partyType: '', partyId: '' });
+  useEffect(() => { if (creating) setForm({ email: '', fullName: '', password: '', roleCodes: [], branchId: '', partyType: '', partyId: '' }); }, [creating]);
   const [statusForm, setStatusForm] = useState({ isActive: true, reason: '' });
   const [busy, setBusy] = useState(false);
   const [ferr, setFerr] = useState<string | null>(null);
@@ -231,7 +233,7 @@ function UsersTab() {
     e.preventDefault();
     setBusy(true); setFerr(null);
     try {
-      await post('users', { ...form, ...(form.branchId ? {} : { branchId: undefined }) });
+      await post('users', { ...form, ...(form.branchId ? {} : { branchId: undefined }), partyType: form.partyType || undefined, partyId: form.partyId || undefined });
       toast.success(tr('تم إنشاء المستخدم', 'User created'));
       setCreating(false);
       setRefreshKey((n) => n + 1);
@@ -307,6 +309,21 @@ function UsersTab() {
                 {branches.options.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
               </Select>
             </Field>
+            <Field label={tr('نوع البوابة', 'Portal type')} className="col-6">
+              <Select value={form.partyType} onChange={(e) => setForm({ ...form, partyType: e.target.value, partyId: '' })}>
+                <option value="">{tr('ليس مستخدم بوابة', 'Not a portal user')}</option>
+                <option value="CUSTOMER">{tr('عميل', 'Customer')}</option>
+                <option value="SUPPLIER">{tr('مورد', 'Supplier')}</option>
+              </Select>
+            </Field>
+            {form.partyType ? (
+              <Field label={tr('الطرف', 'Party')} className="col-6">
+                <Select value={form.partyId} onChange={(e) => setForm({ ...form, partyId: e.target.value })}>
+                  <option value="">{tr('اختر…', 'Choose…')}</option>
+                  {(form.partyType === 'CUSTOMER' ? customers.options : suppliers.options).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+              </Field>
+            ) : null}
           </div>
           <ErrorNote error={ferr} />
         </form>
