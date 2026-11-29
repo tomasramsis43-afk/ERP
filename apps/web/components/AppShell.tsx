@@ -35,6 +35,7 @@ const NAV: NavGroup[] = [
       { href: '/sales', ar: 'فواتير ومرتجعات البيع', en: 'Sales & returns', icon: 'cart', perm: 'sales:view', exact: true },
       { href: '/pos', ar: 'نقطة البيع (POS)', en: 'Point of sale (POS)', icon: 'cart', perm: 'sales:create' },
       { href: '/sales/orders', ar: 'عروض وأوامر البيع', en: 'Quotes & orders', icon: 'clipboard', perm: 'sales:view' },
+      { href: '/ecommerce', ar: 'التجارة الإلكترونية', en: 'E-commerce', icon: 'cart', perm: 'sales:view' },
       { href: '/customers', ar: 'العملاء', en: 'Customers', icon: 'users', perm: 'customers:view' },
     ],
   },
