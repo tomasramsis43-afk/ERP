@@ -26,6 +26,7 @@ skipped without `DATABASE_URL`; CI supplies PostgreSQL 16 and runs them). `prism
 3. Get Meta approval/templates and a Google Vision key; validate live sends/OCR.
 4. Configure Salla/Zid/Shopify webhook secrets and exercise the live signature path.
 5. Run the real-device Android and browser passes; fix anything they reveal.
+6. DONE (PR #28): representative data isolation; finding A (purchase-cancel costing) fixed with a database test.
 
 ## Engineering decisions
 - App id is `com.erpfield.app` (never published). Replace with the company's own reverse-domain id before the first store release; it cannot change afterwards.
