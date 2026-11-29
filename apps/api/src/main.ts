@@ -1,0 +1,52 @@
+import 'reflect-metadata';
+import { Logger, ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NextFunction, Request, Response } from 'express';
+import helmet from 'helmet';
+import { randomUUID } from 'node:crypto';
+import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { integrationDiagnostics } from './common/utils/integration-diagnostics';
+import { loadEnv } from './config/env';
+
+async function bootstrap(): Promise<void> {
+  const env = loadEnv();
+  // rawBody is required to verify HMAC signatures on e-commerce webhooks.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+  // Render (and most hosts) put a load balancer in front: trust one hop so req.ip is the caller,
+  // not the balancer (rate limiting and the audit log both use it).
+  app.set('trust proxy', 1);
+
+  // Assign the request id before guards so even auth failures carry it in the error response.
+  app.use((req: Request & { requestId?: string }, res: Response, next: NextFunction) => {
+    const incoming = req.headers['x-request-id'];
+    req.requestId = typeof incoming === 'string' && incoming.trim() ? incoming.trim() : randomUUID();
+    res.setHeader('x-request-id', req.requestId);
+    next();
+  });
+
+  app.use(helmet());
+  app.enableCors({ origin: env.corsOrigins, credentials: true });
+  app.setGlobalPrefix('api/v1');
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Swagger is useful in development; disable it in production to avoid exposing the API surface.
+  if (env.nodeEnv !== 'production' || process.env.SWAGGER_ENABLED === 'true') {
+    const doc = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().setTitle('ERP API').setVersion('0.1.0').addBearerAuth().build(),
+    );
+    SwaggerModule.setup('api/docs', app, doc);
+  }
+
+  await app.listen(env.port);
+  const logger = new Logger('Bootstrap');
+  logger.log(`API listening on :${env.port}`);
+  logger.log(`Integrations: ${JSON.stringify(integrationDiagnostics())}`);
+}
+
+void bootstrap();

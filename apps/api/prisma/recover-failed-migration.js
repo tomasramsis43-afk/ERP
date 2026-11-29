@@ -1,0 +1,76 @@
+/* eslint-disable no-console */
+// Prisma records a failed migration in _prisma_migrations. A failed migration is
+// rolled back by PostgreSQL before Prisma records the failure, so the safe
+// recovery is to mark that single attempt as rolled back and let
+// `migrate deploy` apply the corrected migration file on the next start.
+// Runs before every deploy; does nothing when the database is healthy.
+const { PrismaClient } = require('@prisma/client');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+
+const FAILED_MIGRATION = process.env.RECOVER_MIGRATION_NAME ?? '0026_tenant_isolation';
+
+/**
+ * `_prisma_migrations` has no `success` column: an unfinished, un-rolled-back
+ * row is the failed state. Keeping this as a pure function makes the production
+ * recovery path unit-testable without a database.
+ */
+function isFailedMigration(row) {
+  return !!row && !row.finished_at && !row.rolled_back_at;
+}
+
+async function main() {
+  const prisma = new PrismaClient();
+  try {
+    // to_regclass returns NULL (not an error) on a fresh database.
+    const tables = await prisma.$queryRawUnsafe(`SELECT to_regclass('_prisma_migrations') AS name`);
+    if (!tables[0]?.name) {
+      console.log('Migration recovery: migration history not present yet (fresh database).');
+      return;
+    }
+
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT migration_name, finished_at, rolled_back_at
+         FROM "_prisma_migrations" WHERE migration_name = $1`,
+      FAILED_MIGRATION,
+    );
+    if (!rows.some(isFailedMigration)) {
+      console.log(`Migration recovery: ${FAILED_MIGRATION} is not in a failed state.`);
+      return;
+    }
+
+    console.log(`Migration recovery: marking ${FAILED_MIGRATION} as rolled back so the corrected migration can be reapplied.`);
+    execFileSync(
+      'npx',
+      [
+        '--no-install',
+        'prisma',
+        'migrate',
+        'resolve',
+        '--rolled-back',
+        FAILED_MIGRATION,
+        '--schema',
+        path.join(__dirname, 'schema.prisma'),
+      ],
+      { stdio: 'inherit', env: process.env, cwd: path.join(__dirname, '..') },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (error?.code === '42P01' || (message.includes('_prisma_migrations') && message.includes('does not exist'))) {
+      console.log('Migration recovery: migration history not present yet (fresh database).');
+      return;
+    }
+    throw error;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+module.exports = { isFailedMigration, main };
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('Migration recovery failed:', error);
+    process.exit(1);
+  });
+}
