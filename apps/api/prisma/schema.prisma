@@ -212,6 +212,10 @@ model Account {
   children Account[] @relation("AccountTree")
   lines    JournalLine[]
   recurringLines RecurringJournalLine[]
+  assets FixedAsset[] @relation("AssetAccount")
+  assetDepreciationExpenses FixedAsset[] @relation("AssetDepreciationExpenseAccount")
+  assetAccumulatedDepreciations FixedAsset[] @relation("AssetAccumulatedDepreciationAccount")
+  budgets Budget[]
 
   @@index([parentId])
   @@index([type])
@@ -226,6 +230,9 @@ model JournalEntry {
   id             String      @id @default(uuid())
   number         Int         @unique @default(autoincrement())
   entryDate      DateTime    @db.Date
+  /// Presentation currency of the source document. All `JournalLine` amounts stay in the base currency (EGP).
+  currency       String      @default("EGP")
+  exchangeRate   Decimal     @default(1) @db.Decimal(18, 6)
   description    String
   status         EntryStatus @default(DRAFT)
   source         String      @default("MANUAL") // MANUAL | SALES_INVOICE | PURCHASE_INVOICE | ...
@@ -1531,4 +1538,73 @@ model PasswordResetToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+// ============================================================================
+// Advanced accounting: fixed assets, budgets and multi-currency GL metadata
+// ============================================================================
+
+enum FixedAssetStatus {
+  ACTIVE
+  DISPOSED
+}
+
+model FixedAsset {
+  id                        String          @id @default(uuid())
+  code                      String          @unique
+  nameAr                    String
+  nameEn                    String?
+  category                  String?
+  purchaseDate              DateTime        @db.Date
+  cost                      Decimal         @db.Decimal(18, 2)
+  salvageValue              Decimal         @default(0) @db.Decimal(18, 2)
+  usefulLifeMonths          Int
+  accumulatedDepreciation   Decimal         @default(0) @db.Decimal(18, 2)
+  status                    FixedAssetStatus @default(ACTIVE)
+  disposalDate              DateTime?       @db.Date
+  assetAccountId            String
+  depreciationExpenseAccountId String
+  accumulatedDepreciationAccountId String
+  acquisitionEntryId        String?
+  createdById               String?
+  createdAt                 DateTime        @default(now())
+
+  assetAccount            Account @relation("AssetAccount", fields: [assetAccountId], references: [id])
+  depreciationExpenseAccount Account @relation("AssetDepreciationExpenseAccount", fields: [depreciationExpenseAccountId], references: [id])
+  accumulatedDepreciationAccount Account @relation("AssetAccumulatedDepreciationAccount", fields: [accumulatedDepreciationAccountId], references: [id])
+  depreciation            AssetDepreciation[]
+
+  @@index([status, purchaseDate])
+}
+
+model AssetDepreciation {
+  id          String      @id @default(uuid())
+  assetId     String
+  /// "YYYY-MM"
+  period      String
+  amount      Decimal     @db.Decimal(18, 2)
+  journalEntryId String   @unique
+  createdAt   DateTime    @default(now())
+
+  asset FixedAsset @relation(fields: [assetId], references: [id])
+
+  @@unique([assetId, period])
+}
+
+model Budget {
+  id          String      @id @default(uuid())
+  /// Calendar year the budget applies to.
+  year        Int
+  /// 1..12; 0 means an annual budget.
+  month       Int
+  accountId   String
+  amount      Decimal     @db.Decimal(18, 2)
+  note        String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@unique([year, month, accountId])
+  @@index([year, month])
 }

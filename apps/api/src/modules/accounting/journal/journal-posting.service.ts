@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { dec } from '@erp/accounting-engine';
 import { Prisma } from '@prisma/client';
 import { InvalidLineError, JournalLineInput, UnbalancedEntryError, validateJournal } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
@@ -11,6 +12,10 @@ export interface PostJournalInput {
   /** Same key => same entry. Required for automatic postings (invoices, receipts, offline sync). */
   idempotencyKey?: string;
   status?: 'DRAFT' | 'POSTED';
+  /** Presentation currency; line amounts are always stored in the base currency (EGP). */
+  currency?: string;
+  /** One unit of `currency` in base currency. Defaults to 1. */
+  exchangeRate?: string;
   createdById?: string;
   reversesId?: string;
   lines: JournalLineInput[];
@@ -89,10 +94,14 @@ export class JournalPostingService {
 
     const periodId = await this.assertPeriodOpen(client, input.entryDate);
     const status = input.status ?? 'POSTED';
+    const exchangeRate = dec(input.exchangeRate ?? '1');
+    if (exchangeRate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
 
     const entry = await client.journalEntry.create({
       data: {
         entryDate: input.entryDate,
+        currency: (input.currency ?? 'EGP').toUpperCase(),
+        exchangeRate: exchangeRate.toFixed(6),
         description: input.description,
         status,
         source: input.source,

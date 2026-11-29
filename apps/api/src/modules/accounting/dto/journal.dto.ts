@@ -9,6 +9,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  MaxLength,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -57,6 +58,14 @@ export class CreateJournalDto {
   @IsOptional()
   @IsBoolean()
   post?: boolean;
+
+  /** Presentation currency of the source document (line amounts remain in EGP). */
+  @IsOptional() @IsString() @MaxLength(3)
+  currency?: string;
+
+  /** One unit of `currency` in EGP. */
+  @IsOptional() @Matches(/^\d+(\.\d{1,6})?$/)
+  exchangeRate?: string;
 }
 
 export class ReverseJournalDto {
