@@ -38,7 +38,7 @@ export default function BranchesPage() {
         { name: 'code', label: tr('الكود', 'Code'), required: true, hideInEdit: true, col: 'col-4' },
         { name: 'nameAr', label: tr('الاسم بالعربية', 'Arabic name'), required: true, col: 'col-4' },
         { name: 'nameEn', label: tr('الاسم بالإنجليزية', 'English name'), required: true, col: 'col-4' },
-        { name: 'address', label: tr('العنوان', 'Address'), col: 'col-6' },
+        { name: 'address', clearable: true, label: tr('العنوان', 'Address'), col: 'col-6' },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-6' },
       ]}
       canDelete

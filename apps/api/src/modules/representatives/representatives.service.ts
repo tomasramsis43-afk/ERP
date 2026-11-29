@@ -166,7 +166,7 @@ export class RepresentativesService {
     return updated;
   }
 
-  private async assertLinks(userId?: string, routeId?: string, vehicleId?: string, selfId?: string): Promise<void> {
+  private async assertLinks(userId?: string, routeId?: string | null, vehicleId?: string | null, selfId?: string): Promise<void> {
     if (userId) {
       if (!(await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) throw new BadRequestException('User not found');
       if (await this.prisma.representative.findUnique({ where: { userId } })) throw new ConflictException('User is already linked to a representative');

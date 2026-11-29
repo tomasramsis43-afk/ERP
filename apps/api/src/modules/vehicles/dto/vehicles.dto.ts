@@ -35,16 +35,16 @@ export class UpdateVehicleDto {
   model?: string;
 
   @IsOptional() @IsString() @MaxLength(120)
-  driverName?: string;
+  driverName?: string | null;
 
   @IsOptional() @IsUUID()
-  routeId?: string;
+  routeId?: string | null;
 
   @IsOptional() @IsISO8601({ strict: true })
-  licenseExpiry?: string;
+  licenseExpiry?: string | null;
 
   @IsOptional() @IsISO8601({ strict: true })
-  insuranceExpiry?: string;
+  insuranceExpiry?: string | null;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;

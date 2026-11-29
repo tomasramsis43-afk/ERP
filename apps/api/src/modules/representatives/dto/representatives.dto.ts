@@ -43,16 +43,16 @@ export class UpdateRepresentativeDto {
   nameAr?: string;
 
   @IsOptional() @IsString() @MaxLength(120)
-  nameEn?: string;
+  nameEn?: string | null;
 
   @IsOptional() @IsString() @MaxLength(40)
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional() @IsUUID()
-  routeId?: string;
+  routeId?: string | null;
 
   @IsOptional() @IsUUID()
-  vehicleId?: string;
+  vehicleId?: string | null;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;

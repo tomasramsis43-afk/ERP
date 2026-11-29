@@ -59,10 +59,10 @@ function RepsList() {
       fields={[
         { name: 'code', label: tr('الكود', 'Code'), required: true, hideInEdit: true, col: 'col-4', hint: tr('حروف وأرقام - _ فقط (حتى 20)', 'Letters, digits, - and _ only (max 20)') },
         { name: 'nameAr', label: tr('الاسم بالعربية', 'Arabic name'), required: true, col: 'col-4' },
-        { name: 'nameEn', label: tr('الاسم بالإنجليزية', 'English name'), col: 'col-4' },
-        { name: 'phone', label: tr('الهاتف', 'Phone'), type: 'tel', col: 'col-4' },
-        { name: 'routeId', label: tr('الخط', 'Route'), type: 'select', options: routes.options, col: 'col-4' },
-        { name: 'vehicleId', label: tr('السيارة', 'Vehicle'), type: 'select', options: vehicles.options, col: 'col-4' },
+        { name: 'nameEn', clearable: true, label: tr('الاسم بالإنجليزية', 'English name'), col: 'col-4' },
+        { name: 'phone', clearable: true, label: tr('الهاتف', 'Phone'), type: 'tel', col: 'col-4' },
+        { name: 'routeId', clearable: true, label: tr('الخط', 'Route'), type: 'select', options: routes.options, col: 'col-4' },
+        { name: 'vehicleId', clearable: true, label: tr('السيارة', 'Vehicle'), type: 'select', options: vehicles.options, col: 'col-4' },
         { name: 'userId', label: tr('مستخدم تطبيق المندوب', 'Mobile-app login'), type: 'select', options: users.options, hideInEdit: true, col: 'col-4' },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
       ]}

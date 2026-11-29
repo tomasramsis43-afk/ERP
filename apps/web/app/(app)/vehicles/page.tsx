@@ -34,10 +34,10 @@ export default function VehiclesPage() {
         fields={[
           { name: 'plateNumber', label: tr('رقم اللوحة', 'Plate number'), required: true, hideInEdit: true, col: 'col-4' },
           { name: 'model', label: tr('الموديل', 'Model'), required: true, col: 'col-4' },
-          { name: 'driverName', label: tr('اسم السائق', 'Driver name'), col: 'col-4' },
-          { name: 'routeId', label: tr('الخط', 'Route'), type: 'select', options: routes.options, col: 'col-4' },
-          { name: 'licenseExpiry', label: tr('انتهاء الرخصة', 'License expiry'), type: 'date', col: 'col-4' },
-          { name: 'insuranceExpiry', label: tr('انتهاء التأمين', 'Insurance expiry'), type: 'date', col: 'col-4' },
+          { name: 'driverName', clearable: true, label: tr('اسم السائق', 'Driver name'), col: 'col-4' },
+          { name: 'routeId', clearable: true, label: tr('الخط', 'Route'), type: 'select', options: routes.options, col: 'col-4' },
+          { name: 'licenseExpiry', clearable: true, label: tr('انتهاء الرخصة', 'License expiry'), type: 'date', col: 'col-4' },
+          { name: 'insuranceExpiry', clearable: true, label: tr('انتهاء التأمين', 'Insurance expiry'), type: 'date', col: 'col-4' },
           { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
         ]}
         canDelete

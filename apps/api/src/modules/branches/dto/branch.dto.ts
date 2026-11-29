@@ -22,7 +22,7 @@ export class UpdateBranchDto {
   nameEn?: string;
 
   @IsOptional() @IsString() @MaxLength(300)
-  address?: string;
+  address?: string | null;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;

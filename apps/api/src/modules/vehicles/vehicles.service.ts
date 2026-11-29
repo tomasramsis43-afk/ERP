@@ -4,6 +4,7 @@ import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
+import { optionalDate } from '../../common/utils/optional-date';
 import { AuditService } from '../audit/audit.service';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
@@ -69,8 +70,8 @@ export class VehiclesService {
       where: { id },
       data: {
         ...rest,
-        ...(licenseExpiry ? { licenseExpiry: toDate(licenseExpiry) } : {}),
-        ...(insuranceExpiry ? { insuranceExpiry: toDate(insuranceExpiry) } : {}),
+        ...(licenseExpiry !== undefined ? { licenseExpiry: optionalDate(licenseExpiry) } : {}),
+        ...(insuranceExpiry !== undefined ? { insuranceExpiry: optionalDate(insuranceExpiry) } : {}),
       },
     });
     await this.audit.record({ userId: actorId, action: 'UPDATE', entity: 'Vehicle', entityId: id, newData: dto as unknown as Prisma.InputJsonValue });
