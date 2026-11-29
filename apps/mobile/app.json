@@ -22,7 +22,7 @@
       "policy": "appVersion"
     },
     "extra": {
-      "apiUrl": "https://erp-api-mw0w.onrender.com/api/v1"
+      "apiUrl": "https://erp-api-r2xv.onrender.com/api/v1"
     },
     "plugins": [
       "expo-sqlite",

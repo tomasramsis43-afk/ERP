@@ -172,9 +172,11 @@ d('sales and purchases full cycle (end to end, requires seeded PostgreSQL)', () 
     const ok = await http
       .post('/sales/invoices')
       .set(bearer(manager))
-      .send(saleBody('1', { paymentKind: 'CASH', customerId: undefined, lines: [{ productId, quantity: '1', discount: '2' }] }))
+      // 0.50 of a 20 price is 2.5%: within the default 5% approval threshold, which a manager without
+      // sales:approve_discount may not exceed (covered in discount-threshold.e2e.spec.ts).
+      .send(saleBody('1', { paymentKind: 'CASH', customerId: undefined, lines: [{ productId, quantity: '1', discount: '0.5' }] }))
       .expect(201);
-    expect(ok.body.total).toBe('18');
+    expect(ok.body.total).toBe('19.5');
   });
 
   it('refuses to sell more than the stock on hand', async () => {

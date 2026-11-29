@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: "API address, e.g. https://erp-api-mw0w.onrender.com/api/v1"
+        description: "API address, e.g. https://erp-api-r2xv.onrender.com/api/v1"
         required: true
       web_url:
         description: "Web address, e.g. https://erp-web-xxxx.onrender.com"
