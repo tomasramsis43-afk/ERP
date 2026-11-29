@@ -24,6 +24,21 @@ interface Dashboard {
   topCustomers: { customer?: Name; total: string }[];
   topProducts: { product?: Name; quantity: string; revenue: string }[];
 }
+interface HrDashboard {
+  period: string;
+  totalEmployees: number;
+  activeEmployees: number;
+  inactiveEmployees: number;
+  newEmployeesThisMonth: number;
+  employeesOnLeaveToday: number;
+  absentToday: number;
+  pendingLeaveRequests: number;
+  openAdvances: number;
+  totalSalariesMonth: string;
+  paidSalaries: number;
+  unpaidSalaries: number;
+  upcomingTerminations: number;
+}
 interface Invoice {
   id: string; number: number; invoiceDate: string; kind: string; status: string; total: string;
   paymentKind: string; customer: { code: string; nameAr: string; nameEn?: string | null } | null;
@@ -63,6 +78,7 @@ export default function DashboardPage() {
   const reps = useOptions<{ id: string; nameAr: string; nameEn?: string | null }>('representatives?pageSize=100', (r) => ({ value: r.id, label: (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr) }), [lang]);
   const branches = useOptions<{ id: string; nameAr: string; nameEn?: string | null }>('branches', (r) => ({ value: r.id, label: (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr) }), [lang]);
   const invoices = useApi<{ items: Invoice[] }>('sales/invoices?pageSize=6');
+  const hr = useApi<HrDashboard>('hr/dashboard');
   const low = useApi<{ items: Balance[] }>('inventory/balances?lowOnly=true&pageSize=6');
   const accounts = useApi<FinAccount[]>('financial-accounts');
   const agingCustomers = useApi<AgingSummary>(`reports/aging/customers?asOf=${asOf}`);
@@ -163,6 +179,19 @@ export default function DashboardPage() {
           hint={tr('مخرجات مطروحًا منها المدخلات', 'Output less input VAT')}
         />
       </div>
+
+      {hr.data ? (
+        <div className="kpi-grid" style={{ marginTop: 12, marginBottom: 16 }}>
+          <StatCard label={tr('الموظفون النشطون', 'Active employees')} value={hr.data.activeEmployees} icon="users" hint={`${tr('الإجمالي', 'Total')} ${hr.data.totalEmployees} · ${tr('غير نشط', 'Inactive')} ${hr.data.inactiveEmployees}`} />
+          <StatCard label={tr('موظفون جدد هذا الشهر', 'New hires this month')} value={hr.data.newEmployeesThisMonth} icon="plus" hint={tr('حسب تاريخ التعيين', 'By hire date')} />
+          <StatCard label={tr('في إجازة اليوم', 'On leave today')} value={hr.data.employeesOnLeaveToday} icon="calendar" hint={tr('إجازات معتمدة', 'Approved leave')} />
+          <StatCard label={tr('غياب اليوم', 'Absent today')} value={hr.data.absentToday} icon="alert" tone={hr.data.absentToday > 0 ? 'warn' : undefined} hint={tr('حسب سجل الحضور', 'From attendance records')} />
+          <StatCard label={tr('طلبات إجازة معلّقة', 'Pending leave requests')} value={hr.data.pendingLeaveRequests} icon="clipboard" tone={hr.data.pendingLeaveRequests > 0 ? 'info' : undefined} hint={tr('بانتظار القرار', 'Awaiting a decision')} />
+          <StatCard label={tr('سلف مفتوحة', 'Open advances')} value={hr.data.openAdvances} icon="coins" hint={tr('لم تُسدَّد بالكامل', 'Not fully repaid')} />
+          <StatCard label={tr('رواتب الشهر', 'Payroll this month')} value={<Money value={hr.data.totalSalariesMonth} />} icon="wallet" hint={`${tr('مدفوع', 'Paid')} ${hr.data.paidSalaries} · ${tr('غير مدفوع', 'Unpaid')} ${hr.data.unpaidSalaries}`} />
+          <StatCard label={tr('انتهاء خدمة خلال 30 يومًا', 'Leaving within 30 days')} value={hr.data.upcomingTerminations} icon="id" tone={hr.data.upcomingTerminations > 0 ? 'warn' : undefined} hint={tr('حسب تاريخ إنهاء الخدمة المسجّل', 'By recorded termination date')} />
+        </div>
+      ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.65fr) minmax(0, 1fr)', gap: 16, marginBottom: 16 }} className="dash-grid">
         <Card>
