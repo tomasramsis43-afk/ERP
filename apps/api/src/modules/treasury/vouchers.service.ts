@@ -208,11 +208,11 @@ export class VouchersService {
   private async resolveCounter(tx: Tx, dto: CreateVoucherDto): Promise<string | undefined> {
     if (dto.type === 'TRANSFER') return undefined;
     if (dto.partyType && dto.partyId) {
-      const exists =
+      const party =
         dto.partyType === 'CUSTOMER'
-          ? await tx.customer.findUnique({ where: { id: dto.partyId }, select: { id: true } })
-          : await tx.supplier.findUnique({ where: { id: dto.partyId }, select: { id: true } });
-      if (!exists) throw new BadRequestException(`${dto.partyType.toLowerCase()} not found`);
+          ? await tx.customer.findUnique({ where: { id: dto.partyId }, select: { isActive: true } })
+          : await tx.supplier.findUnique({ where: { id: dto.partyId }, select: { isActive: true } });
+      if (!party?.isActive) throw new BadRequestException(`${dto.partyType.toLowerCase()} not found or inactive`);
       const acc = await this.accounts.resolve([dto.partyType === 'CUSTOMER' ? 'RECEIVABLES' : 'PAYABLES'], tx);
       return dto.partyType === 'CUSTOMER' ? acc.RECEIVABLES : acc.PAYABLES;
     }

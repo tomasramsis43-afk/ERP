@@ -110,6 +110,7 @@ export class ReportTablesService {
             n('61-90', 'days61to90'),
             n('90+', 'over90'),
             n(L(lang, 'الإجمالي', 'Total'), 'total'),
+            n(L(lang, 'رصيد دائن غير مطبق', 'Unapplied credit'), 'unappliedCredit'),
           ],
           rows: [
             ...a.rows.map((r) => ({
@@ -121,6 +122,7 @@ export class ReportTablesService {
               days61to90: r.days61to90,
               over90: r.over90,
               total: r.total,
+              unappliedCredit: r.unappliedCredit,
             })),
             { code: '', name: L(lang, 'الإجمالي', 'Total'), ...a.totals },
           ],
