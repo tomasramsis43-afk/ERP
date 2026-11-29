@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { PushDto } from './dto/sync.dto';
 import { PullQueryDto } from './dto/pull-query.dto';
@@ -10,6 +11,8 @@ import { SyncService } from './sync.service';
 
 @ApiTags('sync')
 @ApiBearerAuth()
+// Offline reps upload queued batches as soon as they reconnect, so sync gets a higher ceiling than the global limit.
+@Throttle({ default: { limit: 600, ttl: 60_000 } })
 @Controller('sync')
 export class SyncController {
   constructor(

@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Get, Param, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { RequirePermissions } from '../../common/decorators/auth.decorators';
 import { AgingReportService } from './aging-report.service';
 import { DashboardService } from './dashboard.service';
@@ -174,6 +175,7 @@ export class ReportsController {
   }
 
   /** `format` is xlsx (default) or pdf; `lang` is ar or en. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Get('export/:report')
   @RequirePermissions('accounting:view', 'reports:view')
   async export(
