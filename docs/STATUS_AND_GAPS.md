@@ -24,12 +24,14 @@ Compared with the master specification. "Missing" means no schema/API for it exi
 ## Known limitations
 | Area | State |
 |---|---|
-| Arabic PDF export | Not supported (Excel works; English PDF works) |
+| Arabic PDF export | Supported with bundled Cairo fonts + shaping/RTL; Excel also works |
 | Mobile: dedicated receipt detail/print screen | Partial (receipts are generated and shared from Day Summary) |
 | Mobile real-device test pass | Not done |
 | Web URL-addressable detail pages | Partial (customer/supplier/representative `?id=` links now open details; products still use a custom page) |
 | Web document creation exercised in a browser | Partially done (dialogs exist) |
-| Redis deployment | Optional; shared throttling requires `REDIS_URL` to be configured |
+| Redis deployment | Optional; shared throttling requires `REDIS_URL`, with an in-memory fallback during outages |
+| ETA / WhatsApp / OCR / e-commerce webhooks | Configured code paths + mocked tests; real sandbox/platform approval still required |
+| Observability | Request ids, structured logs, readiness/liveness and metrics endpoints implemented |
 
 ## Verification limits
 Type-checks pass for API and web; unit tests pass for the accounting engine, web helpers, API guards/auth/throttler, and mobile. Database-backed end-to-end suites run in CI (PostgreSQL 16). The live deployment has been exercised through the API for posting, valuation, VAT, discount approval, and cash-box validation; a full browser and physical-device pass is still outstanding.

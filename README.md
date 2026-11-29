@@ -23,12 +23,12 @@ Everything below is covered by automated tests that run in CI on every push (Pos
 | Operations | Dockerfiles, production compose, backup/restore/verify scripts, baseline migration, drift check | Docker builds, backup round trip and schema drift are checked in CI |
 
 ### Known limitations
-- Arabic PDF export is not supported (the PDF library cannot shape Arabic); Arabic reports are exported as Excel. English PDF works.
+- Arabic PDF export uses bundled Cairo fonts plus text shaping/RTL (English PDF also works); Excel export remains available.
 - The web app is a read/report-oriented admin console: creating and editing documents (invoices, vouchers, etc.) is done through the API (OpenAPI docs at `/api/docs`) for now.
 - The mobile app has no push notifications, barcode scanning or printing; it needs a real-device test pass before field use.
 - Mobile pull is a full snapshot (no incremental sync); fine for a route's customers and a catalogue, not for very large catalogues.
-- Redis is provisioned in the compose files but no code uses it yet (rate limiting and sessions currently use in-process/PostgreSQL storage, so a multi-instance deployment would need Redis-backed throttling).
-- No external services are required beyond PostgreSQL. Optional: SMTP/SMS/payment gateways are not integrated.
+- Redis is used for shared rate-limit counters when `REDIS_URL` is set; an in-memory fallback keeps a single instance serving during a Redis outage.
+- Only PostgreSQL is required. ETA, WhatsApp, Google Vision OCR and e-commerce webhooks are optional; their configuration can be checked at `GET /api/v1/health/integrations` (requires `settings:view`). Live sandbox approval and platform credentials are still needed before real submissions.
 
 ## Stack
 TypeScript, NestJS 10, PostgreSQL 16, Prisma 5, decimal.js, Redis, Next.js 14, Expo 52 (React Native). See `docs/architecture/`.
@@ -57,6 +57,20 @@ docker compose -f infrastructure/docker/docker-compose.prod.yml --env-file .env 
 ```
 Put a TLS-terminating reverse proxy in front of the web container. The API container applies migrations and seeds reference data on start (idempotent).
 Backups: `infrastructure/scripts/backup.sh`, `restore.sh`, `verify-backup.sh` (see `docs/operations/runbook.md`).
+
+### Health and observability
+- `GET /api/v1/health/live` — process liveness (no database access).
+- `GET /api/v1/health/ready` — database readiness; also the Render health check.
+- `GET /api/v1/health/integrations` — optional integration configuration (names/booleans only).
+- `GET /api/v1/health/metrics` — request counters and the last 100 samples.
+Every response carries `x-request-id`; the same id appears in structured logs and error bodies.
+
+### Secure e-commerce webhooks
+Create a connection with a `webhookSecret`, then point the platform's webhook at
+`/api/v1/ecommerce/webhooks/:platform?connectionId=<id>`. Shopify sends base64
+HMAC-SHA256 in `x-shopify-hmac-sha256`; Salla and Zid send hex HMAC-SHA256 in
+their signature headers. Signatures are verified against the raw body with a
+constant-time comparison before any order is imported, and the route is rate limited.
 
 ## Tests
 ```bash

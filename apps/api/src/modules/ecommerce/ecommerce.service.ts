@@ -2,10 +2,15 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { SalesService } from '../sales/sales.service';
 import { PaymentKindDto } from '../sales/dto/sales.dto';
-import { toDate } from '../accounting/dto/journal.dto';
+import { normalizeOrder } from './normalize-order';
 
-interface NormalizedLine { sku?: string; name: string; quantity: number; price: number }
-interface NormalizedOrder { remoteId: string; number?: string; customerName?: string; customerPhone?: string; customerEmail?: string; total: number; currency: string; lines: NormalizedLine[] }
+export interface WebhookConnection {
+  id: string;
+  platform: string;
+  isActive: boolean;
+  webhookSecret: string | null;
+  organizationId: string | null;
+}
 
 @Injectable()
 export class EcommerceService {
@@ -15,6 +20,14 @@ export class EcommerceService {
   /** Lists connections. */
   async listConnections() {
     return this.prisma.ecommerceConnection.findMany({ orderBy: { createdAt: 'desc' } });
+  }
+
+  /** Used by the public webhook to resolve the owning tenant before a request context exists. */
+  async findConnection(id: string): Promise<WebhookConnection | null> {
+    return this.prisma.ecommerceConnection.findUnique({
+      where: { id },
+      select: { id: true, platform: true, isActive: true, webhookSecret: true, organizationId: true },
+    });
   }
 
   async createConnection(data: { platform: string; storeName: string; storeUrl?: string; apiKey?: string; apiSecret?: string; webhookSecret?: string; warehouseId?: string }) {
@@ -30,57 +43,12 @@ export class EcommerceService {
     return { deleted: true };
   }
 
-  /** Normalizes a raw webhook payload into a common order shape. */
-  private normalize(platform: string, payload: any): NormalizedOrder | null {
-    const p = platform.toUpperCase();
-    if (p === 'SHOPIFY') {
-      const o = payload;
-      return {
-        remoteId: String(o.id),
-        number: o.order_number ? String(o.order_number) : undefined,
-        customerName: o.customer ? `${o.customer.first_name ?? ''} ${o.customer.last_name ?? ''}`.trim() : undefined,
-        customerPhone: o.customer?.phone ?? o.phone,
-        customerEmail: o.customer?.email ?? o.email,
-        total: Number(o.total_price ?? 0),
-        currency: o.currency ?? 'EGP',
-        lines: (o.line_items ?? []).map((l: any) => ({ sku: l.sku, name: l.title ?? l.name ?? 'Item', quantity: Number(l.quantity ?? 1), price: Number(l.price ?? 0) })),
-      };
-    }
-    if (p === 'SALLA') {
-      const o = payload?.data ?? payload;
-      return {
-        remoteId: String(o.id),
-        number: o.reference_id ? String(o.reference_id) : undefined,
-        customerName: o.customer?.name ?? o.customer_name,
-        customerPhone: o.customer?.mobile ?? o.customer?.phone,
-        customerEmail: o.customer?.email,
-        total: Number(o.amounts?.total?.amount ?? o.total ?? 0),
-        currency: o.amounts?.total?.currency ?? o.currency ?? 'EGP',
-        lines: (o.items ?? []).map((l: any) => ({ sku: l.sku, name: l.name ?? 'Item', quantity: Number(l.quantity ?? 1), price: Number(l.price?.amount ?? l.price ?? 0) })),
-      };
-    }
-    if (p === 'ZID') {
-      const o = payload;
-      return {
-        remoteId: String(o.id),
-        number: o.order_number ? String(o.order_number) : undefined,
-        customerName: o.customer?.name,
-        customerPhone: o.customer?.mobile,
-        customerEmail: o.customer?.email,
-        total: Number(o.total ?? o.order_total ?? 0),
-        currency: o.currency ?? 'EGP',
-        lines: (o.products ?? o.items ?? []).map((l: any) => ({ sku: l.sku, name: l.name ?? 'Item', quantity: Number(l.quantity ?? 1), price: Number(l.price ?? 0) })),
-      };
-    }
-    return null;
-  }
-
   /** Imports an incoming order into ERP as a sales invoice (best-effort). */
   async importOrder(connectionId: string, rawPayload: any): Promise<{ status: string; orderId?: string; invoiceId?: string; error?: string }> {
     const conn = await this.prisma.ecommerceConnection.findUnique({ where: { id: connectionId } });
     if (!conn || !conn.isActive) throw new BadRequestException('Connection not found or inactive');
-    const order = this.normalize(conn.platform, rawPayload);
-    if (!order) throw new BadRequestException('Unsupported payload for platform ' + conn.platform);
+    const order = normalizeOrder(conn.platform, rawPayload);
+    if (!order || !order.remoteId) throw new BadRequestException('Unsupported payload for platform ' + conn.platform);
 
     // idempotency
     const existing = await this.prisma.ecommerceOrder.findUnique({ where: { connectionId_remoteOrderId: { connectionId, remoteOrderId: order.remoteId } } });

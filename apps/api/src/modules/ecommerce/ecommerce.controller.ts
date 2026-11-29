@@ -1,7 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { Public, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { tenantStorage } from '../../database/tenant-context';
 import { EcommerceService } from './ecommerce.service';
+import { verifyWebhookSignature, webhookSignatureHeader } from './webhook-signature';
 
 @ApiTags('ecommerce')
 @ApiBearerAuth()
@@ -11,7 +15,6 @@ export class EcommerceController {
   constructor(private readonly svc: EcommerceService) {}
 
   @Get('connections')
-  @ApiBearerAuth()
   listConnections() { return this.svc.listConnections(); }
 
   @Post('connections')
@@ -27,14 +30,40 @@ export class EcommerceController {
   deleteConnection(@Param('id', ParseUUIDPipe) id: string) { return this.svc.deleteConnection(id); }
 
   @Get('orders')
-  @ApiBearerAuth()
   listOrders(@Query('status') status?: string) { return this.svc.listOrders(status); }
 
-  /** Webhook receiver (public). Pass connectionId in query. */
+  /**
+   * Public webhook receiver. Authenticity is proven with the connection's HMAC
+   * secret over the raw body; the connection id alone is never trusted.
+   */
   @Post('webhooks/:platform')
   @Public()
-  async webhook(@Param('platform') platform: string, @Query('connectionId') connectionId: string, @Body() body: any) {
-    if (!connectionId) throw new (require('@nestjs/common').BadRequestException)('connectionId required');
-    return this.svc.importOrder(connectionId, body);
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async webhook(
+    @Param('platform') platform: string,
+    @Query('connectionId') connectionId: string,
+    @Body() body: any,
+    @Req() req: Request & { rawBody?: Buffer },
+  ) {
+    if (!connectionId) throw new BadRequestException('connectionId required');
+    if (!req.rawBody) throw new BadRequestException('Raw webhook body unavailable');
+
+    // The caller is unauthenticated, so resolve the connection across tenants.
+    const connection = await tenantStorage.run({ organizationId: null, bypass: true }, () =>
+      this.svc.findConnection(connectionId),
+    );
+    if (!connection || !connection.isActive || !connection.webhookSecret) {
+      throw new UnauthorizedException('Webhook connection is not configured');
+    }
+
+    const signature = webhookSignatureHeader(req.headers, platform);
+    if (!verifyWebhookSignature(connection.webhookSecret, req.rawBody, signature, platform)) {
+      throw new UnauthorizedException('Invalid webhook signature');
+    }
+
+    // Import with the connection's tenant so created customers/invoices are scoped correctly.
+    return tenantStorage.run({ organizationId: connection.organizationId, bypass: false }, () =>
+      this.svc.importOrder(connectionId, body),
+    );
   }
 }

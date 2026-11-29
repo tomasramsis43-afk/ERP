@@ -3,15 +3,22 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { tenantStorage } from './tenant-context';
 
 type QueryParams = Prisma.MiddlewareParams;
+type DataObject = Record<string, unknown>;
 
 const READ_MANY = new Set(['findMany', 'findFirst', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy']);
 const READ_ONE = new Set(['findUnique', 'findUniqueOrThrow']);
 const WRITE_MANY = new Set(['updateMany', 'deleteMany', 'updateManyAndReturn']);
 const WRITE_ONE = new Set(['update', 'delete', 'upsert']);
+const MAX_RELATION_DEPTH = 8;
 
 function cloneArgs<T>(value: T): T {
   if (value === undefined || value === null) return value;
   return typeof structuredClone === 'function' ? structuredClone(value) : value;
+}
+
+function asObjects(value: unknown): DataObject[] {
+  if (Array.isArray(value)) return value.filter((v): v is DataObject => !!v && typeof v === 'object');
+  return value && typeof value === 'object' ? [value as DataObject] : [];
 }
 
 @Injectable()
@@ -35,11 +42,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       const orgId = ctx?.organizationId ?? (await this.defaultOrgId());
       if (!orgId || !this.isTenantModel(params.model)) return next(params);
 
-      const args = cloneArgs(params.args ?? {});
+      const args = cloneArgs(params.args ?? {}) as DataObject;
       const action = params.action;
 
       if (READ_MANY.has(action)) {
-        args.where = { ...(args.where ?? {}), organizationId: orgId };
+        args.where = { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId };
         return next({ ...params, args });
       }
 
@@ -47,38 +54,39 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         const found = await next({
           ...params,
           action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: { ...(args.where ?? {}), organizationId: orgId } },
+          args: { ...args, where: { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId } },
         });
         return found;
       }
 
       if (action === 'create') {
-        args.data = { ...args.data, organizationId: orgId };
+        this.stampCreate(args.data, params.model, orgId);
         return next({ ...params, args });
       }
 
       if (action === 'createMany' || action === 'createManyAndReturn') {
-        const data = Array.isArray(args.data) ? args.data : [args.data];
-        args.data = data.map((row: Record<string, unknown>) => ({ ...row, organizationId: orgId }));
+        this.stampCreate(args.data, params.model, orgId);
         return next({ ...params, args });
       }
 
       if (WRITE_MANY.has(action)) {
-        args.where = { ...(args.where ?? {}), organizationId: orgId };
+        args.where = { ...(asObjects(args.where)[0] ?? {}), organizationId: orgId };
+        this.stampNestedWrites(args.data, params.model, orgId);
         return next({ ...params, args });
       }
 
       if (WRITE_ONE.has(action)) {
-        const uniqueWhere = args.where ?? {};
+        const uniqueWhere = asObjects(args.where)[0] ?? {};
         const owned = await next({
           ...params,
           action: 'findFirst',
           args: { where: { ...uniqueWhere, organizationId: orgId } },
         });
-        if (!owned) throw new NotFoundException(`Record not found in this organization`);
-        if (action === 'upsert' && args.create) {
-          args.create = { ...args.create, organizationId: orgId };
+        if (!owned) throw new NotFoundException('Record not found in this organization');
+        if (action === 'upsert') {
+          this.stampCreate(args.create, params.model, orgId);
         }
+        this.stampNestedWrites(args.data, params.model, orgId);
         return next({ ...params, args });
       }
 
@@ -86,10 +94,51 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     });
   }
 
+  private model(name: string) {
+    return Prisma.dmmf.datamodel.models.find((m) => m.name === name);
+  }
+
   private isTenantModel(model: string): boolean {
-    return !!Prisma.dmmf.datamodel.models
-      .find((m) => m.name === model)
-      ?.fields.some((f) => f.name === 'organizationId');
+    return !!this.model(model)?.fields.some((f) => f.name === 'organizationId');
+  }
+
+  /** Resolves a relation field to its model from the Prisma DMMF, so nested writes can be scoped. */
+  private relationModel(parent: string, field: string): string | undefined {
+    const relation = this.model(parent)?.fields.find((f) => f.kind === 'object' && f.name === field);
+    return relation && this.isTenantModel(relation.type) ? relation.type : undefined;
+  }
+
+  /** Adds the tenant id to a create payload and to every tenant-scoped nested create. */
+  private stampCreate(data: unknown, model: string, orgId: string, depth = 0): void {
+    if (depth > MAX_RELATION_DEPTH || !data || typeof data !== 'object') return;
+    for (const row of asObjects(data)) {
+      if (this.isTenantModel(model) && row.organizationId === undefined) row.organizationId = orgId;
+      this.stampNestedWrites(row, model, orgId, depth);
+    }
+  }
+
+  /** Walks relation operations inside a write payload, stamping only models that support tenancy. */
+  private stampNestedWrites(data: unknown, model: string, orgId: string, depth = 0): void {
+    if (depth > MAX_RELATION_DEPTH || !data || typeof data !== 'object') return;
+    const row = asObjects(data)[0];
+    if (!row) return;
+    for (const [field, value] of Object.entries(row)) {
+      const child = this.relationModel(model, field);
+      if (!child || !value || typeof value !== 'object') continue;
+      for (const relation of asObjects(value)) {
+        this.stampCreate(relation.create, child, orgId, depth + 1);
+        this.stampCreate((relation.createMany as DataObject | undefined)?.data, child, orgId, depth + 1);
+        this.stampCreate((relation.createManyAndReturn as DataObject | undefined)?.data, child, orgId, depth + 1);
+        for (const item of asObjects(relation.connectOrCreate)) {
+          this.stampCreate(item.create, child, orgId, depth + 1);
+        }
+        for (const item of asObjects(relation.upsert)) {
+          this.stampCreate(item.create, child, orgId, depth + 1);
+          this.stampNestedWrites(item.update, child, orgId, depth + 1);
+        }
+        this.stampNestedWrites(relation.update, child, orgId, depth + 1);
+      }
+    }
   }
 
   /** Background jobs and seed scripts run without a request context; they use the default organization. */

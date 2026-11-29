@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { currentRequest } from '../../common/observability/request-context';
 
 export interface AuditEvent {
   userId?: string | null;
@@ -20,6 +21,9 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async record(event: AuditEvent): Promise<void> {
+    // Every audited change gets the request's IP/user-agent even when the calling
+    // service does not pass them explicitly (auth passes its own values).
+    const request = currentRequest();
     await this.prisma.auditLog.create({
       data: {
         userId: event.userId ?? null,
@@ -29,8 +33,8 @@ export class AuditService {
         oldData: event.oldData ?? Prisma.JsonNull,
         newData: event.newData ?? Prisma.JsonNull,
         reason: event.reason,
-        ip: event.ip,
-        userAgent: event.userAgent,
+        ip: event.ip ?? request?.ip,
+        userAgent: event.userAgent ?? request?.userAgent,
         deviceId: event.deviceId,
       },
     });

@@ -26,6 +26,7 @@ BEGIN
   -- Columns and indexes first: safe even if an earlier attempt partially applied DDL.
   FOREACH table_name IN ARRAY tenant_tables LOOP
     EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS "organizationId" TEXT', table_name);
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN "organizationId" SET DEFAULT default_org_id()', table_name);
     EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I("organizationId")', table_name || '_organizationId_idx', table_name);
   END LOOP;
 

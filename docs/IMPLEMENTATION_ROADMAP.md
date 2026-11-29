@@ -1,4 +1,8 @@
-# Roadmap (remaining work, in priority order)
+# Roadmap (historical priority list)
+
+The items below were worked through in earlier passes. See `STATUS_AND_GAPS.md` for the
+genuinely outstanding real-world validation (device/browser passes, external credentials).
+Automated CI, security hardening, observability and integration diagnostics are in place.
 
 1. CI green on the branch (API + PostgreSQL). Merge only after that.
 2. Finding A: purchase-cancel costing fix + reconciliation test.

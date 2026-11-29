@@ -143,7 +143,7 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([userId, createdAt])
   @@index([createdAt])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -221,7 +221,7 @@ model Account {
 
   @@index([parentId])
   @@index([type])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -258,7 +258,7 @@ model JournalEntry {
   @@index([entryDate])
   @@index([source, sourceId])
   @@index([status])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -279,7 +279,7 @@ model JournalLine {
   @@index([entryId])
   @@index([accountId])
   @@index([partyType, partyId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -300,7 +300,7 @@ model RecurringJournal {
   lines RecurringJournalLine[]
 
   @@index([isActive, nextRunDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -316,7 +316,7 @@ model RecurringJournalLine {
   account  Account          @relation(fields: [accountId], references: [id])
 
   @@index([templateId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -332,7 +332,7 @@ model Unit {
 
   baseProducts Product[]     @relation("ProductBaseUnit")
   productUnits ProductUnit[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -347,7 +347,7 @@ model ProductCategory {
   products Product[]
 
   @@index([parentId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -391,7 +391,7 @@ model Product {
   @@index([nameEn])
   purchaseOrderLines PurchaseOrderLine[]
   salesOrderLines SalesOrderLine[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -408,7 +408,7 @@ model ProductUnit {
   unit    Unit    @relation(fields: [unitId], references: [id])
 
   @@unique([productId, unitId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -422,7 +422,7 @@ model CustomerPrice {
   product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, productId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -461,7 +461,7 @@ model Customer {
   @@index([routeId])
   @@index([representativeId])
   salesOrders SalesOrder[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -481,7 +481,7 @@ model Supplier {
 
   @@index([nameAr])
   purchaseOrders PurchaseOrder[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -519,7 +519,7 @@ model Warehouse {
   ecommerceConnections EcommerceConnection[]
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -534,7 +534,7 @@ model StockBalance {
 
   @@id([warehouseId, productId])
   @@index([productId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -559,7 +559,7 @@ model StockLayer {
 
   @@index([productId, warehouseId, receivedAt])
   @@index([source, sourceId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -598,7 +598,7 @@ model StockMovement {
 
   @@index([productId, warehouseId, movementDate])
   @@index([source, sourceId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -621,7 +621,7 @@ model StockTransfer {
   from  Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
   to    Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
   lines StockTransferLine[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -636,7 +636,7 @@ model StockTransferLine {
   product  Product       @relation(fields: [productId], references: [id])
 
   @@index([transferId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -718,7 +718,7 @@ model SalesInvoice {
   @@index([invoiceDate])
   @@index([representativeId, invoiceDate])
   @@index([originalInvoiceId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -742,7 +742,7 @@ model SalesInvoiceLine {
   @@index([invoiceId])
   @@index([productId])
   @@index([warehouseId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -788,7 +788,7 @@ model PurchaseInvoice {
   @@index([purchaseOrderId])
   @@index([supplierId, invoiceDate])
   @@index([invoiceDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -811,7 +811,7 @@ model PurchaseInvoiceLine {
   @@index([invoiceId])
   @@index([productId])
   @@index([warehouseId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -834,7 +834,7 @@ model CreditOverride {
   invoice SalesInvoice @relation(fields: [invoiceId], references: [id])
 
   @@index([customerId, createdAt])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -865,7 +865,7 @@ model FinancialAccount {
   cashboxClosings CashboxClosing[]
   salesInvoices   SalesInvoice[]
   purchaseInvoices PurchaseInvoice[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -890,7 +890,7 @@ model CashboxClosing {
   financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id])
 
   @@index([financialAccountId, closingDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -930,7 +930,7 @@ model Voucher {
   @@index([partyType, partyId])
   @@index([representativeId, voucherDate])
   @@index([vehicleId, voucherDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -970,7 +970,7 @@ model Cheque {
 
   @@index([direction, status, dueDate])
   @@index([partyType, partyId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -986,7 +986,7 @@ model BankReconciliation {
   lines            ReconciledLine[]
 
   @@index([financialAccountId, statementDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -999,7 +999,7 @@ model ReconciledLine {
   reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
 
   @@index([reconciliationId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1028,7 +1028,7 @@ model GeoArea {
 
   @@index([parentId])
   @@index([level])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1045,7 +1045,7 @@ model Route {
   representatives Representative[]
   vehicles        Vehicle[]
   visits          RouteVisit[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1077,7 +1077,7 @@ model RouteVisit {
   @@index([visitDate])
   @@index([routeId, visitDate])
   @@index([customerId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1096,7 +1096,7 @@ model Vehicle {
   route          Route?          @relation(fields: [routeId], references: [id])
   warehouse      Warehouse       @relation(fields: [warehouseId], references: [id])
   representative Representative?
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1123,7 +1123,7 @@ model Representative {
   commissionRules  CommissionRule[]
   commissionEntries CommissionEntry[]
   visits           RouteVisit[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1148,7 +1148,7 @@ model CommissionRule {
   representative Representative? @relation(fields: [representativeId], references: [id])
 
   @@index([basis, isActive])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1170,7 +1170,7 @@ model CommissionEntry {
 
   @@index([representativeId, paidAt])
   @@index([sourceType, sourceId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1198,7 +1198,7 @@ model RepClosing {
   lines          RepClosingLine[]
 
   @@unique([representativeId, closingDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1219,7 +1219,7 @@ model RepClosingLine {
   closing RepClosing @relation(fields: [closingId], references: [id], onDelete: Cascade)
 
   @@index([closingId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1277,7 +1277,7 @@ model Employee {
   leaves       LeaveRequest[]
   advances     EmployeeAdvance[]
   payrollLines PayrollLine[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1294,7 +1294,7 @@ model Attendance {
 
   @@unique([employeeId, date])
   @@index([date])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1314,7 +1314,7 @@ model LeaveRequest {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, fromDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1335,7 +1335,7 @@ model EmployeeAdvance {
   employee Employee @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, status])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1355,7 +1355,7 @@ model PayrollRun {
   createdAt        DateTime      @default(now())
 
   lines PayrollLine[]
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1377,7 +1377,7 @@ model PayrollLine {
   employee Employee   @relation(fields: [employeeId], references: [id])
 
   @@unique([runId, employeeId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1405,7 +1405,7 @@ model SyncOperation {
   receivedAt      DateTime   @default(now())
 
   @@index([userId, receivedAt])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1432,7 +1432,7 @@ model StockCount {
   lines     StockCountLine[]
 
   @@index([warehouseId, status])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1449,7 +1449,7 @@ model StockCountLine {
   product    Product    @relation(fields: [productId], references: [id])
 
   @@unique([stockCountId, productId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1482,7 +1482,7 @@ model PurchaseOrder {
   invoices  PurchaseInvoice[]
 
   @@index([supplierId, status])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1501,7 +1501,7 @@ model PurchaseOrderLine {
 
   @@index([purchaseOrderId])
   @@index([productId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1540,7 +1540,7 @@ model SalesOrder {
   invoices  SalesInvoice[]
 
   @@index([customerId, status])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1560,7 +1560,7 @@ model SalesOrderLine {
 
   @@index([salesOrderId])
   @@index([productId])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 // ============================================================================
@@ -1584,7 +1584,7 @@ model EcommerceConnection {
   orders    EcommerceOrder[]
 
   @@index([platform, isActive])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1610,7 +1610,7 @@ model EcommerceOrder {
 
   @@unique([connectionId, remoteOrderId])
   @@index([status, createdAt])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 // ============================================================================
@@ -1683,7 +1683,7 @@ model FixedAsset {
   depreciation            AssetDepreciation[]
 
   @@index([status, purchaseDate])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1699,7 +1699,7 @@ model AssetDepreciation {
   asset FixedAsset @relation(fields: [assetId], references: [id])
 
   @@unique([assetId, period])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
 
@@ -1719,6 +1719,6 @@ model Budget {
 
   @@unique([year, month, accountId])
   @@index([year, month])
-  organizationId String?
+  organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
