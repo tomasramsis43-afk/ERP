@@ -3,6 +3,7 @@ import { dec } from '@erp/accounting-engine';
 import { Prisma } from '@prisma/client';
 import { InvalidLineError, JournalLineInput, UnbalancedEntryError, validateJournal } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
+import { SystemAccountsService } from '../accounts/system-accounts.service';
 
 export interface PostJournalInput {
   entryDate: Date;
@@ -31,7 +32,10 @@ const WITH_LINES = { lines: true } satisfies Prisma.JournalEntryInclude;
  */
 @Injectable()
 export class JournalPostingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounts: SystemAccountsService,
+  ) {}
 
   /**
    * Creates the entry (or returns the existing one for the same idempotency key).
@@ -67,6 +71,36 @@ export class JournalPostingService {
     return period.id;
   }
 
+  /**
+   * A party tag drives customer/supplier statements and aging. It may only sit on the
+   * configured receivables/payables control account, and the party must exist and be active;
+   * otherwise a manual journal could fabricate subledger activity without a source document.
+   */
+  private async assertPartyTags(client: Tx, lines: JournalLineInput[]) {
+    const tagged = lines.filter((l) => l.partyType || l.partyId);
+    if (tagged.length === 0) return;
+    if (tagged.some((l) => !l.partyType || !l.partyId)) {
+      throw new BadRequestException('A party tag requires both partyType and partyId');
+    }
+    const control = await this.accounts.resolve(['RECEIVABLES', 'PAYABLES'], client);
+    const checked = new Map<string, boolean>();
+    for (const line of tagged) {
+      const key = `${line.partyType}:${line.partyId}`;
+      const expected = line.partyType === 'CUSTOMER' ? control.RECEIVABLES : control.PAYABLES;
+      if (line.accountId !== expected) {
+        throw new BadRequestException('Party tags are only allowed on the receivables/payables control account');
+      }
+      if (!checked.has(key)) {
+        const party =
+          line.partyType === 'CUSTOMER'
+            ? await client.customer.findFirst({ where: { id: line.partyId }, select: { isActive: true } })
+            : await client.supplier.findFirst({ where: { id: line.partyId }, select: { isActive: true } });
+        checked.set(key, party?.isActive === true);
+      }
+      if (!checked.get(key)) throw new BadRequestException(`${line.partyType} not found or inactive`);
+    }
+  }
+
   private async postWith(client: Tx, input: PostJournalInput) {
     if (input.idempotencyKey) {
       const existing = await client.journalEntry.findUnique({
@@ -91,6 +125,7 @@ export class JournalPostingService {
     if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
     const bad = accounts.find((a) => !a.isActive || !a.isPostable);
     if (bad) throw new BadRequestException(`Account ${bad.code} is inactive or not postable`);
+    await this.assertPartyTags(client, validated.lines);
 
     const periodId = await this.assertPeriodOpen(client, input.entryDate);
     const status = input.status ?? 'POSTED';
