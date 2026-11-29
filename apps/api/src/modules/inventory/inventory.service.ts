@@ -296,10 +296,13 @@ export class InventoryService {
     };
     // Low-stock filtering compares against each product's reorder level, so it is done in SQL.
     if (f.lowOnly) {
+      // Raw SQL bypasses the Prisma tenant middleware; filter by organization before LIMIT/OFFSET.
+      const tenantId = await this.prisma.tenantId();
       const rows = await this.prisma.$queryRaw<{ warehouseId: string; productId: string }[]>`
         SELECT b."warehouseId", b."productId" FROM "StockBalance" b
         JOIN "Product" p ON p."id" = b."productId"
         WHERE p."isActive" AND p."reorderLevel" > 0 AND b."quantity" <= p."reorderLevel"
+          ${tenantId ? Prisma.sql`AND b."organizationId" = ${tenantId}` : Prisma.empty}
           ${f.warehouseId ? Prisma.sql`AND b."warehouseId" = ${f.warehouseId}` : Prisma.empty}
         ORDER BY b."quantity" ASC LIMIT ${p.pageSize} OFFSET ${p.skip}`;
       const items = await this.prisma.stockBalance.findMany({
