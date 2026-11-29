@@ -4,6 +4,7 @@ services:
   - type: web
     name: erp-api
     runtime: docker
+    region: frankfurt
     plan: free
     dockerfilePath: ./infrastructure/docker/api.Dockerfile
     dockerContext: .
@@ -26,6 +27,7 @@ services:
   - type: web
     name: erp-web
     runtime: docker
+    region: frankfurt
     plan: free
     dockerfilePath: ./infrastructure/docker/web.Dockerfile
     dockerContext: .
