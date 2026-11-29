@@ -1,0 +1,165 @@
+# Financial management development report
+
+Branch: `feature/complete-financial-management` · PR: [#40](https://github.com/tomasramsis43-afk/ERP/pull/40) ·
+Baseline: `4a047db` · Final branch head: `0d2394e` (verified against `refs/pull/40/head`).
+
+## 1. Objective and rules followed
+
+Audit and complete the ERP's financial/accounting areas without replacing the existing accounting engine.
+Every change was implemented on the feature branch, committed and pushed separately, with the following constraints:
+
+- Existing engine `packages/accounting-engine`, existing data, module layout and API compatibility are preserved.
+- No duplicate modules/tables/APIs, fake numbers, placeholder buttons, hardcoded data, permission bypasses,
+  direct edits/deletes of posted entries, or double posting.
+- `EGP` and invoice-level `14%` VAT remain unchanged; no tax, depreciation or approval policy was invented.
+- No destructive database or production operation was executed from this workspace.
+- UI visibility always follows backend enforcement; a screen alone is never treated as a completed module.
+
+Four audit passes (schema/tests, treasury/parties, accounting backend, web UI) informed the implementation order.
+Findings are tracked in `docs/FINANCIAL_PREWORK_AUDIT.md` and `FINANCIAL_MODULES_STATUS.md`.
+
+## 2. Implementation log
+
+### 2.1 Pre-work audit — `2a6f216`
+
+Recorded baseline commit, branch strategy, environment limits (no local Docker/PostgreSQL, no `gh`, CI has PostgreSQL 16),
+and the preservation rules before any source edit.
+
+### 2.2 Granular finance permissions — `9c363cd`
+
+- Added finance workflow codes to `packages/shared-types/src/permissions.ts`:
+  `finance:view/create/update/approve/post/cancel/reverse/export/close_period/reopen_period`,
+  `treasury:review/post/reverse`, `banks:reconcile/post`, `cheques:deposit/clear/bounce`.
+- Seeded them into role definitions in `apps/api/prisma/seed-data.ts` without granting period reopening to accountants.
+- Added `apps/api/src/config/finance-permissions.spec.ts` (3 passing tests). API typecheck passed.
+
+### 2.3 Treasury and party fixes — `0b941f6`
+
+- Cheque date/party checks and distinct settlement vs bounce journal idempotency keys.
+- Voucher validation hardening and aging export correction.
+- Added `apps/api/src/modules/treasury/treasury-validation.spec.ts` (5 passing tests). API typecheck passed.
+
+### 2.4 Accounting backend corrections — `d7e8a79`
+
+- Fixed-asset create/depreciation transaction reads and system-account mapping.
+- VAT return subtraction (sales returns reduce output VAT; purchase returns reduce input VAT).
+- Budget variance scoped to the annual period.
+- COGS resolved through `SystemAccountsService`.
+- Zero-rate VAT handling in `vat.service.ts`.
+- Raw ledger SQL now has an explicit tenant predicate via `PrismaService.tenantId()`.
+- Arabic PDF e2e expectation corrected.
+- New unit specs passed (6 + 1); full `npm run typecheck` passed.
+
+### 2.5 Web action repairs — `388d6a9`
+
+- Ecommerce delete and asset disposal now use the correct HTTP verbs/routes.
+- Risky actions gained confirmations; navigation is fail-closed when permissions cannot be loaded.
+- Trial-balance footer totals corrected. Web typecheck passed.
+
+### 2.6 Dashboard financial KPIs — `ee67f1d`
+
+- Aging, profitability, cash-flow and VAT KPIs added to `apps/web/app/(app)/dashboard/page.tsx`.
+- API errors are visible instead of silently rendering empty states; empty sales trend handled.
+- Arabic/English names aligned. Web typecheck passed.
+
+### 2.7 Reports UI — `f939050`
+
+- VAT declaration tab with output/input/net VAT and explanatory note.
+- Warehouse, customer, area, route and supplier filters added across trade reports.
+- Inventory warehouse filter and top-row trade bar chart added.
+- Export hint corrected: both Excel and PDF support Arabic. Web typecheck passed.
+
+### 2.8 Silent UI failures and guarded actions — `fafc195`
+
+- POS: product-search errors, save-validation error, print-failure warning (invoice is already saved),
+  error banner and responsive single-column grid at ≤1000px.
+- Inventory batches: suggested-PO validation error surfaced.
+- AI OCR: configuration/image errors and empty result state visible.
+- Fiscal-period close now requires destructive confirmation.
+- Commission deactivation and HR leave decisions show busy state and block double clicks.
+- Web typecheck and lint passed.
+
+### 2.9 Database ledger guards — `b268a81`
+
+- New migration `0027_ledger_guards` installs append-only/immutability triggers and the positive unit-factor check
+  in every database (previously only applied by `prisma/seed.ts`). Idempotent and safe to retry.
+- `npx prisma validate` passed with a stub `DATABASE_URL`.
+
+### 2.10 Manual journal subledger validation — `4ce8098`
+
+- `JournalPostingService` now requires both `partyType` and `partyId` for a tag, only permits tags on the
+  configured receivables/payables control account, and validates that the party exists and is active.
+- Prevents manual journals from fabricating AR/AP aging without a source document.
+- Added `journal-posting.spec.ts` (3 passing tests). API typecheck passed.
+
+### 2.11 Production migration recovery — `ec16f20`
+
+Render/Neon deploys failed with P3009 on `0026_tenant_isolation`. Investigation showed the failure was not only
+the old non-idempotent migration but also the recovery script: it selected a `success` column that Prisma's
+`_prisma_migrations` table does not have, caught the resulting error as "fresh database", and never marked the
+failed attempt as rolled back.
+
+- `recover-failed-migration.js` now checks table existence with `to_regclass('_prisma_migrations')`,
+  detects a failed row as `finished_at == null && rolled_back_at == null`, passes an explicit schema path to
+  `prisma migrate resolve --rolled-back`, and fails loudly on unexpected errors.
+- Added `migration-recovery.spec.ts` (4 passing tests). No production database was touched from this workspace.
+
+### 2.12 Cashbox, workflow permission and statement controls — `0d2394e`
+
+- Sales and purchase cash documents now lock the selected financial account with a tenant-scoped raw-SQL row lock,
+  enforce `CashboxClosingService.assertDayOpen`, and check available funds when cash leaves the box
+  (purchase invoices, cash sales returns). Representative custody postings are unaffected.
+- Purchase freight is credited to the same settlement account as the invoice (tagged to the supplier on credit),
+  removing the silent default-`CASH` fallback.
+- Treasury workflow permissions seeded in 2.2 are now route-enforced: voucher create/close require `treasury:post`,
+  cancel/reopen require `treasury:reverse`, closing preview requires `treasury:review`, cheque settlement requires
+  both `cheques:deposit` and `cheques:clear`, bounce requires `cheques:bounce`, reconciliation requires
+  `banks:reconcile`.
+- Bank reconciliation rejects statements dated on/before the previous statement and lines dated after the
+  statement date.
+- Added four specs (cashbox controls for sales/purchases, treasury permission metadata, reconciliation statement
+  controls). API typecheck passed.
+
+## 3. Verification
+
+Executed locally on 2026-11-29 with test JWT secrets and a stub `DATABASE_URL` where the CLI required one:
+
+| Check | Result |
+|---|---|
+| `npx prisma validate` | PASS |
+| `npx prisma generate` | PASS |
+| `npm run typecheck` (all 5 workspaces) | PASS |
+| `npm run lint` (all 5 workspaces) | PASS |
+| `npm run build` (API, web, mobile, engine, shared) | PASS — Next.js generated 42 pages |
+| `npm test` | API 29/56 suites passed (109 tests), 27 DB-backed suites skipped; mobile 16 suites/85 tests; web 3/11; engine 2/11 |
+| `git ls-remote origin refs/pull/40/head` | `0d2394e` — matches local head |
+
+The 27 skipped API suites require PostgreSQL. No local Docker daemon, `psql`, `pg_ctl` or server is installed;
+CI supplies PostgreSQL 16 and is the authority for those suites. Skips are reported rather than hidden.
+
+## 4. Production deployment status
+
+The last reported Render/Neon deploy failed before application start with P3009 because `0026_tenant_isolation`
+was recorded as failed. The corrected migration is idempotent and the recovery script is fixed on this branch
+(`ec16f20`), but a new deploy from the branch head is still required. Until that deploy succeeds, the production
+schema remains at its previous state. No direct SQL, seed reset or production mutation was run from this workspace.
+
+## 5. Residual risks and owner decisions
+
+- Fiscal-period reopening, approval/reversal policies and budget approval workflow need explicit owner policy;
+  no policy was invented.
+- Depreciation methods/useful lives remain configurable; no default was imposed.
+- `banks:post` is seeded but not yet attached to a dedicated bank-posting route; bank workflow coverage is partial.
+- Cash invoices without a selected `financialAccountId` still post to the default `CASH` GL account and therefore
+  cannot be checked against a cashbox balance or closed day. Requiring account selection is a UX/policy change and
+  was not introduced without approval.
+- Cost-center allocation, discount and credit-note policies are not implemented.
+- Live ETA/eSeal, Meta templates, Google Vision and marketplace webhook credentials are needed for external
+  validation; only mocked tests currently cover those paths.
+- CI database-backed results should be reviewed before marking ledger, statement or aging modules complete.
+
+## 6. Review guidance
+
+Review PR #40 commit by commit in the order listed in section 2. Each commit is independently buildable and was
+pushed after its own typecheck/tests. The module-by-module evidence and honest status labels are in
+`FINANCIAL_MODULES_STATUS.md`; the original baseline constraints are in `docs/FINANCIAL_PREWORK_AUDIT.md`.
