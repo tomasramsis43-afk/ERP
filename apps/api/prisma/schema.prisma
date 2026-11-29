@@ -33,6 +33,18 @@ model User {
   auditLogs     AuditLog[]
   representative Representative?
   passwordResetTokens PasswordResetToken[]
+  /// Warehouses where this user is the manager.
+  managedWarehouses Warehouse[] @relation("WarehouseManager")
+  /// Goods receipts approved by this user.
+  approvedReceipts GoodsReceipt[] @relation("GoodsReceiptApprovedBy")
+  /// Goods receipts posted by this user.
+  postedReceipts GoodsReceipt[] @relation("GoodsReceiptPostedBy")
+  /// Goods issues approved by this user.
+  approvedIssues GoodsIssue[] @relation("GoodsIssueApprovedBy")
+  /// Goods issues posted by this user.
+  postedIssues GoodsIssue[] @relation("GoodsIssuePostedBy")
+  /// Stock transfers approved by this user.
+  approvedTransfers StockTransfer[] @relation("StockTransferApprovedBy")
 
   @@index([isActive])
 }
@@ -332,6 +344,10 @@ model Unit {
 
   baseProducts Product[]     @relation("ProductBaseUnit")
   productUnits ProductUnit[]
+  /// Receipt lines entered in this unit.
+  receiptLines GoodsReceiptLine[] @relation("GoodsReceiptUnit")
+  /// Issue lines entered in this unit.
+  issueLines GoodsIssueLine[] @relation("GoodsIssueUnit")
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -364,9 +380,9 @@ model Product {
   retailPrice    Decimal  @default(0) @db.Decimal(18, 4)
   wholesalePrice Decimal  @default(0) @db.Decimal(18, 4)
   /// Weighted-average cost per base unit, maintained by the stock engine.
+  valuationMethod String   @default("WEIGHTED_AVERAGE") @db.VarChar(20)
   avgCost        Decimal  @default(0) @db.Decimal(18, 4)
   reorderLevel   Decimal  @default(0) @db.Decimal(18, 4)
-  /// Safety stock: on hand below this is flagged in the low-stock report. 0 = not set.
   minLevel       Decimal  @default(0) @db.Decimal(18, 4)
   /// Ceiling: on hand above this is listed in the overstock report. 0 = not set.
   maxLevel       Decimal  @default(0) @db.Decimal(18, 4)
@@ -385,6 +401,8 @@ model Product {
   transferLines StockTransferLine[]
   salesLines    SalesInvoiceLine[]
   purchaseLines PurchaseInvoiceLine[]
+  receiptLines  GoodsReceiptLine[] @relation("GoodsReceiptProduct")
+  issueLines    GoodsIssueLine[] @relation("GoodsIssueProduct")
 
   @@index([categoryId])
   @@index([nameAr])
@@ -502,15 +520,26 @@ model Warehouse {
   nameEn    String
   type      WarehouseType @default(MAIN)
   isActive  Boolean       @default(true)
+  /// User responsible for this warehouse.
+  managerId String?
+  /// JSON array of user ids allowed to operate in this warehouse. Empty/null = all active users.
+  allowedUserIds Json      @default("[]")
+  /// Default receipt policy: FIFO or FEFO. Determines default layer consumption for inbound.
+  receiptPolicy  String    @default("FIFO") @db.VarChar(10)
+  /// Default issue policy: FIFO or FEFO. Determines default layer consumption for outbound.
+  issuePolicy    String    @default("FEFO") @db.VarChar(10)
   branchId  String?
 
-  branch        Branch?         @relation(fields: [branchId], references: [id])
+  branch        Branch?              @relation(fields: [branchId], references: [id])
+  manager       User?                @relation("WarehouseManager", fields: [managerId], references: [id])
   balances      StockBalance[]
+  receipts      GoodsReceipt[] @relation("WarehouseReceipts")
+  issues        GoodsIssue[] @relation("WarehouseIssues")
   layers        StockLayer[]
   stockCounts   StockCount[]
   movements     StockMovement[]
-  transfersFrom StockTransfer[] @relation("TransferFrom")
-  transfersTo   StockTransfer[] @relation("TransferTo")
+  transfersFrom StockTransfer[]      @relation("TransferFrom")
+  transfersTo   StockTransfer[]      @relation("TransferTo")
   salesInvoices SalesInvoice[]
   purchaseInvoices PurchaseInvoice[]
   salesInvoiceLines SalesInvoiceLine[]
@@ -519,6 +548,68 @@ model Warehouse {
   ecommerceConnections EcommerceConnection[]
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
+  zones         StorageZone[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+  @@index([managerId])
+}
+
+/// Storage areas within a warehouse (e.g. "Freezer", "Dry Goods", "Hazmat").
+model StorageZone {
+  id          String   @id @default(uuid())
+  warehouseId String
+  code        String   @unique
+  nameAr      String
+  nameEn      String
+  description String?
+  isActive    Boolean  @default(true)
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  shelves   StorageShelf[]
+
+  @@index([warehouseId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+/// Storage shelf/rack within a zone.
+model StorageShelf {
+  id          String   @id @default(uuid())
+  zoneId      String
+  code        String   @unique
+  nameAr      String
+  nameEn      String
+  level       Int      @default(1) // floor level / rack row
+  isActive    Boolean  @default(true)
+
+  zone    StorageZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  bins    StorageBin[]
+
+  @@index([zoneId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+/// Storage bin / location — the most granular storage address.
+model StorageBin {
+  id          String   @id @default(uuid())
+  shelfId     String
+  code        String   @unique
+  nameAr      String?
+  nameEn      String?
+  capacityQty Decimal? @db.Decimal(18, 4) // optional max base units
+  isActive    Boolean  @default(true)
+
+  shelf   StorageShelf @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  stocks  StockBalance[] // balances can reference a specific bin
+  /// Transfer lines where this bin is the destination.
+  transferLines StockTransferLine[] @relation("StockTransferToBin")
+  /// Receipt lines where goods are placed in this bin.
+  receiptLines GoodsReceiptLine[] @relation("GoodsReceiptToBin")
+  /// Issue lines where goods are taken from this bin.
+  issueLines GoodsIssueLine[] @relation("GoodsIssueFromBin")
+
+  @@index([shelfId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -526,14 +617,19 @@ model Warehouse {
 model StockBalance {
   warehouseId String
   productId   String
+  /// Optional granular storage location within the warehouse.
+  binId       String?
   /// In BASE units. A CHECK (quantity >= 0) constraint is added by prisma/sql/constraints.sql.
   quantity    Decimal @default(0) @db.Decimal(18, 4)
 
   warehouse Warehouse @relation(fields: [warehouseId], references: [id])
   product   Product   @relation(fields: [productId], references: [id])
+  bin       StorageBin? @relation(fields: [binId], references: [id])
 
   @@id([warehouseId, productId])
+  @@unique([warehouseId, productId, binId])
   @@index([productId])
+  @@index([binId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -603,7 +699,15 @@ model StockMovement {
 }
 
 enum TransferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PREPARING
+  IN_TRANSIT
+  PARTIALLY_RECEIVED
   COMPLETED
+  REJECTED
+  CANCELLED
 }
 
 model StockTransfer {
@@ -612,30 +716,198 @@ model StockTransfer {
   fromWarehouseId String
   toWarehouseId   String
   transferDate    DateTime       @db.Date
-  status          TransferStatus @default(COMPLETED)
+  status          TransferStatus @default(DRAFT)
+  /// Reason for rejection or cancellation (mandatory when status is REJECTED or CANCELLED).
+  cancelReason    String?
+  /// User who approved the transfer.
+  approvedById    String?
+  approvedAt      DateTime?
+  /// Date when goods were actually received at destination.
+  receivedAt      DateTime?
   note            String?
   idempotencyKey  String?        @unique
   createdById     String?
   createdAt       DateTime       @default(now())
 
-  from  Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
-  to    Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
-  lines StockTransferLine[]
+  from      Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+  to        Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id])
+  approvedBy User?             @relation("StockTransferApprovedBy", fields: [approvedById], references: [id])
+  lines     StockTransferLine[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@index([status])
 }
 
 model StockTransferLine {
   id         String  @id @default(uuid())
   transferId String
   productId  String
+  /// Batch/lot number being transferred (preserved from source layer).
+  batchNo    String?
+  /// Expiry date of the batch being transferred.
+  expiryDate DateTime? @db.Date
   quantity   Decimal @db.Decimal(18, 4) // base units
+  /// Quantity actually shipped (may differ from requested quantity).
+  shippedQty Decimal?  @db.Decimal(18, 4)
+  /// Quantity actually received at destination (may differ from shipped qty).
+  receivedQty Decimal? @db.Decimal(18, 4)
   unitCost   Decimal @db.Decimal(18, 4)
+  /// Storage bin at destination where goods are placed.
+  toBinId    String?
 
   transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
   product  Product       @relation(fields: [productId], references: [id])
+  toBin    StorageBin?   @relation("StockTransferToBin", fields: [toBinId], references: [id])
 
   @@index([transferId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+enum GoodsDocStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  POSTED
+  CANCELLED
+  REJECTED
+}
+
+enum GoodsDocKind {
+  RECEIPT
+  ISSUE
+}
+
+enum GoodsDocSource {
+  PURCHASE       // receipt from supplier
+  PURCHASE_RETURN // receipt of damaged/returned goods
+  TRANSFER_IN     // receipt from another warehouse (transfer)
+  TRANSFER_OUT    // issue to another warehouse (transfer)
+  SALE            // issue to customer
+  SALE_RETURN     // receipt of returned goods from customer
+  INTERNAL_USE    // issue for internal consumption
+  DAMAGED         // issue of damaged/expired goods
+  SAMPLE          // issue of samples or gifts
+  OPENING         // opening stock
+  ADJUSTMENT      // stock count adjustment
+}
+
+/// Goods receipt document — independent of purchase invoices. Supports draft → approval → posting workflow.
+model GoodsReceipt {
+  id          String          @id @default(uuid())
+  number      Int             @unique @default(autoincrement())
+  kind        GoodsDocKind    @default(RECEIPT)
+  source      GoodsDocSource
+  sourceId    String?         // reference to purchase order, transfer, etc.
+  warehouseId String
+  receiptDate DateTime        @db.Date
+  status      GoodsDocStatus  @default(DRAFT)
+  /// Mandatory reason for cancellation or rejection.
+  cancelReason String?
+  approvedById String?
+  approvedAt   DateTime?
+  postedById   String?
+  postedAt     DateTime?
+  journalEntryId String?
+  idempotencyKey String?     @unique
+  note         String?
+  createdById  String?
+  createdAt    DateTime      @default(now())
+
+  warehouse Warehouse @relation("WarehouseReceipts", fields: [warehouseId], references: [id])
+  approvedBy User?   @relation("GoodsReceiptApprovedBy", fields: [approvedById], references: [id])
+  postedBy   User?   @relation("GoodsReceiptPostedBy", fields: [postedById], references: [id])
+  lines     GoodsReceiptLine[]
+
+  @@index([warehouseId])
+  @@index([status])
+  @@index([source, sourceId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+model GoodsReceiptLine {
+  id          String  @id @default(uuid())
+  receiptId   String
+  productId   String
+  /// Batch/lot number recorded on the inbound cost layer.
+  batchNo     String?
+  /// Expiry date recorded on the inbound cost layer.
+  expiryDate  DateTime? @db.Date
+  unitId      String? // entered unit (defaults to base unit)
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4) // converted to base units
+  unitCost    Decimal @db.Decimal(18, 4) // cost per base unit
+  /// Storage bin where goods are placed.
+  binId       String?
+
+  receipt GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  product Product   @relation("GoodsReceiptProduct", fields: [productId], references: [id])
+  unit    Unit?     @relation("GoodsReceiptUnit", fields: [unitId], references: [id])
+  bin     StorageBin? @relation("GoodsReceiptToBin", fields: [binId], references: [id])
+
+  @@index([receiptId])
+  @@index([productId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+/// Goods issue document — independent of sales invoices. Supports draft → approval → posting workflow.
+model GoodsIssue {
+  id          String          @id @default(uuid())
+  number      Int             @unique @default(autoincrement())
+  kind        GoodsDocKind    @default(ISSUE)
+  source      GoodsDocSource
+  sourceId    String?         // reference to sales order, transfer, etc.
+  warehouseId String
+  issueDate   DateTime        @db.Date
+  status      GoodsDocStatus  @default(DRAFT)
+  /// Mandatory reason for cancellation or rejection.
+  cancelReason String?
+  approvedById String?
+  approvedAt   DateTime?
+  postedById   String?
+  postedAt     DateTime?
+  journalEntryId String?
+  idempotencyKey String?     @unique
+  note         String?
+  createdById  String?
+  createdAt    DateTime      @default(now())
+
+  warehouse Warehouse @relation("WarehouseIssues", fields: [warehouseId], references: [id])
+  approvedBy User?   @relation("GoodsIssueApprovedBy", fields: [approvedById], references: [id])
+  postedBy   User?   @relation("GoodsIssuePostedBy", fields: [postedById], references: [id])
+  lines     GoodsIssueLine[]
+
+  @@index([warehouseId])
+  @@index([status])
+  @@index([source, sourceId])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([organizationId])
+}
+
+model GoodsIssueLine {
+  id          String  @id @default(uuid())
+  issueId     String
+  productId   String
+  /// Batch/lot number being issued (FEFO/FIFO selection).
+  batchNo     String?
+  /// Expiry date of the batch being issued.
+  expiryDate  DateTime? @db.Date
+  unitId      String? // entered unit (defaults to base unit)
+  enteredQty  Decimal @db.Decimal(18, 4)
+  baseQty     Decimal @db.Decimal(18, 4) // converted to base units
+  unitCost    Decimal @db.Decimal(18, 4) // cost per base unit at issue time
+  /// Storage bin goods are taken from.
+  fromBinId   String?
+
+  issue GoodsIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  product Product   @relation("GoodsIssueProduct", fields: [productId], references: [id])
+  unit    Unit?     @relation("GoodsIssueUnit", fields: [unitId], references: [id])
+  fromBin StorageBin? @relation("GoodsIssueFromBin", fields: [fromBinId], references: [id])
+
+  @@index([issueId])
+  @@index([productId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
@@ -1417,7 +1689,7 @@ enum StockCountStatus {
   CANCELLED
 }
 
-/// A physical inventory count (جرد). Approving it books the differences as stock adjustments.
+/// A physical inventory count (Ø¬Ø±Ø¯). Approving it books the differences as stock adjustments.
 model StockCount {
   id           String           @id @default(uuid())
   number       Int              @unique @default(autoincrement())
@@ -1519,7 +1791,7 @@ enum SalesOrderStatus {
   CANCELLED
 }
 
-/// A quotation (عرض سعر) or sales order (أمر بيع). It never moves stock or money: goods leave through a
+/// A quotation (Ø¹Ø±Ø¶ Ø³Ø¹Ø±) or sales order (Ø£Ù…Ø± Ø¨ÙŠØ¹). It never moves stock or money: goods leave through a
 /// sales invoice that references the ORDER, and the invoiced quantity is derived from those posted invoices.
 model SalesOrder {
   id          String           @id @default(uuid())
@@ -1724,3 +1996,4 @@ model Budget {
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
+
