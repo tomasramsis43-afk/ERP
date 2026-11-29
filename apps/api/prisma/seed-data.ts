@@ -31,7 +31,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...crud('reports', ['view']),
     ...crud('branches', ['view']),
     ...crud('cheques'),
-    ...crud('finance', ['view', 'create', 'update', 'approve', 'post', 'cancel', 'export', 'reverse']),
+    ...crud('finance', ['view', 'create', 'update', 'approve', 'post', 'cancel', 'export', 'reverse', 'close_period']),
     ...crud('treasury', ['review', 'post', 'reverse']),
     ...crud('banks', ['reconcile', 'post']),
     ...crud('cheques', ['deposit', 'clear', 'bounce']),

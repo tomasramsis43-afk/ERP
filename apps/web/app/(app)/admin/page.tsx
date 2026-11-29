@@ -554,7 +554,7 @@ function PeriodsTab() {
     if (!ok) return;
     setBusy(true); setFerr(null);
     try {
-      await patch(`fiscal-periods/${id}`, { status: 'CLOSED' });
+      await post(`fiscal-periods/${id}/close`, {});
       toast.success(tr('تم إغلاق الفترة', 'Period closed'));
       reload();
     } catch (err) { setFerr((err as Error).message); }

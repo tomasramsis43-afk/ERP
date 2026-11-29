@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { assertCanManageRole, assertCanSetPermissions, isSystemAdmin } from '../../common/access-control';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { YEAR_END_SOURCE } from '../accounting/year-end/year-end.service';
 import { AuditService } from '../audit/audit.service';
 
 export interface SettingInput {
@@ -90,26 +91,50 @@ export class AdminService {
     return period;
   }
 
-  async updatePeriod(id: string, dto: { name?: string; status?: 'OPEN' | 'CLOSED' }, actorId: string) {
+  /** Renaming only. Opening and closing are dedicated, separately permissioned actions (see closePeriod / reopenPeriod). */
+  async updatePeriod(id: string, dto: { name?: string }, actorId: string) {
     const existing = await this.prisma.fiscalPeriod.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Fiscal period not found');
-    if (dto.status === 'CLOSED' && existing.status !== 'CLOSED') {
-      const drafts = await this.prisma.journalEntry.count({ where: { periodId: id, status: 'DRAFT' } });
-      if (drafts) throw new ConflictException(`Post or delete the ${drafts} draft entries in this period first`);
-    }
-    const period = await this.prisma.fiscalPeriod.update({
-      where: { id },
-      data: { ...(dto.name ? { name: dto.name } : {}), ...(dto.status ? { status: dto.status } : {}) },
-    });
-    await this.audit.record({
-      userId: actorId,
-      action: 'UPDATE',
-      entity: 'FiscalPeriod',
-      entityId: id,
-      oldData: { name: existing.name, status: existing.status },
-      newData: { name: period.name, status: period.status },
-    });
+    const period = await this.prisma.fiscalPeriod.update({ where: { id }, data: { ...(dto.name ? { name: dto.name } : {}) } });
+    await this.audit.record({ userId: actorId, action: 'UPDATE', entity: 'FiscalPeriod', entityId: id, oldData: { name: existing.name }, newData: { name: period.name } });
     return period;
+  }
+
+  async closePeriod(id: string, actorId: string) {
+    const existing = await this.prisma.fiscalPeriod.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Fiscal period not found');
+    if (existing.status === 'CLOSED') throw new ConflictException('The fiscal period is already closed');
+    const drafts = await this.prisma.journalEntry.count({ where: { periodId: id, status: 'DRAFT' } });
+    if (drafts) throw new ConflictException(`Post or delete the ${drafts} draft entries in this period first`);
+    // Conditional update: two concurrent closes cannot both succeed.
+    const r = await this.prisma.fiscalPeriod.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'CLOSED', closedAt: new Date(), closedById: actorId } });
+    if (r.count === 0) throw new ConflictException('The fiscal period is already closed');
+    await this.audit.record({ userId: actorId, action: 'CLOSE_PERIOD', entity: 'FiscalPeriod', entityId: id, oldData: { status: 'OPEN' }, newData: { status: 'CLOSED' } });
+    return this.prisma.fiscalPeriod.findUniqueOrThrow({ where: { id } });
+  }
+
+  /**
+   * Reopening a closed period is an exception, not a routine edit: it needs its own permission, a written reason,
+   * and is refused while the year-end closing entries of the period stand, because reopening would let new postings
+   * change figures that were already transferred to retained earnings. Reverse those entries first.
+   */
+  async reopenPeriod(id: string, reason: string, actorId: string) {
+    const existing = await this.prisma.fiscalPeriod.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Fiscal period not found');
+    if (existing.status !== 'CLOSED') throw new ConflictException('The fiscal period is not closed');
+    const text = reason.trim();
+    if (text.length < 10) throw new BadRequestException('A reopen reason of at least 10 characters is required');
+    const standing = await this.prisma.journalEntry.count({
+      where: { source: YEAR_END_SOURCE, sourceId: id, status: 'POSTED', reversal: { is: null } },
+    });
+    if (standing) throw new ConflictException('Reverse the year-end closing entries of this period before reopening it');
+    const r = await this.prisma.fiscalPeriod.updateMany({
+      where: { id, status: 'CLOSED' },
+      data: { status: 'OPEN', reopenedAt: new Date(), reopenedById: actorId, reopenReason: text },
+    });
+    if (r.count === 0) throw new ConflictException('The fiscal period is not closed');
+    await this.audit.record({ userId: actorId, action: 'REOPEN_PERIOD', entity: 'FiscalPeriod', entityId: id, oldData: { status: 'CLOSED' }, newData: { status: 'OPEN', reason: text } });
+    return this.prisma.fiscalPeriod.findUniqueOrThrow({ where: { id } });
   }
 
   // ---- roles & permissions ---------------------------------------------

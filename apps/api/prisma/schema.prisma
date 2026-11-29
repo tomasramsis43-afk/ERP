@@ -200,6 +200,13 @@ model FiscalPeriod {
   startDate      DateTime     @db.Date
   endDate        DateTime     @db.Date
   status         PeriodStatus @default(OPEN)
+  /// Who closed the period and when; kept after a reopen so the history of the last close stays visible.
+  closedAt       DateTime?
+  closedById     String?
+  /// Reopening is exceptional: who, when and why are mandatory and also written to the audit log.
+  reopenedAt     DateTime?
+  reopenedById   String?
+  reopenReason   String?
 
   entries JournalEntry[]
 

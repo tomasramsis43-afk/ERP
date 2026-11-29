@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsDefined, IsIn, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDefined, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AnyAuthenticated, AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { AdminService, SettingInput } from './admin.service';
@@ -35,9 +35,11 @@ class CreatePeriodBody {
 class UpdatePeriodBody {
   @IsOptional() @IsString() @MinLength(3) @MaxLength(60)
   name?: string;
+}
 
-  @IsOptional() @IsIn(['OPEN', 'CLOSED'])
-  status?: 'OPEN' | 'CLOSED';
+class ReopenPeriodBody {
+  @IsString() @MinLength(10) @MaxLength(500)
+  reason!: string;
 }
 
 class RoleBody {
@@ -109,6 +111,18 @@ export class AdminController {
   @RequirePermissions('accounting:approve')
   updatePeriod(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdatePeriodBody, @CurrentUser() u: AuthUser) {
     return this.admin.updatePeriod(id, body, u.id);
+  }
+
+  @Post('fiscal-periods/:id/close')
+  @RequirePermissions('accounting:approve', 'finance:close_period')
+  closePeriod(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.admin.closePeriod(id, u.id);
+  }
+
+  @Post('fiscal-periods/:id/reopen')
+  @RequirePermissions('accounting:approve', 'finance:reopen_period')
+  reopenPeriod(@Param('id', ParseUUIDPipe) id: string, @Body() body: ReopenPeriodBody, @CurrentUser() u: AuthUser) {
+    return this.admin.reopenPeriod(id, body.reason, u.id);
   }
 
   // ---- roles & permissions ---------------------------------------------

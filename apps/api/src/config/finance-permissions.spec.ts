@@ -24,6 +24,12 @@ describe('financial permissions', () => {
     expect(accountant).not.toContain('finance:reopen_period');
   });
 
+  it('lets accountants close a fiscal period but only managers and administrators reopen one', () => {
+    expect(ROLE_PERMISSIONS.ACCOUNTANT).toContain('finance:close_period');
+    expect(ROLE_PERMISSIONS.GENERAL_MANAGER).toContain('finance:reopen_period');
+    expect(ROLE_PERMISSIONS.SYSTEM_ADMIN).toContain('finance:reopen_period');
+  });
+
   it('gives the system administrator every financial permission', () => {
     const codes = allPermissionCodes();
     expect(codes.every((code) => ROLE_PERMISSIONS.SYSTEM_ADMIN.includes(code))).toBe(true);
