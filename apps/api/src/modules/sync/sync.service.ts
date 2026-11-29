@@ -9,6 +9,7 @@ import { VouchersService } from '../treasury/vouchers.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { PushDto, SyncOperationDto } from './dto/sync.dto';
 import { RepContext, SyncHandlers } from './sync-handlers';
+import { missingPermission } from './sync-permissions';
 
 export type OpOutcome =
   | { opId: string; status: 'APPLIED' | 'DUPLICATE'; resultId: string | null }
@@ -63,6 +64,9 @@ export class SyncService {
         ? { opId: op.opId, status: 'DUPLICATE', resultId: seen.resultId }
         : { opId: op.opId, status: 'REJECTED', error: seen.error ?? 'Rejected' };
     }
+    // Not remembered: if an administrator grants the permission later, the same opId can be retried and will apply.
+    const missing = missingPermission(op.type, user.permissions);
+    if (missing) return { opId: op.opId, status: 'REJECTED', error: `Missing permission: ${missing}` };
     try {
       const resultId = await this.handlers.run(op.type, op.opId, op.payload, rep, user);
       await this.remember(op, deviceId, user.id, { status: 'APPLIED', resultId });

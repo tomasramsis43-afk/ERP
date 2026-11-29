@@ -16,6 +16,7 @@ function build(
       findUnique: jest.fn().mockResolvedValue(user),
       update: jest.fn().mockResolvedValue({}),
     },
+    passwordResetToken: { create: jest.fn().mockResolvedValue({}) },
     refreshToken: {
       create: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn().mockResolvedValue(storedToken ?? null),
@@ -98,5 +99,32 @@ describe('AuthService', () => {
   it('rejects a revoked refresh token', async () => {
     const { service } = build(null, { id: 't', userId: 'u1', revokedAt: new Date(), expiresAt: new Date(Date.now() + 1e6) });
     await expect(service.refresh('x'.repeat(30), {})).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('forgot-password returns nothing, creates no token and audits the request for any email', async () => {
+    const known = build({ id: 'u1', email: 'a@x.com', isActive: true });
+    await expect(known.service.forgotPassword('A@x.com')).resolves.toBeUndefined();
+    expect(known.prisma.passwordResetToken.create).not.toHaveBeenCalled();
+    expect(known.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'FORGOT_PASSWORD_REQUEST', userId: 'u1' }));
+
+    const unknown = build(null);
+    await expect(unknown.service.forgotPassword('nobody@x.com')).resolves.toBeUndefined();
+    expect(unknown.prisma.passwordResetToken.create).not.toHaveBeenCalled();
+  });
+
+  it('an administrator can issue a one-hour reset token, which is audited with the actor', async () => {
+    const { service, prisma, audit } = build({ id: 'u2', email: 'b@x.com', isActive: true });
+    const actor = { id: 'admin1', email: 'admin@x.com', roles: [], permissions: ['users:update'], branchId: null, organizationId: null };
+    const res = await service.issueResetToken('u2', actor);
+    expect(res.token.length).toBeGreaterThanOrEqual(40);
+    expect(res.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(prisma.passwordResetToken.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'u2', token: res.token }) });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'RESET_TOKEN_ISSUED', userId: 'admin1', entityId: 'u2' }));
+  });
+
+  it('refuses to issue a reset token for a missing or inactive user', async () => {
+    const actor = { id: 'admin1', email: 'admin@x.com', roles: [], permissions: ['users:update'], branchId: null, organizationId: null };
+    await expect(build(null).service.issueResetToken('x', actor)).rejects.toThrow('User not found');
+    await expect(build({ id: 'u3', isActive: false }).service.issueResetToken('u3', actor)).rejects.toThrow('User not found');
   });
 });

@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { AnyAuthenticated, AuthUser, CurrentUser, Public } from '../../common/decorators/auth.decorators';
+import { AnyAuthenticated, AuthUser, CurrentUser, Public, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { ForgotPasswordDto, LoginDto, RefreshDto, ResetPasswordDto } from './dto/auth.dto';
 import { AuthService, ClientInfo } from './auth.service';
 
@@ -42,8 +42,18 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('forgot-password')
   @HttpCode(200)
-  async forgotPassword(@Body() dto: ForgotPasswordDto) {
-    return this.auth.forgotPassword(dto.email);
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    await this.auth.forgotPassword(dto.email, clientInfo(req));
+    // Identical response for existing and unknown accounts; the token is never returned to an anonymous caller.
+    return { ok: true };
+  }
+
+  @ApiBearerAuth()
+  @RequirePermissions('users:update')
+  @Post('users/:id/reset-token')
+  @HttpCode(200)
+  issueResetToken(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser, @Req() req: Request) {
+    return this.auth.issueResetToken(id, actor, clientInfo(req));
   }
 
   @Public()

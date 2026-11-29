@@ -112,16 +112,39 @@ export class AuthService {
     });
   }
 
-  /** Generates a password-reset token (valid 1 hour). Email delivery is external. */
-  async forgotPassword(email: string): Promise<{ token: string; expiresAt: Date }> {
+  /**
+   * Public "forgot password" request. It never returns a token and never reveals whether the account exists:
+   * a reset token returned to an anonymous caller would let anyone who knows an email take over that account.
+   * Delivery by email/SMS is not integrated, so the request is only audited; an administrator issues the token
+   * with {@link issueResetToken}.
+   */
+  async forgotPassword(email: string, client: ClientInfo = {}): Promise<void> {
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
-    if (!user || !user.isActive) {
-      return { token: '', expiresAt: new Date(Date.now() + 3600_000) };
-    }
+    await this.audit.record({
+      userId: user?.id ?? null,
+      action: 'FORGOT_PASSWORD_REQUEST',
+      entity: 'User',
+      entityId: user?.id ?? null,
+      newData: { email: email.toLowerCase() },
+      ...client,
+    });
+  }
+
+  /** Administrator-issued, single-use reset token (valid 1 hour) for another user; audited with the actor. */
+  async issueResetToken(userId: string, actor: AuthUser, client: ClientInfo = {}): Promise<{ token: string; expiresAt: Date }> {
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: userId } }));
+    if (!user || !user.isActive) throw new BadRequestException('User not found');
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 3600_000);
     await this.prisma.passwordResetToken.create({ data: { userId: user.id, token, expiresAt } });
-    await this.audit.record({ userId: user.id, action: 'FORGOT_PASSWORD', entity: 'User', entityId: user.id });
+    await this.audit.record({
+      userId: actor.id,
+      action: 'RESET_TOKEN_ISSUED',
+      entity: 'User',
+      entityId: user.id,
+      newData: { targetUserId: user.id, expiresAt: expiresAt.toISOString() },
+      ...client,
+    });
     return { token, expiresAt };
   }
 
