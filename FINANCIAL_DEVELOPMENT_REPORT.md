@@ -132,17 +132,25 @@ Executed locally on 2026-11-29 with test JWT secrets and a stub `DATABASE_URL` w
 | `npm run lint` (all 5 workspaces) | PASS |
 | `npm run build` (API, web, mobile, engine, shared) | PASS — Next.js generated 42 pages |
 | `npm test` | API 29/56 suites passed (109 tests), 27 DB-backed suites skipped; mobile 16 suites/85 tests; web 3/11; engine 2/11 |
-| `git ls-remote origin refs/pull/40/head` | `0d2394e` — matches local head |
+| `git ls-remote origin refs/pull/40/head` | `c003fa3` — matches local head |
 
 The 27 skipped API suites require PostgreSQL. No local Docker daemon, `psql`, `pg_ctl` or server is installed;
 CI supplies PostgreSQL 16 and is the authority for those suites. Skips are reported rather than hidden.
 
 ## 4. Production deployment status
 
-The last reported Render/Neon deploy failed before application start with P3009 because `0026_tenant_isolation`
-was recorded as failed. The corrected migration is idempotent and the recovery script is fixed on this branch
-(`ec16f20`), but a new deploy from the branch head is still required. Until that deploy succeeds, the production
-schema remains at its previous state. No direct SQL, seed reset or production mutation was run from this workspace.
+The repeated Render/Neon deploy logs still show P3009 on `0026_tenant_isolation`. They are **not** running the
+PR branch: the logs report `26 migrations found`, while branch head `c003fa3` contains 27 migrations plus
+`0027_ledger_guards`, and the deployed recovery output is still the old `migration history not present yet
+(fresh database)` message. Remote refs confirm `main` remains at `4a047db` and
+`refs/pull/40/head` remains at `c003fa3`; `render.yaml` has `autoDeploy: true` with no branch override, so the
+Blueprint service is tracking `main`. The corrected migration and recovery script are therefore present only in
+PR #40.
+
+To recover, set the `erp-api` service branch in Render to `feature/complete-financial-management` (or merge PR
+#40 into `main`) and trigger a deploy. A successful start should log `27 migrations found` and should not print
+the old fresh-database message. Set `erp-web` to the same branch as well if the UI fixes in the PR are required.
+No direct SQL, seed reset or production mutation was run from this workspace.
 
 ## 5. Residual risks and owner decisions
 

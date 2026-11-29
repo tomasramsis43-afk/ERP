@@ -2,7 +2,7 @@
 
 Status values: **complete**, **partial**, **incomplete**, **needs decision**, **needs extra testing**.
 A module is never marked complete only because a UI screen exists: backend enforcement and tests are required.
-Last updated after commit `0d2394e` on `feature/complete-financial-management` (PR #40).
+Last updated after commit `c003fa3` on `feature/complete-financial-management` (PR #40).
 
 | Module | Status | Evidence / remaining gap |
 |---|---|---|
@@ -42,11 +42,13 @@ Last updated after commit `0d2394e` on `feature/complete-financial-management` (
 
 ## Production deployment note
 
-Render/Neon was blocked by P3009 on `0026_tenant_isolation`. Root cause: the recovery script queried a
+Render/Neon is still blocked by P3009 on `0026_tenant_isolation`. Root cause: the recovery script queried a
 non-existent `success` column in `_prisma_migrations` and misclassified that error as a fresh database.
-Fixed in `ec16f20` (existence check via `to_regclass`, correct failed-state detection, unit test).
-A fresh deploy from the branch head is required before the corrected migration can be applied; no direct
-production database mutation was performed from this workspace.
+Fixed in `ec16f20` (existence check via `to_regclass`, correct failed-state detection, unit test), but the
+latest logs still show the old message and `26 migrations found`, which proves Render is deploying `main`
+(`4a047db`), not PR #40 (`c003fa3`, 27 migrations). Point the `erp-api` service at the feature branch or merge
+the PR, then redeploy; a correct start should report `27 migrations found`. No direct production database
+mutation was performed from this workspace.
 
 ## Decisions requiring owner input
 
