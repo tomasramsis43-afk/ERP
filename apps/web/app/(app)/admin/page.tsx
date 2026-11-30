@@ -170,7 +170,7 @@ function CompanyTab() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <input ref={logoInput} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickLogo} />
                 {form.logo ? (
-                  <img src={form.logo} alt="logo" style={{ maxHeight: 56, maxWidth: 160, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 8, padding: 4, background: '#fff' }} />
+                  <img src={form.logo} alt="logo" style={{ maxHeight: 56, maxWidth: 160, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 8, padding: 4, background: '#fff' }} />
                 ) : (
                   <span className="muted">{tr('لا يوجد شعار', 'No logo')}</span>
                 )}

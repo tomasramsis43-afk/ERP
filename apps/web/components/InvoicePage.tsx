@@ -571,7 +571,7 @@ function InvoiceForm({
           ) : null}
 
           <Field label={tr('الضريبة (VAT)', 'VAT')} className="col-3">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 8, cursor: 'pointer', background: 'var(--surface)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 8, cursor: 'pointer', background: 'var(--card)' }}>
               <input type="checkbox" checked={applyVat} onChange={(e) => setApplyVat(e.target.checked)} />
               <span>{tr(`تطبيق ضريبة ${(vatRate * 100).toFixed(0)}%`, `Apply ${(vatRate * 100).toFixed(0)}% VAT`)}</span>
             </label>

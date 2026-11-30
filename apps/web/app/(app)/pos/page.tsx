@@ -214,12 +214,12 @@ export default function PosPage() {
           </div>
           {searching ? <Loading /> : null}
           {results.length > 0 ? (
-            <div style={{ maxHeight: 260, overflow: 'auto', borderTop: '1px solid var(--border)' }}>
+            <div style={{ maxHeight: 260, overflow: 'auto', borderTop: '1px solid var(--line)' }}>
               {results.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => addToCart(p)}
-                  style={{ display: 'flex', width: '100%', justifyContent: 'space-between', padding: '8px 12px', border: 0, borderBottom: '1px solid var(--border)', background: 'transparent', cursor: 'pointer', textAlign: 'start' }}
+                  style={{ display: 'flex', width: '100%', justifyContent: 'space-between', padding: '8px 12px', border: 0, borderBottom: '1px solid var(--line)', background: 'transparent', cursor: 'pointer', textAlign: 'start' }}
                 >
                   <span><span className="tree-code" style={{ marginInlineEnd: 6 }}>{p.code}</span>{nameOf(p)}</span>
                   <Money value={priceList === 'WHOLESALE' ? p.wholesalePrice : p.retailPrice} />

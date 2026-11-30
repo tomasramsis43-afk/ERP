@@ -57,7 +57,7 @@ export default function YearEndPage() {
         sub={tr('إقفال الإيرادات والمصروفات في الأرباح والخسائر ثم ترحيلها إلى الأرباح المرحلة', 'Close revenue and expenses into profit and loss, then into retained earnings')}
       />
       <Card>
-        <div className="toolbar" style={{ padding: '12px 16px 0' }}>
+        <div className="form-grid" style={{ padding: '12px 16px 0' }}>
           <Field label={tr('الفترة المحاسبية', 'Fiscal period')} className="col-4">
             <Select value={periodId} onChange={(e) => setPeriodId(e.target.value)}>
               {(periods.data ?? []).map((p) => (
