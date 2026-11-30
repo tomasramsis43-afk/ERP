@@ -28,7 +28,7 @@ jobs:
           out=$(eas init --non-interactive --force 2>&1); code=$?
           echo "$out"
           msg=$(printf '%s' "$out" | tr -d '\033' | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-1500)
-          echo "::error title=eas-init (exit $code)::${msg:-no output}"
+          echo "::notice title=eas-init (exit $code)::${msg:-no output}"
           exit $code
       - name: Print project ID
         working-directory: apps/mobile
