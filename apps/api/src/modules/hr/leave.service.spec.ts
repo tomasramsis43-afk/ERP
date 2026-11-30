@@ -42,6 +42,37 @@ describe('LeaveService', () => {
     expect(tx.attendance.upsert).not.toHaveBeenCalled();
   });
 
+  it('does not count the leave being approved twice against annual entitlement', async () => {
+    const annualLeave = { ...pendingLeave, type: 'ANNUAL' };
+    const tx = {
+      leaveRequest: {
+        findUnique: jest.fn().mockResolvedValueOnce(annualLeave).mockResolvedValueOnce({ ...annualLeave, status: 'APPROVED' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { days: 20 } }),
+      },
+      payrollRun: { findMany: jest.fn().mockResolvedValue([]) },
+      attendance: { upsert: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)),
+      setting: { findFirst: jest.fn().mockResolvedValue({ value: 21 }) },
+    };
+    const service = new LeaveService(prisma as never, {} as never);
+
+    await expect(service.decide('leave-1', true, 'manager-1')).resolves.toMatchObject({ status: 'APPROVED' });
+    expect(tx.leaveRequest.aggregate).toHaveBeenCalledWith({
+      where: {
+        id: { not: 'leave-1' },
+        employeeId: 'employee-1',
+        type: 'ANNUAL',
+        status: 'APPROVED',
+        fromDate: { gte: new Date('2026-01-01T00:00:00.000Z'), lte: new Date('2026-12-31T00:00:00.000Z') },
+      },
+      _sum: { days: true },
+    });
+    expect(tx.attendance.upsert).toHaveBeenCalledTimes(1);
+  });
+
   it('allows only one concurrent decision of a pending leave request', async () => {
     const tx = {
       leaveRequest: {
