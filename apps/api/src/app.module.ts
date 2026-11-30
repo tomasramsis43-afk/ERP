@@ -73,9 +73,8 @@ import { UsersModule } from './modules/users/users.module';
   controllers: [HealthController],
   providers: [
     // Order matters: pre-auth limits (IP/account/connection) -> authenticate -> per-user/device/concurrency
-    // limits -> permission guard (which explicitly resolves resource scope before checking permissions).
-    // ResourceScopeGuard must precede PermissionsGuard so an out-of-scope id answers 404,
-    // never "403" from a missing module permission (and never leaks that the id exists).
+    // limits -> permission guard. PermissionsGuard explicitly resolves resource scope before
+    // checking permissions, so out-of-scope ids answer 404 without leaking record existence.
     { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
