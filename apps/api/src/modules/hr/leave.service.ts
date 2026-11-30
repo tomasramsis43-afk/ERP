@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
+import { runOrganizationScope } from '../../database/tenant-context';
 import { toDate } from '../accounting/dto/journal.dto';
 import { AuditService } from '../audit/audit.service';
 import { RequestLeaveDto } from './dto/hr.dto';
@@ -62,6 +63,12 @@ export class LeaveService {
       const leave = await tx.leaveRequest.findUnique({ where: { id } });
       if (!leave) throw new NotFoundException('Leave request not found');
       if (leave.status !== 'PENDING') throw new ConflictException('Request was already decided');
+      const decision = await tx.leaveRequest.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: actorId, decidedAt: new Date() },
+      });
+      if (decision.count !== 1) throw new ConflictException('Request was already decided');
+
       if (approve) {
         if (leave.type === 'ANNUAL') {
           const used = await tx.leaveRequest.aggregate({
@@ -70,7 +77,7 @@ export class LeaveService {
           });
           if ((used._sum.days ?? 0) + leave.days > (await this.entitlement())) throw new BadRequestException('Annual leave balance exhausted');
         }
-        const closed = await tx.payrollRun.findMany({ select: { period: true } });
+        const closed = await runOrganizationScope(() => tx.payrollRun.findMany({ select: { period: true } }));
         for (let i = 0; i < leave.days; i++) {
           const date = new Date(leave.fromDate.getTime() + i * DAY);
           if (closed.some((c) => c.period === date.toISOString().slice(0, 7))) throw new BadRequestException('Leave touches a month whose payroll is already posted');
@@ -81,10 +88,9 @@ export class LeaveService {
           });
         }
       }
-      return tx.leaveRequest.update({
-        where: { id },
-        data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: actorId, decidedAt: new Date() },
-      });
+      const updated = await tx.leaveRequest.findUnique({ where: { id } });
+      if (!updated) throw new NotFoundException('Leave request not found');
+      return updated;
     });
     await this.audit.record({ userId: actorId, action: approve ? 'APPROVE' : 'REJECT', entity: 'LeaveRequest', entityId: id });
     return result;
