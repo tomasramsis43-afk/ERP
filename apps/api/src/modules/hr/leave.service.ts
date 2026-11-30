@@ -68,7 +68,7 @@ export class LeaveService {
         data: { employeeId: dto.employeeId, type: dto.type, fromDate: from, toDate: to, days, reason: dto.reason },
       });
     });
-    await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'LeaveRequest', entityId: leave.id, newData: { days, type: dto.type } });
+    await withOrganizationScope(leave.organizationId, () => this.audit.record({ userId: actorId, action: 'CREATE', entity: 'LeaveRequest', entityId: leave.id, newData: { days, type: dto.type } }));
     return leave;
   }
 
@@ -124,7 +124,7 @@ export class LeaveService {
         data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: actorId, decidedAt: new Date() },
       });
     });
-    await this.audit.record({ userId: actorId, action: approve ? 'APPROVE' : 'REJECT', entity: 'LeaveRequest', entityId: id });
+    await withOrganizationScope(result.organizationId, () => this.audit.record({ userId: actorId, action: approve ? 'APPROVE' : 'REJECT', entity: 'LeaveRequest', entityId: id }));
     return result;
   }
 
