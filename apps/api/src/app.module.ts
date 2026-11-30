@@ -79,8 +79,10 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
-    { provide: APP_GUARD, useClass: ResourceScopeGuard },
+    // Nest resolves these APP_GUARD multi-providers in reverse registration order.
+    // Register PermissionsGuard first so ResourceScopeGuard executes before authorization.
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: ResourceScopeGuard },
     // Request context wraps everything; tenant context must run after the guards so req.user is available.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestLoggingInterceptor },
