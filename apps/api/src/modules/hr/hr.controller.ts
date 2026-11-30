@@ -63,6 +63,7 @@ export class HrController {
   }
 
   @Patch('employees/:id')
+  @ScopeResource('Employee')
   @RequirePermissions('hr:update')
   updateEmployee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEmployeeDto, @CurrentUser() u: AuthUser) {
     return this.employees.update(id, dto, u.id);
@@ -89,6 +90,7 @@ export class HrController {
   }
 
   @Get('employees/:id/leave-balance')
+  @ScopeResource('Employee')
   @RequirePermissions('hr:view')
   balance(@Param('id', ParseUUIDPipe) id: string, @Query('year') year?: string) {
     return this.leave.balance(id, Number(year) || new Date().getUTCFullYear());
@@ -101,6 +103,7 @@ export class HrController {
   }
 
   @Post('leaves/:id/decide')
+  @ScopeResource('LeaveRequest')
   @RequirePermissions('hr:approve')
   decide(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DecideLeaveDto, @CurrentUser() u: AuthUser) {
     return this.leave.decide(id, dto.approve, u.id);
@@ -140,6 +143,7 @@ export class HrController {
   }
 
   @Post('payroll/:id/pay')
+  @ScopeResource('PayrollRun')
   @RequirePermissions('hr:approve', 'treasury:create')
   pay(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayPayrollDto, @CurrentUser() u: AuthUser) {
     return this.payroll.pay(id, dto, u.id);
@@ -147,12 +151,14 @@ export class HrController {
 
   // ---- Egyptian end-of-service ----
   @Post('employees/:id/end-of-service/preview')
+  @ScopeResource('Employee')
   @RequirePermissions('hr:view')
   previewEndOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServicePreviewDto) {
     return this.payroll.previewEndOfService(id, dto.terminationDate);
   }
 
   @Post('employees/:id/end-of-service')
+  @ScopeResource('Employee')
   @RequirePermissions('hr:approve', 'accounting:create')
   endOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServiceDto, @CurrentUser() u: AuthUser) {
     return this.payroll.endOfService(id, dto, u.id);
