@@ -10,9 +10,18 @@ function money(n: number) {
 async function main() {
   const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   const admin = await prisma.user.findFirstOrThrow({ where: { email: process.env.SEED_ADMIN_EMAIL?.toLowerCase() } });
-  const mainWarehouse = await prisma.warehouse.findFirstOrThrow({ where: { type: 'MAIN' } });
-  const units = await prisma.unit.findMany({ take: 5 });
-  if (units.length === 0) throw new Error('Run prisma:seed first');
+  const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  let mainWarehouse = await prisma.warehouse.findFirst({ where: { type: 'MAIN' } });
+  if (!mainWarehouse) {
+    mainWarehouse = await prisma.warehouse.create({
+      data: { code: 'MAIN-WH', nameAr: 'المخزن الرئيسي', nameEn: 'Main Warehouse', type: 'MAIN', organizationId: org.id, branchId: branch.id },
+    });
+  }
+  let units = await prisma.unit.findMany({ take: 5 });
+  if (units.length === 0) {
+    const u = await prisma.unit.create({ data: { code: 'PCS', nameAr: 'قطعة', nameEn: 'Piece', organizationId: org.id } });
+    units = [u];
+  }
   const baseUnit = units[0];
 
   const products: string[] = [];
