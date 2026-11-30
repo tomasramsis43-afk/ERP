@@ -77,7 +77,7 @@ function AttendanceTab() {
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [employeeId, setEmployeeId] = useState('');
   const employees = useApi<{ items: { id: string; code: string; nameAr: string }[] }>('hr/employees?pageSize=100');
-  const { data, error, loading, reload } = useApi<any[]>(`hr/attendance?period=${period}${employeeId ? `&employeeId=${employeeId}` : ''}`);
+  const { data, error, loading, reload } = useApi<any>(`hr/attendance?period=${period}${employeeId ? `&employeeId=${employeeId}` : ''}`);
   const [form, setForm] = useState({ employeeId: '', date: today(), status: 'PRESENT', checkIn: '', checkOut: '', note: '' });
   const [busy, setBusy] = useState(false);
   const [ferr, setFerr] = useState<string | null>(null);
@@ -139,7 +139,7 @@ function AttendanceTab() {
         {loading && !data ? <Loading /> : null}
         {data ? (
           <DataTable<any>
-            rows={data}
+            rows={data?.rows ?? []}
             rowKey={(r, i) => r.id ?? String(i)}
             columns={[
               { key: 'emp', header: tr('الموظف', 'Employee'), render: (r) => r.employee?.nameAr ?? r.employeeId },
