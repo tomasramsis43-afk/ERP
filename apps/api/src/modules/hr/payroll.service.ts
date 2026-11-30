@@ -27,6 +27,7 @@ export class PayrollService {
    * Repaying advances and posting the journal happen in one transaction with the run itself.
    */
   async run(period: string, actorId: string) {
+    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException('period must be YYYY-MM');
     const tenant = currentTenant();
     if (tenant?.branchId) throw new ForbiddenException('Payroll must be run at organization level, not from a branch-restricted session');
     if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before running payroll');
