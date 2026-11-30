@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, NotFoundException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../database/prisma.service';
 import { tenantStorage } from '../../database/tenant-context';
@@ -23,6 +23,8 @@ type ScopedRequest = {
  */
 @Injectable()
 export class ResourceScopeGuard implements CanActivate {
+  private readonly logger = new Logger('ResourceScopeGuard');
+
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
@@ -49,6 +51,18 @@ export class ResourceScopeGuard implements CanActivate {
     const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
 
     const found = await tenantStorage.run(ctx, () => this.findVisible(model, id));
+    this.logger.warn(JSON.stringify({
+      event: 'scope_probe',
+      url: (req as { url?: string }).url,
+      params: req.params,
+      model,
+      id,
+      roles: user.roles,
+      userBranchId: user.branchId,
+      userOrgId: user.organizationId,
+      ctx,
+      found: !!found,
+    }));
     if (!found) throw new NotFoundException('Resource not found');
     return true;
   }
