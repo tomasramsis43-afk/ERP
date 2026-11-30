@@ -11,7 +11,10 @@ export class OperationalSignals {
   private readonly http5xx = new SlidingWindowCounter();
   private readonly rateLimited = new SlidingWindowCounter();
   private readonly backgroundErrors = new SlidingWindowCounter();
+  private readonly externalFailures = new SlidingWindowCounter();
   private readonly rateLimitedByTier = new Map<string, number>();
+  private readonly externalFailuresByService = new Map<string, number>();
+  private readonly openCircuits = new Set<string>();
 
   recordHttp(status: number): void {
     this.http.add();
@@ -25,6 +28,21 @@ export class OperationalSignals {
 
   recordBackgroundError(): void {
     this.backgroundErrors.add();
+  }
+
+  /** A call to an external provider failed after retries (network error, timeout or 5xx). */
+  recordExternalFailure(service: string): void {
+    this.externalFailures.add();
+    this.externalFailuresByService.set(service, (this.externalFailuresByService.get(service) ?? 0) + 1);
+  }
+
+  setCircuit(service: string, open: boolean): void {
+    if (open) this.openCircuits.add(service);
+    else this.openCircuits.delete(service);
+  }
+
+  openCircuitNames(): string[] {
+    return [...this.openCircuits].sort();
   }
 
   /** HTTP volume and 5xx count over the trailing window, used to compute an error rate. */
@@ -42,6 +60,10 @@ export class OperationalSignals {
     return this.backgroundErrors.sum(windowSeconds);
   }
 
+  externalFailureCount(windowSeconds: number): number {
+    return this.externalFailures.sum(windowSeconds);
+  }
+
   snapshot() {
     return {
       http5xxLast5m: this.http5xx.sum(300),
@@ -49,6 +71,9 @@ export class OperationalSignals {
       rateLimitedLast5m: this.rateLimited.sum(300),
       rateLimitedByTier: Object.fromEntries(this.rateLimitedByTier),
       backgroundErrorsLast5m: this.backgroundErrors.sum(300),
+      externalFailuresLast5m: this.externalFailures.sum(300),
+      externalFailuresByService: Object.fromEntries(this.externalFailuresByService),
+      openCircuits: this.openCircuitNames(),
     };
   }
 }

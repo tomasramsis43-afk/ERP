@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { assertCanManageRole, assertCanSetPermissions, isSystemAdmin } from '../../common/access-control';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { ReferenceCacheService } from '../../common/cache/reference-cache.service';
 import { AuthUser } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { YEAR_END_SOURCE } from '../accounting/year-end/year-end.service';
@@ -17,6 +19,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly cache: ReferenceCacheService,
   ) {}
 
   // ---- settings --------------------------------------------------------
@@ -67,6 +70,7 @@ export class AdminService {
       entity: 'Setting',
       newData: { keys: items.map((i) => i.key) },
     });
+    await this.cache.invalidate(CACHE_NAMESPACES.admin);
     return saved;
   }
 
@@ -182,6 +186,7 @@ export class AdminService {
       },
     });
     await this.audit.record({ userId: actor.id, action: 'CREATE', entity: 'Role', entityId: role.id, newData: { code: role.code } });
+    await this.cache.invalidate(CACHE_NAMESPACES.admin);
     return this.listRoles().then((rows) => rows.find((r) => r.id === role.id));
   }
 
@@ -218,6 +223,7 @@ export class AdminService {
       oldData: { permissionCodes: existing.permissions.length },
       newData: { permissionCodes: dto.permissionCodes?.length ?? existing.permissions.length },
     });
+    await this.cache.invalidate(CACHE_NAMESPACES.admin);
     return this.listRoles().then((rows) => rows.find((r) => r.id === id));
   }
 

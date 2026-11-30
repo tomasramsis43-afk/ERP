@@ -1,11 +1,19 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { ExternalHttpService } from '../../common/http/external-http.service';
+import { OperationalSignals } from '../../common/observability/operational-signals.service';
+import { RedisService } from '../../infra/redis/redis.service';
 
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
+  private readonly prisma: PrismaService;
+  private readonly http: ExternalHttpService;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(prisma: PrismaService, http?: ExternalHttpService) {
+    this.prisma = prisma;
+    this.http = http ?? new ExternalHttpService(new RedisService(null), new OperationalSignals());
+  }
 
   configured(): boolean {
     return Boolean(process.env.GOOGLE_VISION_API_KEY);
@@ -15,7 +23,7 @@ export class AiService {
   async ocrImage(base64: string): Promise<{ text: string; provider: string }> {
     if (!this.configured()) throw new BadRequestException('OCR is not configured (set GOOGLE_VISION_API_KEY)');
     const key = process.env.GOOGLE_VISION_API_KEY!;
-    const res = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${key}`, {
+    const res = await this.http.request('ai', `https://vision.googleapis.com/v1/images:annotate?key=${key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

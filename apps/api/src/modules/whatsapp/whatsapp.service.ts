@@ -1,11 +1,19 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { ExternalHttpService } from '../../common/http/external-http.service';
+import { OperationalSignals } from '../../common/observability/operational-signals.service';
+import { RedisService } from '../../infra/redis/redis.service';
 
 @Injectable()
 export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
+  private readonly prisma: PrismaService;
+  private readonly http: ExternalHttpService;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(prisma: PrismaService, http?: ExternalHttpService) {
+    this.prisma = prisma;
+    this.http = http ?? new ExternalHttpService(new RedisService(null), new OperationalSignals());
+  }
 
   configured(): boolean {
     return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -21,7 +29,7 @@ export class WhatsAppService {
     if (!this.configured()) throw new BadRequestException('WhatsApp is not configured');
     const phone = to.replace(/[^\d]/g, '');
     if (!phone) throw new BadRequestException('Recipient phone is required');
-    const res = await fetch(`${this.baseUrl()}/messages`, {
+    const res = await this.http.request('whatsapp', `${this.baseUrl()}/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,

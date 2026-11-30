@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsDefined, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AnyAuthenticated, AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { Cacheable } from '../../common/cache/cache.decorators';
 import { AdminService, SettingInput } from './admin.service';
 
 class SettingsBody {
@@ -77,12 +79,14 @@ export class AdminController {
 
   @Get('company-profile')
   @AnyAuthenticated()
+  @Cacheable({ namespace: CACHE_NAMESPACES.admin })
   companyProfile() {
     return this.admin.companyProfile();
   }
 
   @Get('settings')
   @RequirePermissions('settings:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.admin })
   settings() {
     return this.admin.listSettings();
   }
@@ -129,12 +133,14 @@ export class AdminController {
 
   @Get('permissions')
   @RequirePermissions('roles:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.admin })
   permissions() {
     return this.admin.listPermissions();
   }
 
   @Get('roles')
   @RequirePermissions('roles:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.admin })
   roles() {
     return this.admin.listRoles();
   }
