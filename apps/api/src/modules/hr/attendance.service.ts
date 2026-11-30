@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { toDate } from '../accounting/dto/journal.dto';
 import { RecordAttendanceDto } from './dto/hr.dto';
 
@@ -9,23 +10,32 @@ export class AttendanceService {
 
   /** One record per employee per day; recording again corrects the day. */
   async record(dto: RecordAttendanceDto) {
-    const employee = await this.prisma.employee.findUnique({ where: { id: dto.employeeId } });
-    if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
     const date = toDate(dto.date);
     if (date > toDate(new Date().toISOString())) throw new BadRequestException('Cannot record attendance in the future');
-    if (date < employee.hireDate) throw new BadRequestException('Date is before the hire date');
     const checkIn = dto.checkIn ? new Date(dto.checkIn) : undefined;
     const checkOut = dto.checkOut ? new Date(dto.checkOut) : undefined;
     if (checkIn && checkOut && checkOut < checkIn) throw new BadRequestException('Check-out is before check-in');
+    const period = dto.date.slice(0, 7);
 
-    const closed = await this.prisma.payrollRun.findUnique({ where: { period: dto.date.slice(0, 7) } });
-    if (closed) throw new BadRequestException('Payroll for this month is already posted; attendance can no longer change');
+    return this.prisma.$transaction(async (tx) => {
+      const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
+      if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
+      if (date < employee.hireDate) throw new BadRequestException('Date is before the hire date');
 
-    const data = { status: dto.status, checkIn, checkOut, note: dto.note };
-    return this.prisma.attendance.upsert({
-      where: { employeeId_date: { employeeId: dto.employeeId, date } },
-      create: { employeeId: dto.employeeId, date, ...data },
-      update: data,
+      const organizationId = employee.organizationId ?? currentTenant()?.organizationId ?? null;
+      // The same organization/month lock is acquired by payroll posting and leave approval.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+      const closed = await withOrganizationScope(organizationId, () =>
+        tx.payrollRun.findFirst({ where: { period }, select: { id: true } }),
+      );
+      if (closed) throw new BadRequestException('Payroll for this month is already posted; attendance can no longer change');
+
+      const data = { status: dto.status, checkIn, checkOut, note: dto.note };
+      return tx.attendance.upsert({
+        where: { employeeId_date: { employeeId: dto.employeeId, date } },
+        create: { employeeId: dto.employeeId, date, ...data },
+        update: data,
+      });
     });
   }
 
