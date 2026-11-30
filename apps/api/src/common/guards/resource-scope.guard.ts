@@ -31,13 +31,27 @@ export class ResourceScopeGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<ScopedRequest>();
+    const url = (req as { url?: string }).url ?? '';
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
-
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets);
     const model = this.reflector.getAllAndOverride<ScopeResourceModel | undefined>(SCOPE_RESOURCE_KEY, targets);
+    if (url.includes('financial-accounts')) {
+      this.logger.warn(JSON.stringify({
+        event: 'scope_enter',
+        url,
+        params: req.params,
+        isPublic,
+        model,
+        handler: context.getHandler().name,
+        cls: context.getClass().name,
+        hasUser: !!req.user,
+        roles: req.user?.roles,
+      }));
+    }
+    if (isPublic) return true;
     if (!model) return true;
 
-    const req = context.switchToHttp().getRequest<ScopedRequest>();
     const user = req.user;
     if (!user) return true;
 
@@ -51,18 +65,14 @@ export class ResourceScopeGuard implements CanActivate {
     const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
 
     const found = await tenantStorage.run(ctx, () => this.findVisible(model, id));
-    this.logger.warn(JSON.stringify({
-      event: 'scope_probe',
-      url: (req as { url?: string }).url,
-      params: req.params,
-      model,
-      id,
-      roles: user.roles,
-      userBranchId: user.branchId,
-      userOrgId: user.organizationId,
-      ctx,
-      found: !!found,
-    }));
+    if (url.includes('financial-accounts')) {
+      this.logger.warn(JSON.stringify({
+        event: 'scope_found',
+        url,
+        ctx,
+        found: !!found,
+      }));
+    }
     if (!found) throw new NotFoundException('Resource not found');
     return true;
   }
