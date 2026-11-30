@@ -93,7 +93,8 @@ export function endOfServiceGratuity(i: EndOfServiceInput): EndOfServiceResult {
 /** Annual Egyptian income tax (progressive brackets) converted to a monthly amount. */
 function egyptianIncomeTaxMonthly(grossMonthly: Decimal): Decimal {
   const annual = grossMonthly.times(12);
-  const exemption = new Decimal('15000');
+  // Annual personal exemption under the current Egyptian salary-tax rules.
+  const exemption = new Decimal('20000');
   let taxable = annual.minus(exemption);
   if (taxable.lte(0)) return new Decimal(0);
   const brackets: Array<[Decimal, Decimal]> = [
