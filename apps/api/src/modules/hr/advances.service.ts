@@ -7,6 +7,7 @@ import { SystemAccountsService } from '../accounting/accounts/system-accounts.se
 import { AuditService } from '../audit/audit.service';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
+import { Tx } from '../accounting/journal/journal-posting.service';
 import { CreateAdvanceDto } from './dto/hr.dto';
 
 @Injectable()
@@ -18,45 +19,57 @@ export class AdvancesService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Pays the advance out of a cash box/bank (Dr Employee Advances / Cr cash) and registers it for payroll deduction. */
+  /** Pays and registers an employee advance atomically with its voucher and journal entry. */
   async create(dto: CreateAdvanceDto, actorId: string) {
-    const prior = await this.prisma.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-    if (prior) return prior;
-    const employee = await this.prisma.employee.findUnique({ where: { id: dto.employeeId } });
-    if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
     const amount = roundMoney(dto.amount);
     const monthly = roundMoney(dto.monthlyDeduction);
     if (amount.lte(0) || monthly.lte(0)) throw new BadRequestException('Amounts must be greater than zero');
     if (monthly.gt(amount)) throw new BadRequestException('Monthly deduction cannot exceed the advance');
 
-    const acc = await this.accounts.resolve(['EMPLOYEE_ADVANCES']);
-    const voucher = await this.vouchers.create(
-      {
-        idempotencyKey: `advance:${dto.idempotencyKey}`,
-        type: VoucherTypeDto.PAYMENT,
-        date: dto.date,
-        amount: amount.toFixed(2),
-        financialAccountId: dto.financialAccountId,
-        counterAccountId: acc.EMPLOYEE_ADVANCES,
-        description: `Advance to ${employee.code}`,
-      },
-      actorId,
-    );
+    let result: {
+      advance: Awaited<ReturnType<Prisma.TransactionClient['employeeAdvance']['create']>>;
+      voucher: Awaited<ReturnType<VouchersService['createWithinTransaction']>>['voucher'] | null;
+      voucherCreated: boolean;
+    };
     try {
-      const advance = await this.prisma.employeeAdvance.create({
-        data: {
-          employeeId: employee.id,
-          amount: amount.toFixed(2),
-          monthlyDeduction: monthly.toFixed(2),
-          advanceDate: voucher.voucherDate,
-          voucherId: voucher.id,
-          idempotencyKey: dto.idempotencyKey,
-          note: dto.note,
-          createdById: actorId,
-        },
+      result = await this.prisma.$transaction(async (tx) => {
+        const prior = await tx.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+        if (prior) return { advance: prior, voucher: null, voucherCreated: false };
+
+        const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
+        if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
+        const acc = await this.accounts.resolve(['EMPLOYEE_ADVANCES'], tx);
+        const voucherResult = await this.vouchers.createWithinTransaction(
+          tx as Tx,
+          {
+            idempotencyKey: `advance:${dto.idempotencyKey}`,
+            type: VoucherTypeDto.PAYMENT,
+            date: dto.date,
+            amount: amount.toFixed(2),
+            financialAccountId: dto.financialAccountId,
+            counterAccountId: acc.EMPLOYEE_ADVANCES,
+            description: `Advance to ${employee.code}`,
+          },
+          actorId,
+        );
+        const advance = await tx.employeeAdvance.create({
+          data: {
+            employeeId: employee.id,
+            amount: amount.toFixed(2),
+            monthlyDeduction: monthly.toFixed(2),
+            advanceDate: voucherResult.voucher.voucherDate,
+            voucherId: voucherResult.voucher.id,
+            idempotencyKey: dto.idempotencyKey,
+            note: dto.note,
+            createdById: actorId,
+          },
+        });
+        return {
+          advance,
+          voucher: voucherResult.voucher,
+          voucherCreated: voucherResult.created,
+        };
       });
-      await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'EmployeeAdvance', entityId: advance.id, newData: { amount: advance.amount.toString() } });
-      return advance;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
@@ -64,6 +77,18 @@ export class AdvancesService {
       }
       throw e;
     }
+
+    if (result.voucher && result.voucherCreated) {
+      await this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId);
+    }
+    await this.audit.record({
+      userId: actorId,
+      action: 'CREATE',
+      entity: 'EmployeeAdvance',
+      entityId: result.advance.id,
+      newData: { amount: result.advance.amount.toString() },
+    });
+    return result.advance;
   }
 
   async list(p: PageParams, f: { employeeId?: string; status?: string }) {
