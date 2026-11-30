@@ -3,6 +3,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import { PrismaService } from '../src/database/prisma.service';
+import { tenantStorage } from '../src/database/tenant-context';
 
 const enabled = Boolean(process.env.DATABASE_URL && process.env.SEED_ADMIN_EMAIL);
 const d = enabled ? describe : describe.skip;
@@ -15,6 +17,7 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
   let keeperToken: string;
   let branchId: string;
   let mainBranchId: string;
+  let keeperUserId: string;
   const admin = () => ({ Authorization: `Bearer ${adminToken}` });
   const keeper = () => ({ Authorization: `Bearer ${keeperToken}` });
 
@@ -53,6 +56,7 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
       .send({ email, fullName: 'Branch Keeper', password, roleCodes: ['WAREHOUSE_KEEPER'], branchId })
       .expect(201);
     expect(user.body.branch.id).toBe(branchId);
+    keeperUserId = user.body.id;
     keeperToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
   });
 
@@ -83,16 +87,40 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     expect(warehouses.body.every((w: { branchId: string | null }) => w.branchId === branchId)).toBe(true);
   });
 
-  it('hides other branches\' cashboxes, vouchers and journal entries', async () => {
+  it('denies treasury resources to a branch keeper without treasury permissions', async () => {
     // A branch keeper has no module permission for these lists: least privilege must win.
     await http.get('/financial-accounts').set(keeper()).expect(403);
     await http.get('/treasury/vouchers').set(keeper()).expect(403);
     await http.get('/accounting/journal-entries').set(keeper()).expect(403);
 
-    const mainBox = (await http.get('/financial-accounts').set(admin())).body;
-    const foreign = (Array.isArray(mainBox) ? mainBox : mainBox.items ?? []).find(
+    // Lists remain permission-protected, but a direct id from another branch must be
+    // indistinguishable from a missing record even when the caller lacks that module permission.
+    const mainBoxes = (await http.get('/financial-accounts').set(admin()).expect(200)).body;
+    const foreign = (Array.isArray(mainBoxes) ? mainBoxes : mainBoxes.items ?? []).find(
       (a: { branchId: string | null }) => a.branchId !== branchId,
     );
-    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    if (foreign) {
+      // Prove the database middleware itself hides this row before asserting the HTTP guard response.
+      const db = app.get(PrismaService);
+      const actor = await db.user.findUnique({
+        where: { id: keeperUserId },
+        select: { organizationId: true, branchId: true },
+      });
+      expect(actor?.branchId).toBe(branchId);
+      const context = { organizationId: actor?.organizationId ?? null, branchId: actor?.branchId ?? null, bypass: false };
+      const scopedMany = await tenantStorage.run(context, async () => {
+        expect(db.branchId()).toBe(branchId);
+        expect(await db.tenantId()).toBe(actor?.organizationId);
+        return db.financialAccount.findMany({ where: { id: foreign.id }, select: { id: true } });
+      });
+      expect(scopedMany).toHaveLength(0);
+      const scoped = await tenantStorage.run(
+        context,
+        () => db.financialAccount.findUnique({ where: { id: foreign.id }, select: { id: true } }),
+      );
+      expect(scoped).toBeNull();
+      await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    }
+
   });
 });

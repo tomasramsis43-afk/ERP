@@ -49,7 +49,7 @@ async function main() {
   // --- 20 Employees (HR) ---
   const employees: string[] = [];
   for (let i = 0; i < 20; i++) {
-    let e = await prisma.employee.findUnique({ where: { code: `EMP-${i}` } });
+    let e = await prisma.employee.findFirst({ where: { code: `EMP-${i}`, organizationId: org.id } });
     if (!e) e = await prisma.employee.create({ data: { code: `EMP-${i}`, nameAr: `موظف ${i}`, nameEn: `Employee ${i}`, hireDate: new Date('2024-01-01'), baseSalary: money(500 + i * 50), allowance: money(i * 10), isActive: true, organizationId: org.id, branchId: defaultBranch.id } });
     employees.push(e.id);
   }

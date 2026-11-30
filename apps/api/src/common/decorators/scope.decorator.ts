@@ -8,6 +8,7 @@ export type ScopeResourceModel =
   | 'Employee'
   | 'FinancialAccount'
   | 'JournalEntry'
+  | 'LeaveRequest'
   | 'PayrollRun'
   | 'User'
   | 'Voucher';

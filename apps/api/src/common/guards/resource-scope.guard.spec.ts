@@ -37,7 +37,7 @@ const prisma = (visible: boolean) => {
     seen.current = tenantStorage.getStore();
     return visible ? { id } : null;
   });
-  return { prisma: { financialAccount: { findUnique } } as unknown as PrismaService, findUnique, seen };
+  return { prisma: { financialAccount: { findUnique }, leaveRequest: { findUnique } } as unknown as PrismaService, findUnique, seen };
 };
 
 describe('ResourceScopeGuard', () => {
@@ -48,6 +48,23 @@ describe('ResourceScopeGuard', () => {
     await expect(guard.canActivate(context())).resolves.toBe(true);
     expect(findUnique).toHaveBeenCalledTimes(1);
     expect(seen.current).toEqual({ organizationId: 'o1', branchId: 'b1', bypass: false });
+  });
+
+  it('resolves leave requests through tenant and branch scope', async () => {
+    const { prisma: db, findUnique, seen } = prisma(true);
+    const guard = new ResourceScopeGuard(reflector('LeaveRequest'), db);
+
+    await expect(guard.canActivate(context())).resolves.toBe(true);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(seen.current).toEqual({ organizationId: 'o1', branchId: 'b1', bypass: false });
+  });
+
+  it('answers 404 for a leave request outside the caller\'s scope', async () => {
+    const { prisma: db, findUnique } = prisma(false);
+    const guard = new ResourceScopeGuard(reflector('LeaveRequest'), db);
+
+    await expect(guard.canActivate(context())).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
   });
 
   it('answers 404 for a record outside the caller\'s scope', async () => {

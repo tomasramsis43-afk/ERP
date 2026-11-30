@@ -63,6 +63,8 @@ export class ResourceScopeGuard implements CanActivate {
         return this.prisma.financialAccount.findUnique({ where: { id }, select: { id: true } });
       case 'JournalEntry':
         return this.prisma.journalEntry.findUnique({ where: { id }, select: { id: true } });
+      case 'LeaveRequest':
+        return this.prisma.leaveRequest.findUnique({ where: { id }, select: { id: true } });
       case 'PayrollRun':
         return this.prisma.payrollRun.findUnique({ where: { id }, select: { id: true } });
       case 'User':

@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Branch isolation for treasury, ledger and HR.
 -- Existing rows keep branchId NULL (visible to system-wide users only) unless an owner can be derived.
 ALTER TABLE "FinancialAccount" ADD COLUMN "branchId" TEXT;
@@ -27,3 +29,5 @@ UPDATE "Employee"     e SET "branchId" = u."branchId" FROM "User" u WHERE e."use
 UPDATE "FinancialAccount" f SET "branchId" = u."branchId"
   FROM "Representative" r JOIN "User" u ON u."id" = r."userId"
   WHERE r."financialAccountId" = f."id" AND u."branchId" IS NOT NULL;
+
+COMMIT;

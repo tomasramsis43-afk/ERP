@@ -62,12 +62,24 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
       if (READ_ONE.has(action)) {
         const flat = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
-        const found = await next({
-          ...params,
-          action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: this.mergeWhere({ ...flat, organizationId: orgId }, branch) },
-        });
-        return found;
+        // Route unique reads through the model's findFirst delegate instead of
+        // rewriting middleware params in-place. Prisma's middleware query engine can
+        // retain the original unique selector when an action is rewritten; delegating
+        // explicitly guarantees the tenant and branch predicates reach a READ_MANY
+        // query, which is covered by the same scope middleware below.
+        const delegateName = params.model.charAt(0).toLowerCase() + params.model.slice(1);
+        const delegate = (this as unknown as Record<string, {
+          findFirst: (query: DataObject) => Promise<unknown>;
+          findFirstOrThrow: (query: DataObject) => Promise<unknown>;
+        }>)[delegateName];
+        if (!delegate) throw new Error(`Missing Prisma delegate for tenant-scoped model: ${params.model}`);
+        const scopedArgs = {
+          ...args,
+          where: this.mergeWhere({ ...flat, organizationId: orgId }, branch),
+        };
+        return action === 'findUnique'
+          ? delegate.findFirst(scopedArgs)
+          : delegate.findFirstOrThrow(scopedArgs);
       }
 
       if (action === 'create') {
@@ -304,12 +316,28 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
     }
     await this.assertFinancialAccountWrites(model, data, branchId, orgId);
+    await this.assertEmployeeBranchWrites(model, data, branchId, orgId);
     if (this.hasOwnBranch(model)) {
       for (const row of asObjects(data)) {
         if (typeof row.branchId === 'string' && row.branchId !== branchId) {
           throw new ForbiddenException('A record can only belong to your branch');
         }
       }
+    }
+  }
+
+  /** HR records inherit branch ownership from their employee; validate foreign keys on writes too. */
+  private async assertEmployeeBranchWrites(model: string, data: unknown, branchId: string, orgId: string): Promise<void> {
+    if (!['Attendance', 'LeaveRequest', 'EmployeeAdvance'].includes(model)) return;
+    const employeeIds = new Set<string>();
+    this.collectScalar(data, 'employeeId', employeeIds);
+    if (employeeIds.size === 0) return;
+    const employees = await this.employee.findMany({
+      where: { id: { in: [...employeeIds] }, organizationId: orgId, branchId },
+      select: { id: true },
+    });
+    if (employees.length !== employeeIds.size) {
+      throw new ForbiddenException('An employee in this request belongs to another organization or branch');
     }
   }
 

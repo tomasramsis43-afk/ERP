@@ -1570,7 +1570,7 @@ enum PayrollStatus {
 
 model Employee {
   id         String   @id @default(uuid())
-  code       String   @unique
+  code       String
   nameAr     String
   nameEn     String?
   jobTitle   String?
@@ -1591,8 +1591,9 @@ model Employee {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
-  organizationId String? @default(dbgenerated("default_org_id()"))
+  organizationId String @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model Attendance {
@@ -1656,7 +1657,7 @@ model EmployeeAdvance {
 model PayrollRun {
   id               String        @id @default(uuid())
   /// "YYYY-MM"; one run per month.
-  period           String        @unique
+  period           String
   status           PayrollStatus @default(POSTED)
   totalGross       Decimal       @db.Decimal(18, 2)
   totalDeductions  Decimal       @db.Decimal(18, 2)
@@ -1672,8 +1673,9 @@ model PayrollRun {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
-  organizationId String? @default(dbgenerated("default_org_id()"))
+  organizationId String @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, period])
 }
 
 model PayrollLine {

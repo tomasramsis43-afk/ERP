@@ -45,7 +45,7 @@ export class HrDashboardService {
       this.prisma.attendance.count({ where: { date: today, status: 'ABSENT', employee: { isActive: true } } }),
       this.prisma.leaveRequest.count({ where: { status: 'PENDING' } }),
       this.prisma.employeeAdvance.count({ where: { status: 'OPEN' } }),
-      this.prisma.payrollRun.findUnique({
+      this.prisma.payrollRun.findFirst({
         where: { period },
         select: { status: true, totalNet: true, _count: { select: { lines: true } } },
       }),

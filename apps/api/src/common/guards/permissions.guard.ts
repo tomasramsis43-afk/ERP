@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUTHENTICATED_KEY, AuthUser, IS_PUBLIC_KEY, PERMISSIONS_KEY } from '../decorators/auth.decorators';
+import { ResourceScopeGuard } from './resource-scope.guard';
 
 /** Pure check, reused by tests and other services. */
 export function hasAllPermissions(user: Pick<AuthUser, 'permissions'>, required: string[]): boolean {
@@ -9,9 +10,16 @@ export function hasAllPermissions(user: Pick<AuthUser, 'permissions'>, required:
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly resourceScope: ResourceScopeGuard,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> {
+    return this.resourceScope.canActivate(context).then(() => this.checkPermissions(context));
+  }
+
+  private checkPermissions(context: ExecutionContext): boolean {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
