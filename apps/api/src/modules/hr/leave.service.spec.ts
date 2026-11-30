@@ -57,7 +57,7 @@ describe('LeaveService', () => {
       $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)),
       setting: { findFirst: jest.fn().mockResolvedValue({ value: 21 }) },
     };
-    const service = new LeaveService(prisma as never, {} as never);
+    const service = new LeaveService(prisma as never, { record: jest.fn().mockResolvedValue(undefined) } as never);
 
     await expect(service.decide('leave-1', true, 'manager-1')).resolves.toMatchObject({ status: 'APPROVED' });
     expect(tx.leaveRequest.aggregate).toHaveBeenCalledWith({
