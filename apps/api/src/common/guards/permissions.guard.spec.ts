@@ -12,29 +12,31 @@ function ctx(user: unknown): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
+const allowScope = { canActivate: jest.fn().mockResolvedValue(true) } as unknown as ResourceScopeGuard;
+
 describe('PermissionsGuard', () => {
   it('hasAllPermissions requires every code', () => {
     expect(hasAllPermissions({ permissions: ['a:view', 'a:create'] }, ['a:view'])).toBe(true);
     expect(hasAllPermissions({ permissions: ['a:view'] }, ['a:view', 'a:create'])).toBe(false);
   });
 
-  it('denies a route that has no access rule at all (deny by default)', () => {
+  it('denies a route that has no access rule at all (deny by default)', async () => {
     const reflector = { getAllAndOverride: jest.fn().mockReturnValue(undefined) } as unknown as Reflector;
-    expect(() => new PermissionsGuard(reflector).canActivate(ctx({ permissions: [] }))).toThrow(ForbiddenException);
+    await expect(new PermissionsGuard(reflector, allowScope).canActivate(ctx({ permissions: [] }))).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('allows a route explicitly marked for any authenticated user', () => {
+  it('allows a route explicitly marked for any authenticated user', async () => {
     const reflector = {
       getAllAndOverride: jest.fn((key: string) => key === AUTHENTICATED_KEY),
     } as unknown as Reflector;
-    expect(new PermissionsGuard(reflector).canActivate(ctx({ permissions: [] }))).toBe(true);
+    await expect(new PermissionsGuard(reflector, allowScope).canActivate(ctx({ permissions: [] }))).resolves.toBe(true);
   });
 
-  it('denies a user lacking the permission', () => {
+  it('denies a user lacking the permission', async () => {
     const reflector = {
       getAllAndOverride: jest.fn((key: string) => (key === PERMISSIONS_KEY ? ['sales:create'] : false)),
     } as unknown as Reflector;
-    expect(() => new PermissionsGuard(reflector).canActivate(ctx({ permissions: ['sales:view'] }))).toThrow(
+    await expect(new PermissionsGuard(reflector, allowScope).canActivate(ctx({ permissions: ['sales:view'] }))).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });
@@ -50,10 +52,10 @@ describe('PermissionsGuard', () => {
     expect(scope.canActivate).toHaveBeenCalledTimes(1);
   });
 
-  it('allows a user holding the permission', () => {
+  it('allows a user holding the permission', async () => {
     const reflector = {
       getAllAndOverride: jest.fn((key: string) => (key === PERMISSIONS_KEY ? ['sales:create'] : false)),
     } as unknown as Reflector;
-    expect(new PermissionsGuard(reflector).canActivate(ctx({ permissions: ['sales:create'] }))).toBe(true);
+    await expect(new PermissionsGuard(reflector, allowScope).canActivate(ctx({ permissions: ['sales:create'] }))).resolves.toBe(true);
   });
 });
