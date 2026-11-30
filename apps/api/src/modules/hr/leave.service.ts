@@ -72,7 +72,7 @@ export class LeaveService {
       if (approve) {
         if (leave.type === 'ANNUAL') {
           const used = await tx.leaveRequest.aggregate({
-            where: { employeeId: leave.employeeId, type: 'ANNUAL', status: 'APPROVED', fromDate: { gte: toDate(`${leave.fromDate.getUTCFullYear()}-01-01`), lte: toDate(`${leave.fromDate.getUTCFullYear()}-12-31`) } },
+            where: { id: { not: leave.id }, employeeId: leave.employeeId, type: 'ANNUAL', status: 'APPROVED', fromDate: { gte: toDate(`${leave.fromDate.getUTCFullYear()}-01-01`), lte: toDate(`${leave.fromDate.getUTCFullYear()}-12-31`) } },
             _sum: { days: true },
           });
           if ((used._sum.days ?? 0) + leave.days > (await this.entitlement())) throw new BadRequestException('Annual leave balance exhausted');
