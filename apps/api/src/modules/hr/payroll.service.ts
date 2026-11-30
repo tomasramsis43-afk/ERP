@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { JournalPostingService } from '../accounting/journal/journal-posting.service';
@@ -26,6 +27,11 @@ export class PayrollService {
    * Repaying advances and posting the journal happen in one transaction with the run itself.
    */
   async run(period: string, actorId: string) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException('period must be YYYY-MM');
+    const tenant = currentTenant();
+    if (tenant?.branchId) throw new ForbiddenException('Payroll must be run at organization level, not from a branch-restricted session');
+    if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before running payroll');
+    const organizationId = tenant?.organizationId ?? null;
     const monthStart = toDate(`${period}-01`);
     const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
     const today = toDate(new Date().toISOString());
@@ -35,9 +41,11 @@ export class PayrollService {
 
     let run;
     try {
-      run = await this.prisma.$transaction(async (tx) => {
-        if (await tx.payrollRun.findUnique({ where: { period } })) throw new ConflictException('Payroll for this month already exists');
-        // The unique period index is the real guard against two simultaneous runs.
+      run = await withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
+        // Serialize payroll with attendance/leave writes for this organization and month.
+        await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+        if (await tx.payrollRun.findFirst({ where: { period } })) throw new ConflictException('Payroll for this month already exists for this organization');
+        // The organization+period unique index is the final guard against duplicate runs.
         const employees = await tx.employee.findMany({ where: { isActive: true, hireDate: { lte: monthEnd } }, orderBy: { code: 'asc' } });
         if (employees.length === 0) throw new BadRequestException('No active employees to pay');
 
@@ -112,7 +120,7 @@ export class PayrollService {
             description: `Payroll ${period}`,
             source: 'PAYROLL',
             sourceId: created.id,
-            idempotencyKey: `journal:payroll:${period}`,
+            idempotencyKey: `journal:payroll:${created.id}`,
             createdById: actorId,
             lines: journalLines,
           },
@@ -129,37 +137,72 @@ export class PayrollService {
           },
           include: { lines: true },
         });
-      });
+      }));
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Payroll for this month already exists');
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Payroll for this month already exists for this organization');
       throw e;
     }
-    await this.audit.record({ userId: actorId, action: 'RUN_PAYROLL', entity: 'PayrollRun', entityId: run.id, newData: { period, net: run.totalNet.toString() } });
+    await withOrganizationScope(organizationId, () => this.audit.record({ userId: actorId, action: 'RUN_PAYROLL', entity: 'PayrollRun', entityId: run.id, newData: { period, net: run.totalNet.toString() } }));
     return run;
   }
 
-  /** Pays the month's net salaries in one voucher; a run can be paid once. */
+  /** Pays the month's net salaries in one voucher; voucher and run status commit atomically. */
   async pay(id: string, dto: PayPayrollDto, actorId: string) {
-    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
-    if (!run) throw new NotFoundException('Payroll run not found');
-    const total = dec(run.totalNet.toString());
-    if (total.lte(0)) throw new BadRequestException('Nothing to pay');
-    const acc = await this.accounts.resolve(['ACCRUED_LIABILITIES']);
-    const voucher = await this.vouchers.create(
-      {
-        idempotencyKey: `payroll-pay:${run.id}`,
-        type: VoucherTypeDto.PAYMENT,
-        date: dto.date,
-        amount: total.toFixed(2),
-        financialAccountId: dto.financialAccountId,
-        counterAccountId: acc.ACCRUED_LIABILITIES,
-        description: `Salaries ${run.period}`,
-      },
-      actorId,
-    );
-    const updated = await this.prisma.payrollRun.update({ where: { id }, data: { status: 'PAID', paymentVoucherId: voucher.id } });
-    await this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: voucher.id } });
-    return updated;
+    const tenant = currentTenant();
+    if (tenant?.branchId) throw new ForbiddenException('Payroll payments must be made at organization level');
+    if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before paying payroll');
+    const organizationId = tenant?.organizationId ?? null;
+
+    let result: Awaited<ReturnType<PayrollService['payWithinTransaction']>>;
+    try {
+      result = await this.payWithinTransaction(id, dto, actorId, organizationId);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const existing = await withOrganizationScope(organizationId, () => this.prisma.payrollRun.findUnique({ where: { id } }));
+        if (existing?.status === 'PAID' && existing.paymentVoucherId) return existing;
+      }
+      throw e;
+    }
+
+    if (result.voucherCreated) await withOrganizationScope(organizationId, () => this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId));
+    if (!result.alreadyPaid) {
+      await withOrganizationScope(organizationId, () =>
+        this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: result.voucher.id } }),
+      );
+    }
+    return result.run;
+  }
+
+  private async payWithinTransaction(id: string, dto: PayPayrollDto, actorId: string, organizationId: string | null) {
+    return withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
+      const run = await tx.payrollRun.findUnique({ where: { id } });
+      if (!run) throw new NotFoundException('Payroll run not found');
+      const total = dec(run.totalNet.toString());
+      if (total.lte(0)) throw new BadRequestException('Nothing to pay');
+
+      const acc = await this.accounts.resolve(['ACCRUED_LIABILITIES'], tx);
+      const voucherResult = await this.vouchers.createWithinTransaction(
+        tx,
+        {
+          idempotencyKey: `payroll-pay:${run.id}`,
+          type: VoucherTypeDto.PAYMENT,
+          date: dto.date,
+          amount: total.toFixed(2),
+          financialAccountId: dto.financialAccountId,
+          counterAccountId: acc.ACCRUED_LIABILITIES,
+          description: `Salaries ${run.period}`,
+        },
+        actorId,
+      );
+      if (run.paymentVoucherId && run.paymentVoucherId !== voucherResult.voucher.id) {
+        throw new ConflictException('Payroll already references a different payment voucher');
+      }
+      const updated = await tx.payrollRun.update({
+        where: { id },
+        data: { status: 'PAID', paymentVoucherId: voucherResult.voucher.id },
+      });
+      return { run: updated, voucher: voucherResult.voucher, voucherCreated: voucherResult.created, alreadyPaid: run.status === 'PAID' };
+    }));
   }
 
   /** Egyptian end-of-service gratuity preview: one month per completed year, prorated for the rest. */

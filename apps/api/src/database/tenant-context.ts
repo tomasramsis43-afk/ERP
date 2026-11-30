@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export interface TenantContext {
@@ -18,4 +19,22 @@ export const tenantStorage = new AsyncLocalStorage<TenantContext>();
 
 export function currentTenant(): TenantContext | undefined {
   return tenantStorage.getStore();
+}
+
+/**
+ * Run a read/write that must see the whole organization (not just the caller's
+ * branch) while retaining tenant isolation. Cross-tenant bypass is deliberately
+ * disabled; callers must supply the owning organization when the request is in
+ * explicit system-wide mode.
+ */
+export function withOrganizationScope<T>(organizationId: string | null | undefined, callback: () => T): T {
+  const current = tenantStorage.getStore();
+  const selectedOrganization = organizationId ?? current?.organizationId ?? null;
+  if (current?.bypass && !selectedOrganization) {
+    throw new ForbiddenException('Select an organization before this operation');
+  }
+  return tenantStorage.run(
+    { organizationId: selectedOrganization, bypass: false, branchId: null },
+    callback,
+  );
 }

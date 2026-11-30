@@ -1655,8 +1655,8 @@ model EmployeeAdvance {
 
 model PayrollRun {
   id               String        @id @default(uuid())
-  /// "YYYY-MM"; one run per month.
-  period           String        @unique
+  /// "YYYY-MM"; one company-wide payroll run per organization per month.
+  period           String
   status           PayrollStatus @default(POSTED)
   totalGross       Decimal       @db.Decimal(18, 2)
   totalDeductions  Decimal       @db.Decimal(18, 2)
@@ -1672,7 +1672,8 @@ model PayrollRun {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
-  organizationId String? @default(dbgenerated("default_org_id()"))
+  organizationId String @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, period])
   @@index([organizationId])
 }
 
