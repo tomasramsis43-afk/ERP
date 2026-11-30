@@ -12,6 +12,32 @@ describe('computePayLine', () => {
     expect(r.net.toFixed(2)).toBe('3170.00');
   });
 
+  it('applies the 2026 minimum and maximum insurable wage to insured employees', () => {
+    const low = computePayLine({ baseSalary: '1000', allowance: '0', absentDays: 0, advances: [] });
+    expect(low.insurableWage.toFixed(2)).toBe('2700.00');
+    expect(low.socialInsurance.toFixed(2)).toBe('297.00');
+    expect(low.employerSocialInsurance.toFixed(2)).toBe('506.25');
+
+    const high = computePayLine({ baseSalary: '50000', allowance: '0', absentDays: 0, advances: [] });
+    expect(high.insurableWage.toFixed(2)).toBe('16700.00');
+    expect(high.socialInsurance.toFixed(2)).toBe('1837.00');
+    expect(high.employerSocialInsurance.toFixed(2)).toBe('3131.25');
+  });
+
+  it('does not calculate social insurance for a documented exempt employee', () => {
+    const r = computePayLine({ baseSalary: '5000', allowance: '0', absentDays: 0, advances: [], isSociallyInsured: false });
+    expect(r.insurableWage.toFixed(2)).toBe('0.00');
+    expect(r.socialInsurance.toFixed(2)).toBe('0.00');
+    expect(r.employerSocialInsurance.toFixed(2)).toBe('0.00');
+  });
+
+  it('uses the registered insurable wage when it differs from base salary', () => {
+    const r = computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 0, advances: [], insurableWage: '5000' });
+    expect(r.insurableWage.toFixed(2)).toBe('5000.00');
+    expect(r.socialInsurance.toFixed(2)).toBe('550.00');
+    expect(r.employerSocialInsurance.toFixed(2)).toBe('937.50');
+  });
+
   it('uses the EGP 20,000 annual personal exemption and progressive bands', () => {
     const r = computePayLine({ baseSalary: '10000', allowance: '0', absentDays: 0, advances: [] });
     // Annual net: (10,000 - 1,100 employee SI) × 12 = 106,800.
@@ -51,8 +77,9 @@ describe('computePayLine', () => {
   it('never takes the net pay below zero', () => {
     const r = computePayLine({ baseSalary: '1000', allowance: '0', absentDays: 15, advances: [{ id: 'a', remaining: '5000', monthly: '5000' }] });
     expect(r.net.toFixed(2)).toBe('0.00');
-    // room = 500 - 110 (SI) - 0 tax = 390
-    expect(r.advanceDeduction.toFixed(2)).toBe('390.00');
+    // The 2,700 insurable-wage floor gives 297 SI; only 203 remains for advance recovery.
+    expect(r.socialInsurance.toFixed(2)).toBe('297.00');
+    expect(r.advanceDeduction.toFixed(2)).toBe('203.00');
   });
 
   it('journal identity holds: expense = advances + social insurance + income tax + net', () => {

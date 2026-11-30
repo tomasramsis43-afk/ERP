@@ -69,6 +69,8 @@ export class PayrollService {
             baseSalary: e.baseSalary.toString(),
             allowance: e.allowance.toString(),
             absentDays: absent,
+            insurableWage: e.insurableWage?.toString() ?? e.baseSalary.toString(),
+            isSociallyInsured: e.isSociallyInsured,
             advances: open.map((a) => ({ id: a.id, remaining: dec(a.amount.toString()).minus(a.repaid.toString()).toFixed(2), monthly: a.monthlyDeduction.toString() })),
           });
           for (const r of calc.repayments) {
@@ -95,6 +97,8 @@ export class PayrollService {
             advanceDeduction: calc.advanceDeduction.toFixed(2),
             socialInsurance: calc.socialInsurance.toFixed(2),
             employerSocialInsurance: calc.employerSocialInsurance.toFixed(2),
+            insurableWage: calc.insurableWage.toFixed(2),
+            isSociallyInsured: calc.isSociallyInsured,
             incomeTax: calc.incomeTax.toFixed(2),
             netPay: calc.net.toFixed(2),
           });

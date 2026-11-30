@@ -1580,6 +1580,10 @@ model Employee {
   terminationDate DateTime? @db.Date
   baseSalary Decimal  @db.Decimal(18, 2)
   allowance  Decimal  @default(0) @db.Decimal(18, 2)
+  isSociallyInsured Boolean @default(true)
+  /// Registered monthly insurable wage; when null, baseSalary is used.
+  insurableWage Decimal? @db.Decimal(18, 2)
+  socialInsuranceExemptionReason String?
   isActive   Boolean  @default(true)
   userId     String?  @unique
   createdAt  DateTime @default(now())
@@ -1688,6 +1692,8 @@ model PayrollLine {
   advanceDeduction Decimal @db.Decimal(18, 2)
   socialInsurance  Decimal @default(0) @db.Decimal(18, 2)
   employerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
+  insurableWage Decimal @default(0) @db.Decimal(18, 2)
+  isSociallyInsured Boolean @default(true)
   incomeTax        Decimal @default(0) @db.Decimal(18, 2)
   netPay           Decimal @db.Decimal(18, 2)
 

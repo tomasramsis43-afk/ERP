@@ -15,12 +15,17 @@ export interface PayInput {
   allowance: string;
   absentDays: number;
   advances: OpenAdvance[];
+  /** Registered monthly wage used for social insurance; defaults to base salary. */
+  insurableWage?: string | null;
+  isSociallyInsured?: boolean;
 }
 
 export interface PayResult {
   absenceDeduction: Decimal;
   advanceDeduction: Decimal;
   socialInsurance: Decimal;
+  insurableWage: Decimal;
+  isSociallyInsured: boolean;
   /** Employer contribution — a company expense, never deducted from the employee's net pay. */
   employerSocialInsurance: Decimal;
   incomeTax: Decimal;
@@ -46,13 +51,16 @@ export function absentDaysOf(
   return days;
 }
 
+const SI_MIN = new Decimal('2700'); // minimum insurable monthly wage from 1 Jan 2026 (Egypt)
 const SI_CAP = new Decimal('16700'); // maximum insurable monthly wage from 1 Jan 2026 (Egypt)
 const SI_RATE = new Decimal('0.11'); // employee share
 const SI_EMPLOYER_RATE = new Decimal('0.1875'); // employer share (Egypt)
 
 /** Employer's monthly social-insurance contribution on the insurable wage. */
-export function employerSocialInsurance(baseSalary: string): Decimal {
-  return roundMoney(Decimal.min(dec(baseSalary), SI_CAP).times(SI_EMPLOYER_RATE));
+export function employerSocialInsurance(insurableWage: string, isSociallyInsured = true): Decimal {
+  if (!isSociallyInsured) return new Decimal(0);
+  const base = Decimal.min(Decimal.max(dec(insurableWage), SI_MIN), SI_CAP);
+  return roundMoney(base.times(SI_EMPLOYER_RATE));
 }
 
 export interface EndOfServiceInput {
@@ -135,10 +143,12 @@ export function computePayLine(i: PayInput): PayResult {
   const absence = Decimal.min(base, roundMoney(base.div(DAYS_IN_PAY_MONTH).times(i.absentDays)));
   const expense = gross.minus(absence);
 
-  // Egyptian social insurance (employee share), capped at the insurable wage.
-  const siBase = Decimal.min(base, SI_CAP);
+  // Egyptian social insurance applies to the registered insurable wage within the 2026 statutory floor and ceiling.
+  const isSociallyInsured = i.isSociallyInsured !== false;
+  const registeredWage = dec(i.insurableWage ?? i.baseSalary);
+  const siBase = isSociallyInsured ? Decimal.min(Decimal.max(registeredWage, SI_MIN), SI_CAP) : new Decimal(0);
   const socialInsurance = roundMoney(siBase.times(SI_RATE));
-  const employerSi = employerSocialInsurance(base.toString());
+  const employerSi = employerSocialInsurance(siBase.toString(), isSociallyInsured);
 
   // Income tax on the (absence-adjusted) gross, annualised.
   const incomeTax = egyptianIncomeTaxMonthly(expense, socialInsurance);
@@ -157,5 +167,5 @@ export function computePayLine(i: PayInput): PayResult {
     room = room.minus(take);
   }
   const net = expense.minus(socialInsurance).minus(incomeTax).minus(advanceDeduction);
-  return { absenceDeduction: absence, advanceDeduction, socialInsurance, employerSocialInsurance: employerSi, incomeTax, expense, net, repayments };
+  return { absenceDeduction: absence, advanceDeduction, socialInsurance, insurableWage: siBase, isSociallyInsured, employerSocialInsurance: employerSi, incomeTax, expense, net, repayments };
 }
