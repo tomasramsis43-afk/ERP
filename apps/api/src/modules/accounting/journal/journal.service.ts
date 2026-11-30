@@ -42,6 +42,7 @@ export class JournalService {
       status: dto.post ? 'POSTED' : 'DRAFT',
       currency: dto.currency,
       exchangeRate: dto.exchangeRate,
+      idempotencyKey: dto.idempotencyKey,
       createdById: actorId,
       lines: dto.lines,
     });

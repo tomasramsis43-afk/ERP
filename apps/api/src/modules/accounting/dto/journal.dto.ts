@@ -66,6 +66,10 @@ export class CreateJournalDto {
   /** One unit of `currency` in EGP. */
   @IsOptional() @Matches(/^\d+(\.\d{1,6})?$/)
   exchangeRate?: string;
+
+  /** Client-supplied idempotency key: replaying the same key returns the original entry. */
+  @IsOptional() @IsString() @MaxLength(120)
+  idempotencyKey?: string;
 }
 
 export class ReverseJournalDto {
