@@ -43,7 +43,7 @@ export class PayrollService {
     try {
       run = await withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
         // Serialize payroll with attendance/leave writes for this organization and month.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+        await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
         if (await tx.payrollRun.findFirst({ where: { period } })) throw new ConflictException('Payroll for this month already exists for this organization');
         // The organization+period unique index is the final guard against duplicate runs.
         const employees = await tx.employee.findMany({ where: { isActive: true, hireDate: { lte: monthEnd } }, orderBy: { code: 'asc' } });
