@@ -97,13 +97,15 @@ function egyptianIncomeTaxMonthly(grossMonthly: Decimal): Decimal {
   const exemption = new Decimal('20000');
   let taxable = annual.minus(exemption);
   if (taxable.lte(0)) return new Decimal(0);
+  // Bracket widths (not cumulative upper bounds): 0-40k, 40-55k, 55-70k,
+  // 70-200k, 200-400k, 400k-1.2m; amounts above 1.2m use 27.5%.
   const brackets: Array<[Decimal, Decimal]> = [
     [new Decimal('40000'), new Decimal('0')],
-    [new Decimal('55000'), new Decimal('0.10')],
-    [new Decimal('70000'), new Decimal('0.15')],
-    [new Decimal('200000'), new Decimal('0.20')],
-    [new Decimal('400000'), new Decimal('0.225')],
-    [new Decimal('1200000'), new Decimal('0.25')],
+    [new Decimal('15000'), new Decimal('0.10')],
+    [new Decimal('15000'), new Decimal('0.15')],
+    [new Decimal('130000'), new Decimal('0.20')],
+    [new Decimal('200000'), new Decimal('0.225')],
+    [new Decimal('800000'), new Decimal('0.25')],
   ];
   let tax = new Decimal(0);
   let prev = new Decimal(0);
