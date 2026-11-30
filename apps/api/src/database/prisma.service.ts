@@ -304,12 +304,28 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
     }
     await this.assertFinancialAccountWrites(model, data, branchId, orgId);
+    await this.assertEmployeeBranchWrites(model, data, branchId, orgId);
     if (this.hasOwnBranch(model)) {
       for (const row of asObjects(data)) {
         if (typeof row.branchId === 'string' && row.branchId !== branchId) {
           throw new ForbiddenException('A record can only belong to your branch');
         }
       }
+    }
+  }
+
+  /** HR records inherit branch ownership from their employee; validate foreign keys on writes too. */
+  private async assertEmployeeBranchWrites(model: string, data: unknown, branchId: string, orgId: string): Promise<void> {
+    if (!['Attendance', 'LeaveRequest', 'EmployeeAdvance'].includes(model)) return;
+    const employeeIds = new Set<string>();
+    this.collectScalar(data, 'employeeId', employeeIds);
+    if (employeeIds.size === 0) return;
+    const employees = await this.employee.findMany({
+      where: { id: { in: [...employeeIds] }, organizationId: orgId, branchId },
+      select: { id: true },
+    });
+    if (employees.length !== employeeIds.size) {
+      throw new ForbiddenException('An employee in this request belongs to another organization or branch');
     }
   }
 
