@@ -148,6 +148,20 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     await post(`/hr/leaves/${l.id}/decide`, { approve: true }).expect(400);
   });
 
+  it('end-of-service posting is atomic and concurrent retries reuse the same journal entry', async () => {
+    const body = { terminationDate: today, idempotencyKey: `eos-${uid()}` };
+    const [a, b] = await Promise.all([
+      post(`/hr/employees/${e1}/end-of-service`, body),
+      post(`/hr/employees/${e1}/end-of-service`, body),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.body.entry.id).toBe(b.body.entry.id);
+    expect(a.body.employee.isActive).toBe(false);
+    expect(a.body.employee.terminationDate.slice(0, 10)).toBe(today);
+    await post(`/hr/employees/${e1}/end-of-service`, { ...body, idempotencyKey: `eos-${uid()}` }).expect(409);
+    expect(await balanced()).toBe(true);
+  });
+
   it('salaries are paid once from a cash box', async () => {
     const box0 = await boxBalance();
     const body = { financialAccountId: boxId, date: today };
