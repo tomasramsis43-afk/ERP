@@ -1,4 +1,4 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUTHENTICATED_KEY, PERMISSIONS_KEY } from '../decorators/auth.decorators';
 import { ResourceScopeGuard } from './resource-scope.guard';
@@ -50,6 +50,16 @@ describe('PermissionsGuard', () => {
 
     await expect(guard.canActivate(ctx({ permissions: ['sales:create'] }))).resolves.toBe(true);
     expect(scope.canActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the scope result before revealing a missing permission', async () => {
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) => (key === PERMISSIONS_KEY ? ['sales:create'] : false)),
+    } as unknown as Reflector;
+    const scope = { canActivate: jest.fn().mockRejectedValue(new NotFoundException()) };
+    const guard = new PermissionsGuard(reflector, scope as unknown as ResourceScopeGuard);
+
+    await expect(guard.canActivate(ctx({ permissions: [] }))).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('allows a user holding the permission', async () => {
