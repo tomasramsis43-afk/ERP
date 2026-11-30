@@ -148,6 +148,18 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     await post(`/hr/leaves/${l.id}/decide`, { approve: true }).expect(400);
   });
 
+  it('salaries are paid once from a cash box', async () => {
+    const box0 = await boxBalance();
+    const body = { financialAccountId: boxId, date: today };
+    const first1 = await post(`/hr/payroll/${runId}/pay`, body).expect(201);
+    expect(first1.body.status).toBe('PAID');
+    await post(`/hr/payroll/${runId}/pay`, body).expect(201); // replay: same voucher, no second payment
+    expect(await boxBalance()).toBeCloseTo(box0 - totalNet, 2);
+    expect(await balanced()).toBe(true);
+    const detail = (await get(`/hr/payroll/${runId}`).expect(200)).body;
+    expect(detail.paymentVoucherId).toBe(first1.body.paymentVoucherId);
+  });
+
   it('end-of-service blocks outstanding advances and concurrent retries reuse one journal entry', async () => {
     const body = { terminationDate: today, idempotencyKey: `eos-${uid()}` };
     await post(`/hr/employees/${e1}/end-of-service`, body).expect(409); // E1 still owes part of the advance.
@@ -163,15 +175,4 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     expect(await balanced()).toBe(true);
   });
 
-  it('salaries are paid once from a cash box', async () => {
-    const box0 = await boxBalance();
-    const body = { financialAccountId: boxId, date: today };
-    const first1 = await post(`/hr/payroll/${runId}/pay`, body).expect(201);
-    expect(first1.body.status).toBe('PAID');
-    await post(`/hr/payroll/${runId}/pay`, body).expect(201); // replay: same voucher, no second payment
-    expect(await boxBalance()).toBeCloseTo(box0 - totalNet, 2);
-    expect(await balanced()).toBe(true);
-    const detail = (await get(`/hr/payroll/${runId}`).expect(200)).body;
-    expect(detail.paymentVoucherId).toBe(first1.body.paymentVoucherId);
-  });
 });
