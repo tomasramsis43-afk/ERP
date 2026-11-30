@@ -108,10 +108,11 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
       });
       expect(actor?.branchId).toBe(branchId);
       const context = { organizationId: actor?.organizationId ?? null, branchId: actor?.branchId ?? null, bypass: false };
-      const scopedMany = await tenantStorage.run(
-        context,
-        () => db.financialAccount.findMany({ where: { id: foreign.id }, select: { id: true } }),
-      );
+      const scopedMany = await tenantStorage.run(context, async () => {
+        expect(db.branchId()).toBe(branchId);
+        expect(await db.tenantId()).toBe(actor?.organizationId);
+        return db.financialAccount.findMany({ where: { id: foreign.id }, select: { id: true } });
+      });
       expect(scopedMany).toHaveLength(0);
       const scoped = await tenantStorage.run(
         context,
