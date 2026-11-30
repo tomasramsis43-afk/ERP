@@ -63,7 +63,7 @@ function RepsList() {
         { name: 'phone', label: tr('الهاتف', 'Phone'), type: 'tel', col: 'col-4' },
         { name: 'routeId', label: tr('الخط', 'Route'), type: 'select', options: routes.options, col: 'col-4' },
         { name: 'vehicleId', label: tr('السيارة', 'Vehicle'), type: 'select', options: vehicles.options, col: 'col-4' },
-        { name: 'userId', label: tr('مستخدم تطبيق المندوب', 'Mobile-app login'), type: 'select', options: users.options, hideInEdit: true, col: 'col-4' },
+        { name: 'userId', label: tr('مستخدم تطبيق المندوب', 'Mobile-app login'), type: 'select', options: users.options, col: 'col-4' },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
       ]}
       canDelete

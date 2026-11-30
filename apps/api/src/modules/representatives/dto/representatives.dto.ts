@@ -42,6 +42,10 @@ export class UpdateRepresentativeDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(120)
   nameAr?: string;
 
+  /** Links (or re-links) the login the representative uses in the mobile app. */
+  @IsOptional() @IsUUID()
+  userId?: string;
+
   @IsOptional() @IsString() @MaxLength(120)
   nameEn?: string;
 

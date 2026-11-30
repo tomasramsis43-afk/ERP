@@ -146,3 +146,14 @@ export function longDate(now: Date, lang: 'ar' | 'en'): string {
     return todayISO(now);
   }
 }
+
+/** Readable date and time (device time zone) for a stored ISO timestamp; returns the raw value if it cannot be parsed. */
+export function formatDateTime(iso: string, lang: 'ar' | 'en'): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+  } catch {
+    return iso;
+  }
+}

@@ -3,7 +3,8 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'rea
 import { OutboxItem } from '../core/outbox';
 import { OpDisplayState, displayState } from '../core/opState';
 import { discardRejected, local, retryRejectedOp, store } from '../db/database';
-import { t } from '../i18n';
+import { formatDateTime } from '../core/fieldDay';
+import { getLang, t } from '../i18n';
 import { SyncReport } from '../sync/syncEngine';
 import { runSync } from '../sync/syncRunner';
 import { useTheme } from './theme';
@@ -51,18 +52,18 @@ export function SyncScreen({ onSynced }: { onSynced: () => void }) {
   return (
     <ScrollView style={s.screen}>
       <Text style={s.title}>{t('outbox')}</Text>
-      <Text style={s.sub}>{t('lastSync')}: {last ?? t('never')}</Text>
+      <Text style={s.sub}>{t('lastSync')}: {last ? formatDateTime(last, getLang()) : t('never')}</Text>
       <Pressable style={s.button} onPress={run} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>{t('sync')}</Text>}
       </Pressable>
-      {report?.error ? <Text style={s.error}>{report.error}</Text> : null}
+      {report?.error ? <Text style={s.error}>{/representative profile is linked/i.test(report.error) ? t('noRepProfile') : report.error}</Text> : null}
 
       <Text style={[s.text, { marginTop: 12 }]}>{t('pending')}: {pending.length}</Text>
       {pending.length === 0 ? <Text style={s.sub}>{t('nothingPending')}</Text> : null}
       {pending.map((i) => (
         <View key={i.opId} style={s.card}>
           <Text style={s.text}>{typeLabel(i.type)}</Text>
-          <Text style={s.sub}>{stateLabel[displayState(i, busy)]} · {i.clientCreatedAt}</Text>
+          <Text style={s.sub}>{stateLabel[displayState(i, busy)]} · {formatDateTime(i.clientCreatedAt, getLang())}</Text>
         </View>
       ))}
 

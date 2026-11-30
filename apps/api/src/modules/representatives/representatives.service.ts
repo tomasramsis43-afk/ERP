@@ -56,7 +56,7 @@ export class RepresentativesService {
   async update(id: string, dto: UpdateRepresentativeDto, actorId: string) {
     const existing = await this.prisma.representative.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Representative not found');
-    await this.assertLinks(undefined, dto.routeId, dto.vehicleId, id);
+    await this.assertLinks(dto.userId && dto.userId !== existing.userId ? dto.userId : undefined, dto.routeId, dto.vehicleId, id);
     if (dto.isActive === false) {
       const balance = await this.financial.glBalance((await this.prisma.financialAccount.findUniqueOrThrow({ where: { id: existing.financialAccountId } })).glAccountId);
       if (!balance.isZero()) throw new ConflictException('Close the representative\'s day and settle the custody balance before deactivating');
@@ -67,7 +67,7 @@ export class RepresentativesService {
       action: 'UPDATE',
       entity: 'Representative',
       entityId: id,
-      oldData: { routeId: existing.routeId, vehicleId: existing.vehicleId, isActive: existing.isActive },
+      oldData: { userId: existing.userId, routeId: existing.routeId, vehicleId: existing.vehicleId, isActive: existing.isActive },
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return rep;
@@ -169,7 +169,8 @@ export class RepresentativesService {
   private async assertLinks(userId?: string, routeId?: string, vehicleId?: string, selfId?: string): Promise<void> {
     if (userId) {
       if (!(await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) throw new BadRequestException('User not found');
-      if (await this.prisma.representative.findUnique({ where: { userId } })) throw new ConflictException('User is already linked to a representative');
+      const linked = await this.prisma.representative.findUnique({ where: { userId } });
+      if (linked && linked.id !== selfId) throw new ConflictException('User is already linked to a representative');
     }
     if (routeId && !(await this.prisma.route.findUnique({ where: { id: routeId }, select: { id: true } }))) throw new BadRequestException('Route not found');
     if (vehicleId) {
