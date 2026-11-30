@@ -67,7 +67,7 @@ function VehicleExpensesModal({ vehicle, onClose }: { vehicle: Vehicle | null; o
   const [creating, setCreating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const accounts = useApi<any[]>('financial-accounts');
-  const { data, error, loading, reload } = usePaged<Expense>(vehicle ? `vehicles/${vehicle.id}/expenses?${queryString({ page, pageSize })}` : null);
+  const { data, error, loading, reload } = usePaged<Expense>(vehicle ? `vehicles/${vehicle.id}/expenses${queryString({ page, pageSize })}` : null);
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line
   const [form, setForm] = useState({ category: 'FUEL', date: today(), amount: '', financialAccountId: '', description: '' });
   const [busy, setBusy] = useState(false);

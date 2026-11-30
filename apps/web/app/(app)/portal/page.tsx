@@ -19,8 +19,8 @@ export default function PortalPage() {
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 7) + '-01');
   const [to, setTo] = useState(today());
 
-  const statement = useApi<Statement>(tab === 'statement' ? `portal/statement?${queryString({ from, to })}` : null);
-  const invoices = useApi<Invoice[]>(tab === 'invoices' ? `portal/invoices?${queryString({ from, to })}` : null);
+  const statement = useApi<Statement>(tab === 'statement' ? `portal/statement${queryString({ from, to })}` : null);
+  const invoices = useApi<Invoice[]>(tab === 'invoices' ? `portal/invoices${queryString({ from, to })}` : null);
 
   if (me.loading && !me.data) return <Loading />;
   if (me.error) return <ErrorNote error={me.error} />;

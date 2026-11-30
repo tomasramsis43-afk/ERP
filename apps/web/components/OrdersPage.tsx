@@ -25,7 +25,7 @@ export function OrdersPage({ side }: { side: Side }) {
   const [kind, setKind] = useState('');
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const list = usePaged<OrderRow>(`${side}/orders?${queryString({ page, pageSize: 20, status, ...(isSales ? { kind } : {}) })}`);
+  const list = usePaged<OrderRow>(`${side}/orders${queryString({ page, pageSize: 20, status, ...(isSales ? { kind } : {}) })}`);
 
   const statuses = isSales
     ? [['OPEN', tr('مفتوح', 'Open')], ['PARTIALLY_INVOICED', tr('منفّذ جزئياً', 'Partly invoiced')], ['INVOICED', tr('منفّذ', 'Invoiced')], ['CANCELLED', tr('ملغى', 'Cancelled')]]

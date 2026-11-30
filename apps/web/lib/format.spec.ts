@@ -1,4 +1,4 @@
-import { formatMoney, formatQty, queryString } from './format';
+import { formatMoney, formatQty, queryString, withQuery } from './format';
 import { NAV_LABELS, dirOf, parseLang } from './i18n';
 
 describe('formatMoney', () => {
@@ -40,5 +40,17 @@ describe('i18n', () => {
     expect(dirOf('en')).toBe('ltr');
     expect(parseLang('fr')).toBe('ar');
     expect(parseLang('en')).toBe('en');
+  });
+});
+
+describe('withQuery', () => {
+  it('uses ? when the path has no query string', () => {
+    expect(withQuery('users', { page: 1, pageSize: 20 })).toBe('users?page=1&pageSize=20');
+  });
+  it('uses & when the path already has a query string', () => {
+    expect(withQuery('accounting/budgets?year=2026&month=11', { page: 1 })).toBe('accounting/budgets?year=2026&month=11&page=1');
+  });
+  it('returns the path untouched when there are no params', () => {
+    expect(withQuery('users', { q: '' })).toBe('users');
   });
 });

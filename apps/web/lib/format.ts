@@ -59,6 +59,13 @@ export function queryString(params: Record<string, string | number | boolean | u
   return s ? `?${s}` : '';
 }
 
+/** Appends params to a path that may already carry a query string (`?` vs `&`). */
+export function withQuery(path: string, params: Record<string, string | number | boolean | undefined | null>): string {
+  const qs = queryString(params);
+  if (!qs) return path;
+  return path.includes('?') ? `${path}&${qs.slice(1)}` : `${path}${qs}`;
+}
+
 export function pct(part: number, whole: number): number {
   if (!whole) return 0;
   return Math.round((part / whole) * 1000) / 10;

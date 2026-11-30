@@ -63,7 +63,7 @@ export default function PosPage() {
     setSearching(true);
     (async () => {
       try {
-        const res = await get<Product[]>(`products?${queryString({ q: debounced.trim(), pageSize: 20, active: 'true' })}`);
+        const res = await get<Product[]>(`products${queryString({ q: debounced.trim(), pageSize: 20, active: 'true' })}`);
         if (!cancelled) { setResults(Array.isArray(res) ? res : (res as any)?.items ?? []); setSearchError(''); }
       } catch (e) {
         if (!cancelled) { setResults([]); setSearchError((e as Error).message || tr('تعذّر البحث عن الأصناف', 'Product search failed')); }

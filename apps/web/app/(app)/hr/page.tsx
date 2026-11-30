@@ -288,7 +288,7 @@ function AdvancesTab() {
   const [refreshKey, setRefreshKey] = useState(0);
   const employees = useApi<{ items: { id: string; code: string; nameAr: string }[] }>('hr/employees?pageSize=100');
   const accounts = useApi<any[]>('financial-accounts');
-  const { data, error, loading, reload } = usePaged<any>(`hr/advances?${queryString({ page, pageSize })}`);
+  const { data, error, loading, reload } = usePaged<any>(`hr/advances${queryString({ page, pageSize })}`);
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line
   const [form, setForm] = useState({ employeeId: '', amount: '', monthlyDeduction: '', date: today(), financialAccountId: '', note: '' });
   const [busy, setBusy] = useState(false);
