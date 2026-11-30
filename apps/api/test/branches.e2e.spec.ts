@@ -83,19 +83,10 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     expect(warehouses.body.every((w: { branchId: string | null }) => w.branchId === branchId)).toBe(true);
   });
 
-  it('hides other branches\' cashboxes, vouchers and journal entries', async () => {
-    const mine = (await http.get('/financial-accounts').set(keeper())).body;
-    const accounts = Array.isArray(mine) ? mine : mine.items ?? [];
-    expect(accounts.every((a: { branchId: string | null }) => a.branchId === branchId)).toBe(true);
-
-    const entries = await http.get('/accounting/journal-entries').set(keeper());
-    const rows = entries.body.items ?? [];
-    expect(rows.every((e: { branchId: string | null }) => e.branchId === branchId)).toBe(true);
-
-    const mainBox = (await http.get('/financial-accounts').set(admin())).body;
-    const foreign = (Array.isArray(mainBox) ? mainBox : mainBox.items ?? []).find(
-      (a: { branchId: string | null }) => a.branchId !== branchId,
-    );
-    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+  it('does not grant finance or accounting access to a warehouse-only role', async () => {
+    // WAREHOUSE_KEEPER has no treasury/accounting read permissions. Assert the authorization
+    // boundary directly instead of treating a permission-denied response as branch filtering.
+    await http.get('/financial-accounts').set(keeper()).expect(403);
+    await http.get('/accounting/journal-entries').set(keeper()).expect(403);
   });
 });
