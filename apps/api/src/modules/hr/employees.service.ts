@@ -14,7 +14,7 @@ export class EmployeesService {
   ) {}
 
   async create(dto: CreateEmployeeDto, actorId: string) {
-    if (await this.prisma.employee.findUnique({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
+    if (await this.prisma.employee.findFirst({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
     if (dto.userId) {
       if (!(await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } }))) throw new BadRequestException('User not found');
       if (await this.prisma.employee.findUnique({ where: { userId: dto.userId } })) throw new ConflictException('User is already linked to an employee');
