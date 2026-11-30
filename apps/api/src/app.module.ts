@@ -7,6 +7,7 @@ import { CommonModule } from './common/common.module';
 import { RequestLoggingInterceptor } from './common/observability/request-logging.interceptor';
 import { RequestContextInterceptor } from './common/observability/request-context.interceptor';
 import { TenantContextInterceptor } from './common/interceptors/tenant-context.interceptor';
+import { CacheInterceptor } from './common/cache/cache.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { PrismaModule } from './database/prisma.module';
@@ -80,6 +81,7 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestLoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: CacheInterceptor },
   ],
 })
 export class AppModule implements NestModule {

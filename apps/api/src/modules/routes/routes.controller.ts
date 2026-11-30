@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsUUID } from 'class-validator';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { Cacheable } from '../../common/cache/cache.decorators';
 import { CoverageQueryDto, CreateGeoAreaDto, CreateRouteDto, LogVisitDto, SetSequenceDto, UpdateRouteDto, VisitQueryDto } from './dto/routes.dto';
 import { RoutesService } from './routes.service';
 
@@ -18,6 +20,7 @@ export class RoutesController {
 
   @Get('geo-areas')
   @RequirePermissions('routes:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.routes })
   areas(@Query('level') level?: string, @Query('parentId') parentId?: string) {
     return this.routes.listAreas(level, parentId);
   }
@@ -30,6 +33,7 @@ export class RoutesController {
 
   @Get('routes')
   @RequirePermissions('routes:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.routes })
   list() {
     return this.routes.listRoutes();
   }
@@ -61,6 +65,7 @@ export class RoutesController {
 
   @Get('routes/:id')
   @RequirePermissions('routes:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.routes })
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.routes.getRoute(id);
   }

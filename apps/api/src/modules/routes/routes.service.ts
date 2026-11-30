@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { ReferenceCacheService } from '../../common/cache/reference-cache.service';
 import { isReferencedError } from '../../common/utils/delete-guard';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,7 +12,11 @@ const PARENT_LEVEL = { CITY: null, REGION: 'CITY', DISTRICT: 'REGION' } as const
 
 @Injectable()
 export class RoutesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly cache: ReferenceCacheService,
+  ) {}
 
   // ---- cities / regions / districts ------------------------------------
 
@@ -37,6 +43,7 @@ export class RoutesService {
     }
     const area = await this.prisma.geoArea.create({ data: dto });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'GeoArea', entityId: area.id, newData: { level: area.level, nameEn: area.nameEn } });
+    await this.cache.invalidate(CACHE_NAMESPACES.routes);
     return area;
   }
 
@@ -68,6 +75,7 @@ export class RoutesService {
     await this.assertArea(dto.geoAreaId);
     const route = await this.prisma.route.create({ data: dto });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Route', entityId: route.id, newData: { code: route.code } });
+    await this.cache.invalidate(CACHE_NAMESPACES.routes);
     return route;
   }
 
@@ -88,6 +96,7 @@ export class RoutesService {
       oldData: { isActive: existing.isActive, geoAreaId: existing.geoAreaId },
       newData: dto as unknown as Prisma.InputJsonValue,
     });
+    await this.cache.invalidate(CACHE_NAMESPACES.routes);
     return route;
   }
 
@@ -113,6 +122,7 @@ export class RoutesService {
     if (!route || !route.isActive) throw new BadRequestException('Route not found or inactive');
     const result = await this.prisma.customer.updateMany({ where: { id: { in: customerIds } }, data: { routeId } });
     await this.audit.record({ userId: actorId, action: 'ASSIGN_CUSTOMERS', entity: 'Route', entityId: routeId, newData: { requested: customerIds.length, updated: result.count } });
+    await this.cache.invalidate(CACHE_NAMESPACES.routes);
     return { updated: result.count };
   }
 
@@ -135,6 +145,7 @@ export class RoutesService {
       customerIds.map((id, i) => this.prisma.customer.update({ where: { id }, data: { routeSequence: i + 1 } })),
     );
     await this.audit.record({ userId: actorId, action: 'SET_SEQUENCE', entity: 'Route', entityId: routeId, newData: { customers: customerIds.length } });
+    await this.cache.invalidate(CACHE_NAMESPACES.routes);
     return { updated: customerIds.length };
   }
 

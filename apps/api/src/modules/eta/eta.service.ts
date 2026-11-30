@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AdminService } from '../admin/admin.service';
+import { ExternalHttpService } from '../../common/http/external-http.service';
+import { OperationalSignals } from '../../common/observability/operational-signals.service';
+import { RedisService } from '../../infra/redis/redis.service';
 import * as forge from 'node-forge';
 
 interface EtaConfig {
@@ -29,8 +32,15 @@ interface EtaConfig {
 export class EtaService {
   private readonly logger = new Logger(EtaService.name);
   private token: { value: string; expiresAt: number } | null = null;
+  private readonly prisma: PrismaService;
+  private readonly admin: AdminService;
+  private readonly http: ExternalHttpService;
 
-  constructor(private readonly prisma: PrismaService, private readonly admin: AdminService) {}
+  constructor(prisma: PrismaService, admin: AdminService, http?: ExternalHttpService) {
+    this.prisma = prisma;
+    this.admin = admin;
+    this.http = http ?? new ExternalHttpService(new RedisService(null), new OperationalSignals());
+  }
 
   configured(): boolean {
     const c = this.config();
@@ -65,11 +75,11 @@ export class EtaService {
       client_secret: c.clientSecret,
       scope: 'InvoicingAPI',
     });
-    const res = await fetch(`${c.baseUrl}/connect/token`, {
+    const res = await this.http.request('eta', `${c.baseUrl}/connect/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
-    });
+    }, { retries: 1 });
     if (!res.ok) {
       const text = await res.text();
       throw new BadRequestException(`ETA token request failed (${res.status}): ${text}`);
@@ -244,7 +254,7 @@ export class EtaService {
     const signedDoc = { ...doc, signatures: [{ type: 'I', value: signature }] };
 
     const token = await this.accessToken();
-    const res = await fetch(`${this.config().baseUrl}/api/v1.0/documentsubmissions/`, {
+    const res = await this.http.request('eta', `${this.config().baseUrl}/api/v1.0/documentsubmissions/`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -274,7 +284,7 @@ export class EtaService {
     const inv = await this.prisma.salesInvoice.findUnique({ where: { id: invoiceId }, select: { etaUuid: true } });
     if (!inv?.etaUuid) throw new BadRequestException('Invoice has not been submitted to ETA');
     const token = await this.accessToken();
-    const res = await fetch(`${this.config().baseUrl}/api/v1.0/documents/${inv.etaUuid}/details`, {
+    const res = await this.http.request('eta', `${this.config().baseUrl}/api/v1.0/documents/${inv.etaUuid}/details`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;

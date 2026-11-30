@@ -133,6 +133,9 @@ export class SalesService {
 
       let creditOverride: { balance: Decimal; limit: string } | null = null;
       if (kind === 'SALE' && dto.paymentKind === 'CREDIT' && customer) {
+        // Serialize concurrent credit sales for the same customer so the running balance check
+        // cannot be bypassed by two invoices posted at the same instant.
+        await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${customer.id} FOR UPDATE`;
         const balance = await this.parties.balance('CUSTOMER', customer.id, tx);
         const limit = customer.creditLimit.toString();
         if (balance.plus(total).gt(limit)) {

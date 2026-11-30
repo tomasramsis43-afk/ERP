@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { Cacheable } from '../../common/cache/cache.decorators';
 import { parsePage } from '../../common/utils/pagination';
 import { CatalogService } from './catalog.service';
 import {
@@ -20,6 +22,7 @@ export class CatalogController {
 
   @Get('units')
   @RequirePermissions('products:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.catalog })
   units() {
     return this.catalog.listUnits();
   }
@@ -32,6 +35,7 @@ export class CatalogController {
 
   @Get('product-categories')
   @RequirePermissions('products:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.catalog })
   categories() {
     return this.catalog.listCategories();
   }
@@ -81,6 +85,7 @@ export class CatalogController {
 
   @Get('products/:id/customer-prices')
   @RequirePermissions('products:view')
+  @Cacheable({ namespace: CACHE_NAMESPACES.catalog, ttlSeconds: 60 })
   customerPrices(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.listCustomerPrices(id);
   }

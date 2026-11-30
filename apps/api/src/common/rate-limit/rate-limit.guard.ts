@@ -72,6 +72,12 @@ abstract class BaseRateLimitGuard implements CanActivate {
 /** Runs before authentication: limits that must work for anonymous callers (per IP, account, connection). */
 @Injectable()
 export class PreAuthRateLimitGuard extends BaseRateLimitGuard {
+  // Declared explicitly: a class without its own constructor can lose `design:paramtypes` in some
+  // build pipelines, which leaves Nest injecting nothing and crashes on the first request.
+  constructor(reflector: Reflector, store: RateLimitStore, signals: OperationalSignals) {
+    super(reflector, store, signals);
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (this.skipped(context)) return true;
     const http = context.switchToHttp();
@@ -107,6 +113,10 @@ export class PreAuthRateLimitGuard extends BaseRateLimitGuard {
 /** Runs after authentication: per-user, per-device and concurrency limits. Anonymous (public) routes pass through. */
 @Injectable()
 export class PostAuthRateLimitGuard extends BaseRateLimitGuard {
+  constructor(reflector: Reflector, store: RateLimitStore, signals: OperationalSignals) {
+    super(reflector, store, signals);
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (this.skipped(context)) return true;
     const http = context.switchToHttp();

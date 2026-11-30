@@ -191,8 +191,22 @@ export class ReportsController {
     if (!(REPORT_NAMES as readonly string[]).includes(report)) throw new BadRequestException(`Unknown report; one of ${REPORT_NAMES.join(', ')}`);
     if (format !== 'xlsx' && format !== 'pdf') throw new BadRequestException('format must be xlsx or pdf');
     if (lang !== 'ar' && lang !== 'en') throw new BadRequestException('lang must be ar or en');
-    const table = await this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang });
+
+    const timeoutMs = Number(process.env.REPORT_EXPORT_TIMEOUT_MS) || 60_000;
+    const maxRows = Number(process.env.REPORT_EXPORT_MAX_ROWS) || 50_000;
+    const maxBytes = Number(process.env.REPORT_EXPORT_MAX_BYTES) || 10 * 1024 * 1024;
+
+    const table = await Promise.race([
+      this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new BadRequestException('Export timed out')), timeoutMs)),
+    ]);
+    if (table.rows.length > maxRows) {
+      throw new BadRequestException(`Export too large: ${table.rows.length} rows exceeds the limit of ${maxRows}`);
+    }
     const buffer = format === 'xlsx' ? await renderXlsx(table, lang as Lang) : await renderPdf(table, lang as Lang);
+    if (buffer.byteLength > maxBytes) {
+      throw new BadRequestException(`Export too large: ${(buffer.byteLength / 1024 / 1024).toFixed(1)} MB exceeds the limit of ${(maxBytes / 1024 / 1024).toFixed(0)} MB`);
+    }
     return new StreamableFile(buffer, {
       type: format === 'xlsx' ? XLSX : 'application/pdf',
       disposition: `attachment; filename="${report}.${format}"`,

@@ -79,6 +79,8 @@ export class ClosingService {
 
     const closing = await this.prisma.$transaction(async (tx) => {
       const rep = await this.loadRep(tx, repId, user);
+      // Serialize closings for the same representative so two concurrent closes cannot both pass the check.
+      await tx.$queryRaw`SELECT "id" FROM "Representative" WHERE "id" = ${repId} FOR UPDATE`;
       if (await tx.repClosing.findUnique({ where: { representativeId_closingDate: { representativeId: repId, closingDate: date } } })) {
         throw new ConflictException('This day is already closed');
       }

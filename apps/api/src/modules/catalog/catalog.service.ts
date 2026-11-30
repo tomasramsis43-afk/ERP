@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CACHE_NAMESPACES } from '../../common/cache/cache.constants';
+import { ReferenceCacheService } from '../../common/cache/reference-cache.service';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateCategoryDto, CreateUnitDto, SetCustomerPriceDto } from './dto/catalog.dto';
@@ -6,7 +8,11 @@ import { CreateCategoryDto, CreateUnitDto, SetCustomerPriceDto } from './dto/cat
 /** Units, categories and per-customer prices: small lookups grouped together. */
 @Injectable()
 export class CatalogService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly cache: ReferenceCacheService,
+  ) {}
 
   listUnits() {
     return this.prisma.unit.findMany({ orderBy: { code: 'asc' } });
@@ -18,6 +24,7 @@ export class CatalogService {
     }
     const unit = await this.prisma.unit.create({ data: dto });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Unit', entityId: unit.id });
+    await this.cache.invalidate(CACHE_NAMESPACES.catalog);
     return unit;
   }
 
@@ -31,6 +38,7 @@ export class CatalogService {
     }
     const category = await this.prisma.productCategory.create({ data: dto });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'ProductCategory', entityId: category.id });
+    await this.cache.invalidate(CACHE_NAMESPACES.catalog);
     return category;
   }
 
@@ -57,6 +65,7 @@ export class CatalogService {
       oldData: existing ? { price: existing.price.toString() } : undefined,
       newData: { price: dto.price, customerId: dto.customerId, productId },
     });
+    await this.cache.invalidate(CACHE_NAMESPACES.catalog);
     return row;
   }
 
