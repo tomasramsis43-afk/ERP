@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { toDate } from '../accounting/dto/journal.dto';
 import { AuditService } from '../audit/audit.service';
 import { RequestLeaveDto } from './dto/hr.dto';
@@ -84,6 +85,16 @@ export class LeaveService {
       if (!leave) throw new NotFoundException('Leave request not found');
       if (leave.status !== 'PENDING') throw new ConflictException('Request was already decided');
       if (approve) {
+        const employee = await tx.employee.findUnique({ where: { id: leave.employeeId }, select: { organizationId: true } });
+        if (!employee) throw new NotFoundException('Employee not found');
+        const organizationId = employee.organizationId ?? currentTenant()?.organizationId ?? null;
+        const periods = [...new Set(Array.from({ length: leave.days }, (_, i) =>
+          new Date(leave.fromDate.getTime() + i * DAY).toISOString().slice(0, 7),
+        ))].sort();
+        // Serialize this approval against payroll and attendance writes for every affected month.
+        for (const period of periods) {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+        }
         if (leave.type === 'ANNUAL') {
           const [used, setting] = await Promise.all([
             tx.leaveRequest.aggregate({
@@ -95,7 +106,9 @@ export class LeaveService {
           const entitled = typeof setting?.value === 'number' ? setting.value : DEFAULT_ANNUAL_DAYS;
           if ((used._sum.days ?? 0) + leave.days > entitled) throw new BadRequestException('Annual leave balance exhausted');
         }
-        const closed = await tx.payrollRun.findMany({ select: { period: true } });
+        const closed = await withOrganizationScope(organizationId, () =>
+          tx.payrollRun.findMany({ where: { period: { in: periods } }, select: { period: true } }),
+        );
         for (let i = 0; i < leave.days; i++) {
           const date = new Date(leave.fromDate.getTime() + i * DAY);
           if (closed.some((c) => c.period === date.toISOString().slice(0, 7))) throw new BadRequestException('Leave touches a month whose payroll is already posted');
