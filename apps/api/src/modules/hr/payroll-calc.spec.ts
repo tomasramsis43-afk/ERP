@@ -12,6 +12,13 @@ describe('computePayLine', () => {
     expect(r.net.toFixed(2)).toBe('3170.00');
   });
 
+  it('uses the EGP 20,000 annual personal exemption and progressive bands', () => {
+    const r = computePayLine({ baseSalary: '10000', allowance: '0', absentDays: 0, advances: [] });
+    // Annual taxable income: 120,000 - 20,000 = 100,000.
+    // Tax: 40,000 × 0% + 15,000 × 10% + 15,000 × 15% + 30,000 × 20% = 9,750.
+    expect(r.incomeTax.toFixed(2)).toBe('812.50');
+  });
+
   it('deducts absence at base/30 per day, never more than the base', () => {
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 2, advances: [] }).absenceDeduction.toFixed(2)).toBe('200.00');
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 45, advances: [] }).absenceDeduction.toFixed(2)).toBe('3000.00');
