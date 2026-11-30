@@ -142,6 +142,9 @@ export default function LoginPage() {
           <Button type="submit" block size="lg" loading={busy}>
             {tr('دخول', 'Sign in')}
           </Button>
+          <div className="text-sm" style={{ marginTop: 10, textAlign: 'center' }}>
+            <a href="/reset-password">{tr('لديك رابط إعادة تعيين؟', 'Have a password reset link?')}</a>
+          </div>
           {slow ? (
             <div className="muted text-sm" style={{ marginTop: 10, textAlign: 'center' }}>
               {tr('جارٍ تشغيل الخادم، قد يستغرق ذلك بضع ثوانٍ…', 'Waking up the server, this may take a few seconds…')}

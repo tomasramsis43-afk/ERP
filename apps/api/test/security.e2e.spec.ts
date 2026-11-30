@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
@@ -145,6 +146,73 @@ d('security (requires seeded PostgreSQL)', () => {
   it('cannot deactivate your own account', async () => {
     const me = await http.get('/auth/me').set(bearer(admin)).expect(200);
     await http.patch(`/users/${me.body.id}/status`).set(bearer(admin)).send({ isActive: false, reason: 'self test' }).expect(403);
+  });
+
+  it('edits a user, rejects stale edits and never returns a password hash', async () => {
+    const email = `edit-${uid()}@test.local`;
+    const created = await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Original', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    const id = created.body.id;
+    expect(JSON.stringify(created.body)).not.toMatch(/passwordHash/i);
+
+    const fresh = await http.get(`/users/${id}`).set(bearer(admin)).expect(200);
+    await http.patch(`/users/${id}`).set(bearer(admin)).send({ fullName: 'Updated', expectedUpdatedAt: fresh.body.updatedAt }).expect(200);
+    await http.patch(`/users/${id}`).set(bearer(admin)).send({ fullName: 'Stale', expectedUpdatedAt: fresh.body.updatedAt }).expect(409);
+  });
+
+  it('an admin reset link works once and lets the user choose the new password', async () => {
+    const email = `reset-link-${uid()}@test.local`;
+    const created = await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Reset link', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    const res = await http.post(`/users/${created.body.id}/reset-password`).set(bearer(admin)).send({ reason: 'e2e reset' }).expect(201);
+    expect(res.body.token).toBeTruthy();
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|tokenHash/i);
+
+    await http.post('/auth/reset-password').send({ token: res.body.token, newPassword: 'brand-new-password-123' }).expect(200);
+    const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(await bcrypt.compare('brand-new-password-123', row.passwordHash)).toBe(true);
+    await http.post('/auth/reset-password').send({ token: res.body.token, newPassword: 'another-password-123' }).expect(400);
+  });
+
+  it('creates an account by invitation without ever sending a password', async () => {
+    const email = `invite-${uid()}@test.local`;
+    const res = await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Invite', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    expect(res.body.inviteToken).toBeTruthy();
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash/i);
+    const before = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(await bcrypt.compare('anything-123', before.passwordHash)).toBe(false);
+    await http.post('/auth/reset-password').send({ token: res.body.inviteToken, newPassword: 'invited-password-123' }).expect(200);
+    const after = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(await bcrypt.compare('invited-password-123', after.passwordHash)).toBe(true);
+  });
+
+  it('revokes all sessions of a user', async () => {
+    const email = `sessions-${uid()}@test.local`;
+    const created = await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Sessions', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    const tokens = (await http.post('/auth/login').send({ email, password: 'long-password-123' }).expect(200)).body;
+    const sessions = await http.get(`/users/${created.body.id}/sessions`).set(bearer(admin)).expect(200);
+    expect(sessions.body.total).toBeGreaterThan(0);
+    expect(JSON.stringify(sessions.body)).not.toMatch(/tokenHash/i);
+
+    await http.delete(`/users/${created.body.id}/sessions`).set(bearer(admin)).send({ reason: 'e2e revoke' }).expect(200);
+    await http.post('/auth/refresh').send({ refreshToken: tokens.refreshToken }).expect(401);
+  });
+
+  it('soft-deletes a user without losing history and restores it', async () => {
+    const email = `soft-delete-${uid()}@test.local`;
+    const created = await http.post('/users').set(bearer(admin)).send({ email, fullName: 'Soft delete', password: 'long-password-123', roleCodes: ['REPRESENTATIVE'] }).expect(201);
+    const id = created.body.id;
+    await http.delete(`/users/${id}`).set(bearer(admin)).send({ reason: 'e2e delete' }).expect(200);
+
+    const visible = await http.get('/users').set(bearer(admin)).expect(200);
+    expect(visible.body.items.some((u: { id: string }) => u.id === id)).toBe(false);
+    const withDeleted = await http.get('/users').query({ includeDeleted: 'true' }).set(bearer(admin)).expect(200);
+    expect(withDeleted.body.items.find((u: { id: string }) => u.id === id)?.deletedAt).toBeTruthy();
+    await http.get(`/users/${id}`).set(bearer(admin)).expect(404);
+    await http.post('/auth/login').send({ email, password: 'long-password-123' }).expect(401);
+
+    await http.post(`/users/${id}/restore`).set(bearer(admin)).send({ reason: 'e2e restore' }).expect(201);
+    const restored = await http.get(`/users/${id}`).set(bearer(admin)).expect(200);
+    expect(restored.body.isActive).toBe(true);
+    expect(restored.body.deletedAt).toBeNull();
   });
 
   // Uses a disposable account: lockout is persistent, so the seeded admin must never be locked.

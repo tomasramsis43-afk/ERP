@@ -150,12 +150,43 @@ export class AuthService {
     return { ok: true };
   }
 
+  /**
+   * Admin-initiated invite / password reset. Unlike the anonymous `forgotPassword` route,
+   * the caller is authenticated and may receive the raw token once for out-of-band delivery
+   * (email/SMS). Only its SHA-256 hash is stored, and older unused links are invalidated.
+   */
+  async createPasswordResetLink(userId: string, actorId: string, reason?: string): Promise<{ token: string; expiresAt: Date }> {
+    const user = await this.withoutTenant(() => this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, isActive: true, deletedAt: true },
+    }));
+    if (!user || !user.isActive || user.deletedAt) throw new BadRequestException('User not found');
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 3600_000);
+    await this.withoutTenant(async () => {
+      await this.prisma.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } });
+      await this.prisma.passwordResetToken.create({ data: { userId, tokenHash: hashToken(token), expiresAt } });
+    });
+    await this.audit.record({
+      userId: actorId,
+      action: 'PASSWORD_RESET_LINK_CREATED',
+      entity: 'User',
+      entityId: userId,
+      newData: { expiresAt: expiresAt.toISOString() },
+      reason,
+    });
+    return { token, expiresAt };
+  }
+
   async resetPassword(token: string, newPassword: string): Promise<void> {
     const rec = await this.withoutTenant(() => this.prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) } }));
     if (!rec || rec.usedAt || rec.expiresAt < new Date()) throw new BadRequestException('Invalid or expired reset token');
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: rec.userId } }));
     if (!user || !user.isActive) throw new BadRequestException('User not found');
-    if (newPassword.length < 8) throw new BadRequestException('Password must be at least 8 characters');
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      throw new BadRequestException('Password must be at least 8 characters and contain a letter and a digit');
+    }
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await this.withoutTenant(async () => this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),

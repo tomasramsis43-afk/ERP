@@ -23,6 +23,8 @@ model User {
   partyType    String?
   partyId      String?
   organizationId String?
+  /// Soft delete: financial records keep their reference to the user.
+  deletedAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -47,6 +49,7 @@ model User {
   approvedTransfers StockTransfer[] @relation("StockTransferApprovedBy")
 
   @@index([isActive])
+  @@index([deletedAt])
 }
 
 /// Persistent failed-login counters, keyed by normalised email. Survives restarts

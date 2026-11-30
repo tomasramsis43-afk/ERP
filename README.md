@@ -72,6 +72,15 @@ HMAC-SHA256 in `x-shopify-hmac-sha256`; Salla and Zid send hex HMAC-SHA256 in
 their signature headers. Signatures are verified against the raw body with a
 constant-time comparison before any order is imported, and the route is rate limited.
 
+## User management
+Admins can create, edit, reassign roles, reset passwords, inspect/revoke sessions, deactivate, soft-delete and restore accounts from **Admin → Users** or through `/api/v1/users`.
+
+- Passwords are never readable: only bcrypt hashes are stored, and no endpoint returns a hash. Omitting `password` in `POST /users` creates an **invitation** instead, returning a one-time `inviteToken`; `POST /users/:id/reset-password` does the same for an existing account. The administrator sends the link (valid one hour) and the user chooses their own password at `/reset-password`. Only the SHA-256 hash of that token is stored; the anonymous `POST /auth/forgot-password` route stays silent about whether an account exists.
+- Changing a user's email or roles revokes their refresh tokens so stale identity/permissions cannot linger.
+- `DELETE /users/:id` is a **soft delete** (`deletedAt`): the account is deactivated and hidden from the normal list, but every accounting, document and audit reference is preserved. `POST /users/:id/restore` reactivates it.
+- Safety rules: nobody can delete/deactivate themselves or change their own roles, the last active `SYSTEM_ADMIN` cannot be removed, non-admins cannot modify administrators, and nobody can grant permissions they do not hold.
+- Every sensitive change requires a reason and is written to the append-only audit log.
+
 ## Tests
 ```bash
 npm run typecheck && npm run lint && npm test      # unit tests anywhere

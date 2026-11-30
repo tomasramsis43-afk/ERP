@@ -43,6 +43,22 @@ function build(
   return { service, prisma, audit };
 }
 
+function buildReset(user: Record<string, unknown> | null) {
+  const prisma = {
+    user: { findUnique: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue({}) },
+    passwordResetToken: {
+      create: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops as Promise<unknown>[])),
+  };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
+  return { service: new AuthService(prisma as never, new JwtService({}), audit as never), prisma, audit };
+}
+
 describe('AuthService', () => {
   it('rejects wrong password and audits the failure', async () => {
     const hash = await bcrypt.hash('correct-password', 4);
@@ -108,22 +124,6 @@ describe('AuthService', () => {
       else process.env.PASSWORD_RESET_EXPOSE_TOKEN = original;
     });
 
-    function buildReset(user: Record<string, unknown> | null) {
-      const prisma = {
-        user: { findUnique: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue({}) },
-        passwordResetToken: {
-          create: jest.fn().mockResolvedValue({}),
-          findUnique: jest.fn().mockResolvedValue(null),
-          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-          update: jest.fn().mockResolvedValue({}),
-        },
-        refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-        $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops as Promise<unknown>[])),
-      };
-      const audit = { record: jest.fn().mockResolvedValue(undefined) };
-      return { service: new AuthService(prisma as never, new JwtService({}), audit as never), prisma };
-    }
-
     it('never returns the reset token in production responses', async () => {
       delete process.env.PASSWORD_RESET_EXPOSE_TOKEN;
       const { service } = buildReset({ id: 'u1', email: 'a@b.c', isActive: true });
@@ -161,6 +161,36 @@ describe('AuthService', () => {
       expect(prisma.passwordResetToken.findUnique).toHaveBeenCalledWith({
         where: { tokenHash: hashToken('raw-token-value-that-is-long') },
       });
+    });
+  });
+
+  describe('admin-created reset links', () => {
+    it('returns the raw token once and stores only its hash', async () => {
+      const { service, prisma, audit } = buildReset({ id: 'u1', email: 'a@b.c', isActive: true, deletedAt: null });
+      const result = await service.createPasswordResetLink('u1', 'admin1', 'new laptop');
+      expect(result.token).toBeTruthy();
+      expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      expect(prisma.passwordResetToken.create.mock.calls[0][0].data).toEqual({
+        userId: 'u1',
+        tokenHash: hashToken(result.token),
+        expiresAt: result.expiresAt,
+      });
+      expect(prisma.passwordResetToken.create.mock.calls[0][0].data.tokenHash).not.toBe(result.token);
+      expect(prisma.passwordResetToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', usedAt: null },
+        data: { usedAt: expect.any(Date) },
+      });
+      expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
+        userId: 'admin1', action: 'PASSWORD_RESET_LINK_CREATED', entityId: 'u1', reason: 'new laptop',
+      }));
+    });
+
+    it('refuses to create a link for an inactive or deleted account', async () => {
+      const inactive = buildReset({ id: 'u1', isActive: false, deletedAt: null });
+      await expect(inactive.service.createPasswordResetLink('u1', 'admin1', 'test')).rejects.toThrow();
+      const deleted = buildReset({ id: 'u1', isActive: true, deletedAt: new Date() });
+      await expect(deleted.service.createPasswordResetLink('u1', 'admin1', 'test')).rejects.toThrow();
+      expect(deleted.prisma.passwordResetToken.create).not.toHaveBeenCalled();
     });
   });
 });
