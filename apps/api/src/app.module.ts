@@ -73,16 +73,14 @@ import { UsersModule } from './modules/users/users.module';
   controllers: [HealthController],
   providers: [
     // Order matters: pre-auth limits (IP/account/connection) -> authenticate -> per-user/device/concurrency
-    // limits -> resolve the requested resource's tenant/branch scope -> authorize.
+    // limits -> permission guard (which explicitly resolves resource scope before checking permissions).
     // ResourceScopeGuard must precede PermissionsGuard so an out-of-scope id answers 404,
     // never "403" from a missing module permission (and never leaks that the id exists).
     { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
-    // Nest resolves these APP_GUARD multi-providers in reverse registration order.
-    // Register PermissionsGuard first so ResourceScopeGuard executes before authorization.
+    ResourceScopeGuard,
     { provide: APP_GUARD, useClass: PermissionsGuard },
-    { provide: APP_GUARD, useClass: ResourceScopeGuard },
     // Request context wraps everything; tenant context must run after the guards so req.user is available.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestLoggingInterceptor },
