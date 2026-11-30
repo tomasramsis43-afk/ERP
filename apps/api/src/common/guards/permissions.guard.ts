@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUTHENTICATED_KEY, AuthUser, IS_PUBLIC_KEY, PERMISSIONS_KEY } from '../decorators/auth.decorators';
 import { ResourceScopeGuard } from './resource-scope.guard';
@@ -12,14 +12,11 @@ export function hasAllPermissions(user: Pick<AuthUser, 'permissions'>, required:
 export class PermissionsGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    @Optional() private readonly resourceScope?: ResourceScopeGuard,
+    private readonly resourceScope: ResourceScopeGuard,
   ) {}
 
   canActivate(context: ExecutionContext): boolean | Promise<boolean> {
-    if (this.resourceScope) {
-      return this.resourceScope.canActivate(context).then(() => this.checkPermissions(context));
-    }
-    return this.checkPermissions(context);
+    return this.resourceScope.canActivate(context).then(() => this.checkPermissions(context));
   }
 
   private checkPermissions(context: ExecutionContext): boolean {
