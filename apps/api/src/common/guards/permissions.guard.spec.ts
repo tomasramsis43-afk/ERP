@@ -1,6 +1,7 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUTHENTICATED_KEY, PERMISSIONS_KEY } from '../decorators/auth.decorators';
+import { ResourceScopeGuard } from './resource-scope.guard';
 import { PermissionsGuard, hasAllPermissions } from './permissions.guard';
 
 function ctx(user: unknown): ExecutionContext {
@@ -36,6 +37,17 @@ describe('PermissionsGuard', () => {
     expect(() => new PermissionsGuard(reflector).canActivate(ctx({ permissions: ['sales:view'] }))).toThrow(
       ForbiddenException,
     );
+  });
+
+  it('resolves resource scope before checking permissions', async () => {
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) => (key === PERMISSIONS_KEY ? ['sales:create'] : false)),
+    } as unknown as Reflector;
+    const scope = { canActivate: jest.fn().mockResolvedValue(true) };
+    const guard = new PermissionsGuard(reflector, scope as unknown as ResourceScopeGuard);
+
+    await expect(guard.canActivate(ctx({ permissions: ['sales:create'] }))).resolves.toBe(true);
+    expect(scope.canActivate).toHaveBeenCalledTimes(1);
   });
 
   it('allows a user holding the permission', () => {
