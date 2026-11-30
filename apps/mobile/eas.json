@@ -23,8 +23,5 @@
   },
   "submit": {
     "production": {}
-  },
-  "update": {
-    "url": "https://u.expo.dev"
   }
 }
