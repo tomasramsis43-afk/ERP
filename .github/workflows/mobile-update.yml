@@ -44,4 +44,10 @@ jobs:
       - name: Publish update to the production channel
         if: env.SKIP != '1'
         working-directory: apps/mobile
-        run: eas update --channel production --message "${{ github.sha }}" --non-interactive
+        run: |
+          set +e
+          out=$(eas update --channel production --message "${{ github.sha }}" --non-interactive 2>&1); code=$?
+          echo "$out"
+          msg=$(printf '%s' "$out" | tr -d '\033' | tr '\n' ' ' | sed 's/%/%25/g' | tail -c 1500)
+          echo "::notice title=eas-update (exit $code)::${msg:-no output}"
+          exit $code
