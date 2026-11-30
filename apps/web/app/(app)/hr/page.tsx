@@ -77,7 +77,9 @@ function AttendanceTab() {
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [employeeId, setEmployeeId] = useState('');
   const employees = useApi<{ items: { id: string; code: string; nameAr: string }[] }>('hr/employees?pageSize=100');
-  const { data, error, loading, reload } = useApi<any[]>(`hr/attendance?period=${period}${employeeId ? `&employeeId=${employeeId}` : ''}`);
+  const { data, error, loading, reload } = useApi<{ period: string; summary: Record<string, number>; rows: any[] }>(`hr/attendance?period=${period}${employeeId ? `&employeeId=${employeeId}` : ''}`);
+  const statusLabel: Record<string, string> = { PRESENT: tr('حاضر', 'Present'), LATE: tr('متأخر', 'Late'), ABSENT: tr('غائب', 'Absent'), ON_LEAVE: tr('في إجازة', 'On leave') };
+  const statusTone: Record<string, 'ok' | 'warn' | 'danger' | 'info'> = { PRESENT: 'ok', LATE: 'warn', ABSENT: 'danger', ON_LEAVE: 'info' };
   const [form, setForm] = useState({ employeeId: '', date: today(), status: 'PRESENT', checkIn: '', checkOut: '', note: '' });
   const [busy, setBusy] = useState(false);
   const [ferr, setFerr] = useState<string | null>(null);
@@ -87,8 +89,9 @@ function AttendanceTab() {
     setBusy(true); setFerr(null);
     try {
       const payload: Record<string, unknown> = { employeeId: form.employeeId, date: form.date, status: form.status };
-      if (form.checkIn) payload.checkIn = form.checkIn;
-      if (form.checkOut) payload.checkOut = form.checkOut;
+      // datetime-local has no zone: convert to an absolute instant so the server stores what the user meant
+      if (form.checkIn) payload.checkIn = new Date(form.checkIn).toISOString();
+      if (form.checkOut) payload.checkOut = new Date(form.checkOut).toISOString();
       if (form.note) payload.note = form.note;
       await post('hr/attendance', payload);
       toast.success(tr('تم تسجيل الحضور', 'Attendance recorded'));
@@ -109,7 +112,7 @@ function AttendanceTab() {
               {(employees.data?.items ?? []).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.nameAr}</option>)}
             </Select>
           </Field>
-          <Field label={tr('التاريخ', 'Date')} required className="col-3"><Input type="date" dir="ltr" value={form.date} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+          <Field label={tr('التاريخ', 'Date')} required className="col-3"><Input type="date" dir="ltr" value={form.date} max={today()} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
           <Field label={tr('الحالة', 'Status')} required className="col-3">
             <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
               <option value="PRESENT">{tr('حاضر', 'Present')}</option>
@@ -138,15 +141,22 @@ function AttendanceTab() {
         <ErrorNote error={error} />
         {loading && !data ? <Loading /> : null}
         {data ? (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '12px 16px 0' }}>
+            {(['PRESENT', 'LATE', 'ABSENT', 'ON_LEAVE'] as const).map((k) => (
+              <Badge key={k} tone={statusTone[k]}>{statusLabel[k]}: {data.summary?.[k] ?? 0}</Badge>
+            ))}
+          </div>
+        ) : null}
+        {data ? (
           <DataTable<any>
-            rows={data}
+            rows={data.rows ?? []}
             rowKey={(r, i) => r.id ?? String(i)}
             columns={[
-              { key: 'emp', header: tr('الموظف', 'Employee'), render: (r) => r.employee?.nameAr ?? r.employeeId },
+              { key: 'emp', header: tr('الموظف', 'Employee'), render: (r) => (r.employee ? `${r.employee.code} · ${lang === 'ar' ? r.employee.nameAr : r.employee.nameEn || r.employee.nameAr}` : r.employeeId) },
               { key: 'date', header: tr('التاريخ', 'Date'), render: (r) => <DateText value={r.date} /> },
-              { key: 'status', header: tr('الحالة', 'Status'), render: (r) => r.status },
-              { key: 'in', header: tr('دخول', 'Check-in'), render: (r) => r.checkIn ? <DateText value={r.checkIn} /> : '—' },
-              { key: 'out', header: tr('خروج', 'Check-out'), render: (r) => r.checkOut ? <DateText value={r.checkOut} /> : '—' },
+              { key: 'status', header: tr('الحالة', 'Status'), render: (r) => <Badge tone={statusTone[r.status] ?? 'muted'}>{statusLabel[r.status] ?? r.status}</Badge> },
+              { key: 'in', header: tr('دخول', 'Check-in'), render: (r) => r.checkIn ? <DateText value={r.checkIn} time /> : '—' },
+              { key: 'out', header: tr('خروج', 'Check-out'), render: (r) => r.checkOut ? <DateText value={r.checkOut} time /> : '—' },
             ]}
             empty={<EmptyState title={tr('لا توجد سجلات', 'No records')} />}
           />
