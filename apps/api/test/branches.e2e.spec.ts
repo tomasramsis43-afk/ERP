@@ -3,6 +3,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import { PrismaService } from '../src/database/prisma.service';
+import { tenantStorage } from '../src/database/tenant-context';
 
 const enabled = Boolean(process.env.DATABASE_URL && process.env.SEED_ADMIN_EMAIL);
 const d = enabled ? describe : describe.skip;
@@ -15,6 +17,7 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
   let keeperToken: string;
   let branchId: string;
   let mainBranchId: string;
+  let keeperUserId: string;
   const admin = () => ({ Authorization: `Bearer ${adminToken}` });
   const keeper = () => ({ Authorization: `Bearer ${keeperToken}` });
 
@@ -53,6 +56,7 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
       .send({ email, fullName: 'Branch Keeper', password, roleCodes: ['WAREHOUSE_KEEPER'], branchId })
       .expect(201);
     expect(user.body.branch.id).toBe(branchId);
+    keeperUserId = user.body.id;
     keeperToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
   });
 
@@ -95,7 +99,21 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     const foreign = (Array.isArray(mainBoxes) ? mainBoxes : mainBoxes.items ?? []).find(
       (a: { branchId: string | null }) => a.branchId !== branchId,
     );
-    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    if (foreign) {
+      // Prove the database middleware itself hides this row before asserting the HTTP guard response.
+      const db = app.get(PrismaService);
+      const actor = await db.user.findUnique({
+        where: { id: keeperUserId },
+        select: { organizationId: true, branchId: true },
+      });
+      expect(actor?.branchId).toBe(branchId);
+      const scoped = await tenantStorage.run(
+        { organizationId: actor?.organizationId ?? null, branchId: actor?.branchId ?? null, bypass: false },
+        () => db.financialAccount.findUnique({ where: { id: foreign.id }, select: { id: true } }),
+      );
+      expect(scoped).toBeNull();
+      await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    }
 
   });
 });
