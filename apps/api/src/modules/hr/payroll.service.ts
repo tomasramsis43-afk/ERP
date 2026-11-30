@@ -146,28 +146,50 @@ export class PayrollService {
     return run;
   }
 
-  /** Pays the month's net salaries in one voucher; a run can be paid once. */
+  /** Pays the month's net salaries in one voucher; voucher and run status commit atomically. */
   async pay(id: string, dto: PayPayrollDto, actorId: string) {
-    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
-    if (!run) throw new NotFoundException('Payroll run not found');
-    const total = dec(run.totalNet.toString());
-    if (total.lte(0)) throw new BadRequestException('Nothing to pay');
-    const acc = await this.accounts.resolve(['ACCRUED_LIABILITIES']);
-    const voucher = await this.vouchers.create(
-      {
-        idempotencyKey: `payroll-pay:${run.id}`,
-        type: VoucherTypeDto.PAYMENT,
-        date: dto.date,
-        amount: total.toFixed(2),
-        financialAccountId: dto.financialAccountId,
-        counterAccountId: acc.ACCRUED_LIABILITIES,
-        description: `Salaries ${run.period}`,
-      },
-      actorId,
-    );
-    const updated = await this.prisma.payrollRun.update({ where: { id }, data: { status: 'PAID', paymentVoucherId: voucher.id } });
-    await this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: voucher.id } });
-    return updated;
+    const tenant = currentTenant();
+    if (tenant?.branchId) throw new ForbiddenException('Payroll payments must be made at organization level');
+    if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before paying payroll');
+    const organizationId = tenant?.organizationId ?? null;
+
+    const result = await withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
+      const run = await tx.payrollRun.findUnique({ where: { id } });
+      if (!run) throw new NotFoundException('Payroll run not found');
+      const total = dec(run.totalNet.toString());
+      if (total.lte(0)) throw new BadRequestException('Nothing to pay');
+
+      const acc = await this.accounts.resolve(['ACCRUED_LIABILITIES'], tx);
+      const voucherResult = await this.vouchers.createWithinTransaction(
+        tx,
+        {
+          idempotencyKey: `payroll-pay:${run.id}`,
+          type: VoucherTypeDto.PAYMENT,
+          date: dto.date,
+          amount: total.toFixed(2),
+          financialAccountId: dto.financialAccountId,
+          counterAccountId: acc.ACCRUED_LIABILITIES,
+          description: `Salaries ${run.period}`,
+        },
+        actorId,
+      );
+      if (run.paymentVoucherId && run.paymentVoucherId !== voucherResult.voucher.id) {
+        throw new ConflictException('Payroll already references a different payment voucher');
+      }
+      const updated = await tx.payrollRun.update({
+        where: { id },
+        data: { status: 'PAID', paymentVoucherId: voucherResult.voucher.id },
+      });
+      return { run: updated, voucher: voucherResult.voucher, voucherCreated: voucherResult.created, alreadyPaid: run.status === 'PAID' };
+    }));
+
+    if (result.voucherCreated) await this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId);
+    if (!result.alreadyPaid) {
+      await withOrganizationScope(organizationId, () =>
+        this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: result.voucher.id } }),
+      );
+    }
+    return result.run;
   }
 
   /** Egyptian end-of-service gratuity preview: one month per completed year, prorated for the rest. */
