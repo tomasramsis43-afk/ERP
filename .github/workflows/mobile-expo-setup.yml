@@ -24,11 +24,10 @@ jobs:
         working-directory: apps/mobile
         run: |
           set +e
-          eas init --non-interactive --force > /tmp/init.log 2>&1
-          code=$?
-          cat /tmp/init.log
-          echo "::notice title=eas-init-exit::$code"
-          echo "::notice title=eas-init-log::$(tail -c 1500 /tmp/init.log | tr '\n' ' ' | sed 's/%/%25/g')"
+          out=$(eas init --non-interactive --force 2>&1); code=$?
+          echo "$out"
+          msg=$(printf '%s' "$out" | tr -d '\033' | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-1500)
+          echo "::error title=eas-init (exit $code)::${msg:-no output}"
           exit $code
       - name: Print project ID
         working-directory: apps/mobile
