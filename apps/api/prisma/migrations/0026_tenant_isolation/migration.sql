@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Full tenant isolation: scope every business table to an organization.
 -- Existing rows are attached to the seeded default organization.
 -- The migration is idempotent so it can be retried after a failed deploy.
@@ -50,3 +52,5 @@ BEGIN
     ALTER TABLE "StockMovement" ENABLE TRIGGER USER;
   END IF;
 END $$;
+
+COMMIT;
