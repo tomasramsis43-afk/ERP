@@ -77,7 +77,7 @@ describe('computePayLine', () => {
   it('never takes the net pay below zero', () => {
     const r = computePayLine({ baseSalary: '1000', allowance: '0', absentDays: 15, advances: [{ id: 'a', remaining: '5000', monthly: '5000' }] });
     expect(r.net.toFixed(2)).toBe('0.00');
-    // room = 500 - 110 (SI) - 0 tax = 390
+    // The 2,700 insurable-wage floor gives 297 SI; only 203 remains for advance recovery.
     expect(r.socialInsurance.toFixed(2)).toBe('297.00');
     expect(r.advanceDeduction.toFixed(2)).toBe('203.00');
   });
