@@ -37,7 +37,7 @@ const prisma = (visible: boolean) => {
     seen.current = tenantStorage.getStore();
     return visible ? { id } : null;
   });
-  return { prisma: { financialAccount: { findUnique } } as unknown as PrismaService, findUnique, seen };
+  return { prisma: { financialAccount: { findUnique }, leaveRequest: { findUnique } } as unknown as PrismaService, findUnique, seen };
 };
 
 describe('ResourceScopeGuard', () => {
