@@ -93,14 +93,29 @@ export function VisitScreen({ customerId, onSaved }: { customerId?: string | nul
     if (savingRef.current) return;
     if (!customer) return Alert.alert(t('selectCustomer'));
     if (!isValidDate(date)) return Alert.alert(t('date'));
-    const outbox = await store.loadOutbox();
+    // Reserve the guard before any await so a second fast tap cannot slip through
+    // the async outbox read and enqueue a duplicate visit.
+    savingRef.current = true;
+    setSaving(true);
+    let outbox: Awaited<ReturnType<typeof store.loadOutbox>>;
+    try {
+      outbox = await store.loadOutbox();
+    } catch {
+      savingRef.current = false;
+      setSaving(false);
+      return Alert.alert(t('opFailed'));
+    }
     if (isDuplicateVisit(customer, date, serverVisits, outbox)) {
+      savingRef.current = false;
+      setSaving(false);
       // The server upserts on (representative, customer, date), so a deliberate re-log is safe.
       return Alert.alert(t('duplicateVisit'), t('change'), [
         { text: t('cancel'), style: 'cancel' },
         { text: t('save'), onPress: () => void persist() },
       ]);
     }
+    savingRef.current = false;
+    setSaving(false);
     await persist();
   }
 

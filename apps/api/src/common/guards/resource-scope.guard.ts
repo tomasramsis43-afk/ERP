@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../database/prisma.service';
 import { tenantStorage } from '../../database/tenant-context';
@@ -23,38 +23,19 @@ type ScopedRequest = {
  */
 @Injectable()
 export class ResourceScopeGuard implements CanActivate {
-  private readonly logger = new Logger('ResourceScopeGuard');
-
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<ScopedRequest>();
-    const url = (req as { url?: string }).url ?? '';
     const targets = [context.getHandler(), context.getClass()];
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets);
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
+
     const model = this.reflector.getAllAndOverride<ScopeResourceModel | undefined>(SCOPE_RESOURCE_KEY, targets);
-    if (url.includes('financial-accounts')) {
-      this.logger.warn(JSON.stringify({
-        event: 'scope_enter',
-        url,
-        params: req.params,
-        isPublic,
-        model,
-        handler: context.getHandler().name,
-        cls: context.getClass().name,
-        hasUser: !!req.user,
-        roles: req.user?.roles,
-      }));
-    }
-    if (url.includes('/financial-accounts/') && req.user?.roles.includes('WAREHOUSE_KEEPER') && req.params?.id) {
-      throw new NotFoundException('SCOPE_GUARD_PROBE');
-    }
-    if (isPublic) return true;
     if (!model) return true;
 
+    const req = context.switchToHttp().getRequest<ScopedRequest>();
     const user = req.user;
     if (!user) return true;
 
@@ -68,14 +49,6 @@ export class ResourceScopeGuard implements CanActivate {
     const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
 
     const found = await tenantStorage.run(ctx, () => this.findVisible(model, id));
-    if (url.includes('financial-accounts')) {
-      this.logger.warn(JSON.stringify({
-        event: 'scope_found',
-        url,
-        ctx,
-        found: !!found,
-      }));
-    }
     if (!found) throw new NotFoundException('Resource not found');
     return true;
   }
