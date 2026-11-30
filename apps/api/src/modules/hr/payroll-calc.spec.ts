@@ -12,6 +12,21 @@ describe('computePayLine', () => {
     expect(r.net.toFixed(2)).toBe('3170.00');
   });
 
+  it('uses the EGP 20,000 annual personal exemption and progressive bands', () => {
+    const r = computePayLine({ baseSalary: '10000', allowance: '0', absentDays: 0, advances: [] });
+    // Annual net: (10,000 - 1,100 employee SI) × 12 = 106,800.
+    // After 20,000 exemption: 86,800; tax = 1,500 + 2,250 + 3,360 = 7,110.
+    expect(r.incomeTax.toFixed(2)).toBe('592.50');
+  });
+
+  it('withdraws the zero-rate band when annual taxable income exceeds EGP 600,000', () => {
+    const r = computePayLine({ baseSalary: '60000', allowance: '0', absentDays: 0, advances: [] });
+    // Employee SI is capped at 16,700 × 11%; taxable annual net is 677,950 after exemption and rounding down.
+    // The >600k table taxes the first 55k at 10%, not 0%.
+    expect(r.socialInsurance.toFixed(2)).toBe('1837.00');
+    expect(r.incomeTax.toFixed(2)).toBe('12353.13');
+  });
+
   it('deducts absence at base/30 per day, never more than the base', () => {
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 2, advances: [] }).absenceDeduction.toFixed(2)).toBe('200.00');
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 45, advances: [] }).absenceDeduction.toFixed(2)).toBe('3000.00');
@@ -29,14 +44,14 @@ describe('computePayLine', () => {
     });
     expect(r.repayments).toEqual([{ id: 'a', amount: '150.00' }, { id: 'b', amount: '400.00' }]);
     expect(r.advanceDeduction.toFixed(2)).toBe('550.00');
-    // 3000 - 330 (SI) - 550 (advances) = 2120
+    // 3000 - 330 (SI) - 0 tax - 550 (advances) = 2120
     expect(r.net.toFixed(2)).toBe('2120.00');
   });
 
   it('never takes the net pay below zero', () => {
     const r = computePayLine({ baseSalary: '1000', allowance: '0', absentDays: 15, advances: [{ id: 'a', remaining: '5000', monthly: '5000' }] });
     expect(r.net.toFixed(2)).toBe('0.00');
-    // room = 500 - 110 (SI) = 390
+    // room = 500 - 110 (SI) - 0 tax = 390
     expect(r.advanceDeduction.toFixed(2)).toBe('390.00');
   });
 
@@ -50,7 +65,7 @@ describe('computePayLine', () => {
 describe('Egyptian statutory additions', () => {
   it('applies the employer social-insurance share and caps it at the insurable wage', () => {
     expect(employerSocialInsurance('3000').toFixed(2)).toBe('562.50');
-    expect(employerSocialInsurance('50000').toFixed(2)).toBe('2043.75'); // 18.75% of 10,900
+    expect(employerSocialInsurance('50000').toFixed(2)).toBe('3131.25'); // 18.75% of 16,700
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 0, advances: [] }).employerSocialInsurance.toFixed(2)).toBe('562.50');
   });
 
