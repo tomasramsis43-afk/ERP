@@ -195,6 +195,14 @@ export class PayrollService {
     const acc = await this.accounts.resolve(['END_OF_SERVICE_EXPENSE', 'END_OF_SERVICE_PAYABLE']);
     const amount = dec(preview.amount);
     const result = await this.prisma.$transaction(async (tx) => {
+      // Claim the employee row inside the same transaction so two different idempotency
+      // keys cannot post two gratuity journals for the same termination.
+      const claimed = await tx.employee.updateMany({
+        where: { id: employeeId, isActive: true, terminationDate: null },
+        data: { isActive: false, terminationDate: toDate(dto.terminationDate) },
+      });
+      if (claimed.count !== 1) throw new ConflictException('End-of-service already processed for this employee');
+
       const { entry } = await this.posting.post(
         {
           entryDate: toDate(dto.terminationDate),
@@ -210,10 +218,8 @@ export class PayrollService {
         },
         tx,
       );
-      const updated = await tx.employee.update({
-        where: { id: employeeId },
-        data: { isActive: false, terminationDate: toDate(dto.terminationDate) },
-      });
+      const updated = await tx.employee.findUnique({ where: { id: employeeId } });
+      if (!updated) throw new NotFoundException('Employee not found');
       return { employee: updated, entry, amount: amount.toFixed(2) };
     });
     await this.audit.record({ userId: actorId, action: 'END_OF_SERVICE', entity: 'Employee', entityId: employeeId, newData: { amount: result.amount, journalEntryId: result.entry.id } });
