@@ -1,14 +1,14 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
 import { Public, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { SkipRateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { MetricsService } from '../../common/observability/metrics.service';
 import { integrationDiagnostics } from '../../common/utils/integration-diagnostics';
 import { PrismaService } from '../../database/prisma.service';
 
 @ApiTags('health')
 // Platform probes and monitors poll these; they must never be rate limited.
-@SkipThrottle()
+@SkipRateLimit()
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService, private readonly metrics: MetricsService) {}

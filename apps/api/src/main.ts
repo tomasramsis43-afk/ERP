@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from './app.module';
+import { compressionMiddleware } from './common/http/compression';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { integrationDiagnostics } from './common/utils/integration-diagnostics';
 import { loadEnv } from './config/env';
@@ -29,6 +30,8 @@ async function bootstrap(): Promise<void> {
   });
 
   app.use(helmet());
+  // gzip/brotli for JSON and text; PDF/XLSX and other already-compressed payloads are bypassed.
+  app.use(compressionMiddleware());
   app.enableCors({ origin: env.corsOrigins, credentials: true });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

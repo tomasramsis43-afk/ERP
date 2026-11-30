@@ -1,7 +1,8 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { throttlerOptions } from './config/throttler';
+import { InfraModule } from './infra/infra.module';
+import { HttpOutcomeMiddleware } from './common/observability/http-outcome.middleware';
+import { PostAuthRateLimitGuard, PreAuthRateLimitGuard } from './common/rate-limit/rate-limit.guard';
 import { CommonModule } from './common/common.module';
 import { RequestLoggingInterceptor } from './common/observability/request-logging.interceptor';
 import { RequestContextInterceptor } from './common/observability/request-context.interceptor';
@@ -38,7 +39,7 @@ import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
-    ThrottlerModule.forRootAsync({ useFactory: throttlerOptions }),
+    InfraModule,
     PrismaModule,
     CommonModule,
     AuditModule,
@@ -69,9 +70,11 @@ import { UsersModule } from './modules/users/users.module';
   ],
   controllers: [HealthController],
   providers: [
-    // Order matters: throttle -> authenticate -> authorize.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Order matters: pre-auth limits (IP/account/connection) -> authenticate -> per-user/device/concurrency
+    // limits -> authorize.
+    { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     // Request context wraps everything; tenant context must run after the guards so req.user is available.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
@@ -79,4 +82,9 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    // Observes every response (including guard rejections such as 401/429) for the alert evaluator.
+    consumer.apply(HttpOutcomeMiddleware).forRoutes('*');
+  }
+}

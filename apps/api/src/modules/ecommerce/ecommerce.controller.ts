@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Public, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { tenantStorage } from '../../database/tenant-context';
 import { EcommerceService } from './ecommerce.service';
 import { verifyWebhookSignature, webhookSignatureHeader } from './webhook-signature';
@@ -38,7 +38,7 @@ export class EcommerceController {
    */
   @Post('webhooks/:platform')
   @Public()
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @RateLimit('webhook', 'webhook')
   async webhook(
     @Param('platform') platform: string,
     @Query('connectionId') connectionId: string,

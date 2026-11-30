@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { OpenChargesQueryDto } from '../parties/dto/party.dto';
 import { PushDto } from './dto/sync.dto';
 import { PullQueryDto } from './dto/pull-query.dto';
@@ -12,8 +12,9 @@ import { SyncService } from './sync.service';
 
 @ApiTags('sync')
 @ApiBearerAuth()
-// Offline reps upload queued batches as soon as they reconnect, so sync gets a higher ceiling than the global limit.
-@Throttle({ default: { limit: 600, ttl: 60_000 } })
+// Offline reps upload queued batches as soon as they reconnect, so sync has its own tier (per user/device, with
+// concurrency caps on the heavy push/pull calls) instead of the global default limit.
+@RateLimit('sync', 'sync')
 @Controller('sync')
 export class SyncController {
   constructor(
@@ -24,6 +25,7 @@ export class SyncController {
 
   /** Idempotent batch upload of offline operations; always answers 200 with a per-operation result. */
   @Post('push')
+  @RateLimit('sync', 'push')
   @HttpCode(200)
   @RequirePermissions('sales:create')
   push(@Body() dto: PushDto, @CurrentUser() user: AuthUser) {
@@ -31,6 +33,7 @@ export class SyncController {
   }
 
   @Get('pull')
+  @RateLimit('sync', 'pull')
   @RequirePermissions('sales:view')
   pull(@CurrentUser() user: AuthUser, @Query() q: PullQueryDto) {
     return this.snapshot.pull(user.id, q.productsSince);
