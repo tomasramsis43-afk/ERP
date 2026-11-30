@@ -46,7 +46,7 @@ export function absentDaysOf(
   return days;
 }
 
-const SI_CAP = new Decimal('10900'); // max insurable monthly wage (Egypt)
+const SI_CAP = new Decimal('16700'); // maximum insurable monthly wage from 1 Jan 2026 (Egypt)
 const SI_RATE = new Decimal('0.11'); // employee share
 const SI_EMPLOYER_RATE = new Decimal('0.1875'); // employer share (Egypt)
 
@@ -90,45 +90,42 @@ export function endOfServiceGratuity(i: EndOfServiceInput): EndOfServiceResult {
   };
 }
 
-/** Annual Egyptian income tax (progressive brackets) converted to a monthly amount. */
-function egyptianIncomeTaxMonthly(grossMonthly: Decimal): Decimal {
-  const annual = grossMonthly.times(12);
-  // Annual personal exemption under the current Egyptian salary-tax rules.
+/** Annual Egyptian salary tax after employee social insurance and the personal exemption. */
+export function egyptianIncomeTaxMonthly(grossMonthly: Decimal, employeeSocialInsurance: Decimal): Decimal {
+  const annualNet = grossMonthly.minus(employeeSocialInsurance).times(12);
   const exemption = new Decimal('20000');
-  let taxable = annual.minus(exemption);
+  let taxable = annualNet.minus(exemption);
   if (taxable.lte(0)) return new Decimal(0);
-  // Bracket widths (not cumulative upper bounds): 0-40k, 40-55k, 55-70k,
-  // 70-200k, 200-400k, 400k-1.2m; amounts above 1.2m use 27.5%.
-  const brackets: Array<[Decimal, Decimal]> = [
-    [new Decimal('40000'), new Decimal('0')],
-    [new Decimal('15000'), new Decimal('0.10')],
-    [new Decimal('15000'), new Decimal('0.15')],
-    [new Decimal('130000'), new Decimal('0.20')],
-    [new Decimal('200000'), new Decimal('0.225')],
-    [new Decimal('800000'), new Decimal('0.25')],
-  ];
-  let tax = new Decimal(0);
-  let prev = new Decimal(0);
-  let remaining = taxable;
-  for (const [limit, rate] of brackets) {
-    if (remaining.lte(0)) break;
-    if (limit.gte(taxable)) {
-      const band = remaining;
-      tax = tax.plus(band.times(rate));
-      remaining = new Decimal(0);
-      break;
-    }
-    const band = limit.minus(prev);
-    if (band.gt(remaining)) {
-      tax = tax.plus(remaining.times(rate));
-      remaining = new Decimal(0);
-      break;
-    }
-    tax = tax.plus(band.times(rate));
-    remaining = remaining.minus(band);
-    prev = limit;
+
+  // Article 8 progressive tables: lower bands are withdrawn as annual taxable
+  // income crosses EGP 600k, 700k, 800k, 900k and 1.2m.
+  taxable = taxable.div(10).floor().times(10);
+  let bands: Array<[number, string]> = [];
+  let topRate = '0.25';
+  if (taxable.lte(600000)) {
+    bands = [[40000, '0'], [15000, '0.10'], [15000, '0.15'], [130000, '0.20'], [200000, '0.225']];
+  } else if (taxable.lte(700000)) {
+    bands = [[55000, '0.10'], [15000, '0.15'], [130000, '0.20'], [200000, '0.225']];
+  } else if (taxable.lte(800000)) {
+    bands = [[70000, '0.15'], [130000, '0.20'], [200000, '0.225']];
+  } else if (taxable.lte(900000)) {
+    bands = [[200000, '0.20'], [200000, '0.225']];
+  } else if (taxable.lte(1200000)) {
+    bands = [[400000, '0.225']];
+  } else {
+    bands = [[1200000, '0.25']];
+    topRate = '0.275';
   }
-  if (remaining.gt(0)) tax = tax.plus(remaining.times(new Decimal('0.275')));
+
+  let remaining = taxable;
+  let tax = new Decimal(0);
+  for (const [width, rate] of bands) {
+    if (remaining.lte(0)) break;
+    const slice = Decimal.min(remaining, new Decimal(width));
+    tax = tax.plus(slice.times(rate));
+    remaining = remaining.minus(slice);
+  }
+  if (remaining.gt(0)) tax = tax.plus(remaining.times(topRate));
   return roundMoney(tax.div(12));
 }
 
@@ -144,7 +141,7 @@ export function computePayLine(i: PayInput): PayResult {
   const employerSi = employerSocialInsurance(base.toString());
 
   // Income tax on the (absence-adjusted) gross, annualised.
-  const incomeTax = egyptianIncomeTaxMonthly(expense);
+  const incomeTax = egyptianIncomeTaxMonthly(expense, socialInsurance);
 
   // Advances are recovered oldest first, never beyond what is left and never taking the net below zero.
   let room = expense.minus(socialInsurance).minus(incomeTax);
