@@ -175,4 +175,20 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     expect(await balanced()).toBe(true);
   });
 
+  it('requires a documented reason for insurance exemption and clears it when reinsured', async () => {
+    const code = `EX-${uid()}`;
+    await post('/hr/employees', {
+      code, nameAr: 'موظف معفى', hireDate: '2020-01-01', baseSalary: '3000', isSociallyInsured: false,
+    }).expect(400);
+    const created = await post('/hr/employees', {
+      code, nameAr: 'موظف معفى', hireDate: '2020-01-01', baseSalary: '3000',
+      isSociallyInsured: false, socialInsuranceExemptionReason: 'وثيقة إعفاء معتمدة',
+    }).expect(201);
+    expect(created.body.isSociallyInsured).toBe(false);
+    expect(created.body.socialInsuranceExemptionReason).toBe('وثيقة إعفاء معتمدة');
+    const updated = await http.patch(`/hr/employees/${created.body.id}`).set(bearer(admin)).send({ isSociallyInsured: true }).expect(200);
+    expect(updated.body.isSociallyInsured).toBe(true);
+    expect(updated.body.socialInsuranceExemptionReason).toBeNull();
+  });
+
 });
