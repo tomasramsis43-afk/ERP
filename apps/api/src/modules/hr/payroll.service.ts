@@ -141,7 +141,7 @@ export class PayrollService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Payroll for this month already exists for this organization');
       throw e;
     }
-    await this.audit.record({ userId: actorId, action: 'RUN_PAYROLL', entity: 'PayrollRun', entityId: run.id, newData: { period, net: run.totalNet.toString() } });
+    await withOrganizationScope(organizationId, () => this.audit.record({ userId: actorId, action: 'RUN_PAYROLL', entity: 'PayrollRun', entityId: run.id, newData: { period, net: run.totalNet.toString() } }));
     return run;
   }
 
