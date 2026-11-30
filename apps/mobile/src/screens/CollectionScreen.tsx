@@ -2,7 +2,9 @@ import * as Crypto from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Allocation, OpenChargesResponse, allocationReceiptLines, distributeCollection } from '../core/collectionAllocation';
 import { displayMoney } from '../core/fieldDay';
+import { get } from '../api/client';
 import { OutboxItem } from '../core/outbox';
 import { isValidMoney, isValidDate, moneyFromInput } from '../core/validation';
 import { Receipt } from '../core/receipts';
@@ -24,6 +26,7 @@ export function CollectionScreen({ onSaved, customerId }: { onSaved: () => void;
   const [q, setQ] = useState('');
   const [recent, setRecent] = useState<Receipt[]>([]);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<OpenChargesResponse | null | 'offline'>(null);
   const saving = useRef(false);
   const debounced = useDebouncedValue(q, 200);
 
@@ -35,6 +38,22 @@ export function CollectionScreen({ onSaved, customerId }: { onSaved: () => void;
       setPendingIds(pending);
     });
   }, []);
+
+  // Open invoices come from the server (online only); offline the distribution is simply not shown.
+  useEffect(() => {
+    setOpen(null);
+    if (!customer) return;
+    let cancelled = false;
+    get<OpenChargesResponse>(`/sync/customers/${customer}/open-charges`)
+      .then((r) => { if (!cancelled) setOpen(r); })
+      .catch(() => { if (!cancelled) setOpen('offline'); });
+    return () => { cancelled = true; };
+  }, [customer]);
+
+  const dist = useMemo(() => {
+    if (!open || open === 'offline' || !isValidMoney(amount, false)) return null;
+    try { return distributeCollection(open.charges, moneyFromInput(amount)); } catch { return null; }
+  }, [open, amount]);
 
   const who = customers.find((x) => x.id === customer) ?? null;
   const matches = useMemo(() => {
@@ -74,7 +93,7 @@ export function CollectionScreen({ onSaved, customerId }: { onSaved: () => void;
       createdAt: now.toISOString(),
       customerId: customer,
       customerName: who ? pick(who.nameAr, who.nameEn) : null,
-      lines: [],
+      lines: dist ? allocationReceiptLines(dist, { charge: t('collectionCharge'), advance: t('collectionAdvance') }) : [],
       total: value,
     };
     saving.current = true;
@@ -147,6 +166,25 @@ export function CollectionScreen({ onSaved, customerId }: { onSaved: () => void;
         <TextInput style={st.input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" placeholderTextColor={c.sub} autoCapitalize="none" maxLength={10} />
         <Text style={st.label}>{t('customerNotes')}</Text>
         <TextInput style={[st.input, { height: 70, textAlignVertical: 'top' }]} value={note} onChangeText={setNote} placeholder={t('customerNotes')} placeholderTextColor={c.sub} multiline maxLength={300} />
+        {customer && open ? (
+          <View style={st.distBox}>
+            <Text style={st.label}>{t('collectionDistribution')}</Text>
+            {open === 'offline' ? <Text style={st.sub}>{t('collectionOffline')}</Text>
+              : open.charges.length === 0 ? <Text style={st.sub}>{t('collectionNoOpen')}</Text>
+              : (dist?.allocations ?? []).map((a: Allocation) => (
+                <View key={a.ref} style={st.recentRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={st.meta} numberOfLines={1}>{t('collectionCharge')} {a.ref} · {a.date}</Text>
+                    <Text style={st.sub}>{t('collectionLeft')}: {displayMoney(a.remainingAfter)}</Text>
+                  </View>
+                  <Text style={st.money}>{displayMoney(a.applied)}</Text>
+                </View>
+              ))}
+            {dist && Number(dist.advance) > 0 ? (
+              <View style={st.recentRow}><Text style={[st.meta, { flex: 1 }]}>{t('collectionAdvance')}</Text><Text style={st.money}>{displayMoney(dist.advance)}</Text></View>
+            ) : null}
+          </View>
+        ) : null}
         <Pressable style={[st.button, (!customer || !amount) ? st.buttonDisabled : null]} onPress={() => void save()} disabled={!customer || !amount} accessibilityRole="button">
           <Text style={st.buttonText}>{t('collection')}</Text>
         </Pressable>
@@ -195,6 +233,7 @@ function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof
     button: { backgroundColor: c.primary, borderRadius: 16, padding: 15, alignItems: 'center', marginTop: 12 },
     buttonDisabled: { opacity: 0.45 },
     buttonText: { color: '#fff', fontSize: 15, fontFamily: font.bold },
+    distBox: { marginTop: 12, gap: 6 },
     estimate: { color: c.sub, fontSize: 9, fontFamily: font.regular, marginTop: 8 },
     recentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderColor: c.border },
     money: { color: c.text, fontSize: 12, fontFamily: font.bold },

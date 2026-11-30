@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
-import { CreateCustomerDto, CreateSupplierDto, UpdateCustomerDto, UpdateSupplierDto } from './dto/party.dto';
+import { CreateCustomerDto, CreateSupplierDto, OpenChargesQueryDto, UpdateCustomerDto, UpdateSupplierDto } from './dto/party.dto';
 import { PartiesService } from './parties.service';
 import { PartyLedgerService } from './party-ledger.service';
 
@@ -62,6 +62,12 @@ export class PartiesController {
     return this.ledger.aging('CUSTOMER', id);
   }
 
+  @Get('customers/:id/open-charges')
+  @RequirePermissions('customers:view', 'reports:view')
+  customerOpenCharges(@Param('id', ParseUUIDPipe) id: string, @Query() q: OpenChargesQueryDto) {
+    return this.ledger.openCharges('CUSTOMER', id, q.amount);
+  }
+
   @Get('suppliers')
   @RequirePermissions('suppliers:view')
   suppliers(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
@@ -103,5 +109,11 @@ export class PartiesController {
   @RequirePermissions('suppliers:view', 'reports:view')
   supplierAging(@Param('id', ParseUUIDPipe) id: string) {
     return this.ledger.aging('SUPPLIER', id);
+  }
+
+  @Get('suppliers/:id/open-charges')
+  @RequirePermissions('suppliers:view', 'reports:view')
+  supplierOpenCharges(@Param('id', ParseUUIDPipe) id: string, @Query() q: OpenChargesQueryDto) {
+    return this.ledger.openCharges('SUPPLIER', id, q.amount);
   }
 }

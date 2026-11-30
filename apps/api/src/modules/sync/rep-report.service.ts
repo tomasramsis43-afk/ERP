@@ -24,6 +24,23 @@ export class RepReportService {
     return rep;
   }
 
+  /** Open charges of one of the representative's customers, with an optional preview of a payment's distribution. */
+  async customerOpenCharges(userId: string, customerId: string, amount?: string) {
+    await this.ownCustomer(userId, customerId);
+    return this.ledger.openCharges('CUSTOMER', customerId, amount);
+  }
+
+  private async ownCustomer(userId: string, customerId: string) {
+    const rep = await this.profile(userId);
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { representativeId: true, routeId: true },
+    });
+    if (!customer) throw new NotFoundException('Customer not found');
+    const mine = customer.representativeId === rep.id || (rep.routeId !== null && customer.routeId === rep.routeId);
+    if (!mine) throw new ForbiddenException('This customer is not assigned to you');
+  }
+
   /** A customer of this representative (assigned directly or through the route): statement, balance and aging. */
   async customerStatement(userId: string, customerId: string, from?: string, to?: string) {
     const rep = await this.profile(userId);

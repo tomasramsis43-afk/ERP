@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { Decimal, dec } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
 import { ageLines } from './aging';
+import { distributePayment, openCharges } from '@erp/accounting-engine';
 
 export type PartyType = 'CUSTOMER' | 'SUPPLIER';
 
@@ -92,5 +93,28 @@ export class PartyLedgerService {
       orderBy: [{ entry: { entryDate: 'asc' } }, { id: 'asc' }],
     });
     return ageLines(type, lines.map((l) => ({ date: l.entry.entryDate, debit: l.debit, credit: l.credit })), asOf);
+  }
+
+  /**
+   * Charges still open after FIFO settlement, oldest first, with an optional preview of how a new payment of
+   * `amount` would be spread over them. Read-only: the ledger is not changed.
+   */
+  async openCharges(type: PartyType, partyId: string, amount?: string) {
+    const lines = await this.prisma.journalLine.findMany({
+      where: { partyType: type, partyId, entry: { status: 'POSTED' } },
+      include: { entry: { select: { number: true, entryDate: true, description: true } } },
+      orderBy: [{ entry: { entryDate: 'asc' } }, { entry: { number: 'asc' } }, { id: 'asc' }],
+    });
+    const { charges, unappliedCredit } = openCharges(
+      type,
+      lines.map((l) => ({
+        ref: String(l.entry.number),
+        date: l.entry.entryDate.toISOString().slice(0, 10),
+        description: l.description ?? l.entry.description,
+        debit: l.debit,
+        credit: l.credit,
+      })),
+    );
+    return { charges, unappliedCredit, distribution: amount === undefined ? null : distributePayment(charges, amount) };
   }
 }

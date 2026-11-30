@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } fr
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { OpenChargesQueryDto } from '../parties/dto/party.dto';
 import { PushDto } from './dto/sync.dto';
 import { PullQueryDto } from './dto/pull-query.dto';
 import { ReportQueryDto } from './dto/report-query.dto';
@@ -40,6 +41,13 @@ export class SyncController {
   @RequirePermissions('sales:view')
   statement(@Param('id', ParseUUIDPipe) id: string, @Query() q: ReportQueryDto, @CurrentUser() user: AuthUser) {
     return this.reports.customerStatement(user.id, id, q.from, q.to);
+  }
+
+  /** Online only: what is still open on one of the representative's customers, and how a payment would be spread over it. */
+  @Get('customers/:id/open-charges')
+  @RequirePermissions('sales:view')
+  openCharges(@Param('id', ParseUUIDPipe) id: string, @Query() q: OpenChargesQueryDto, @CurrentUser() user: AuthUser) {
+    return this.reports.customerOpenCharges(user.id, id, q.amount);
   }
 
   /** Online only: the representative's own sales, collections, expenses, commission and visits for a date range. */

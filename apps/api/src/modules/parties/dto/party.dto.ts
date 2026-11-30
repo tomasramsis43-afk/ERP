@@ -80,3 +80,10 @@ export class UpdateSupplierDto extends PartyBase {
   @IsOptional() @IsBoolean()
   isActive?: boolean;
 }
+
+
+/** `?amount=150.00` previews how a new payment would be spread over the open charges. */
+export class OpenChargesQueryDto {
+  @IsOptional() @Matches(/^\d{1,16}(\.\d{1,2})?$/, { message: 'amount must be a non-negative number with up to 2 decimals' })
+  amount?: string;
+}
