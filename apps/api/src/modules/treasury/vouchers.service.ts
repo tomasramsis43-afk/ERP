@@ -23,7 +23,9 @@ export class VouchersService {
 
   async create(dto: CreateVoucherDto, actorId: string) {
     try {
-      return await this.createOnce(dto, actorId);
+      const result = await this.prisma.$transaction((tx) => this.createWithinTransaction(tx, dto, actorId));
+      if (result.created) await this.recordCreationAudit(result.voucher, dto.type, actorId);
+      return result.voucher;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.voucher.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
@@ -33,78 +35,81 @@ export class VouchersService {
     }
   }
 
-  private async createOnce(dto: CreateVoucherDto, actorId: string) {
+  /**
+   * Creates a voucher and its journal entry inside a caller-owned transaction.
+   * The caller can atomically persist a related business record (e.g. an employee advance).
+   * Audit events are intentionally written by the caller after the transaction commits.
+   */
+  async createWithinTransaction(tx: Tx, dto: CreateVoucherDto, actorId: string) {
     this.validateShape(dto);
     const date = toDate(dto.date);
     const amount = roundMoney(dto.amount);
+    const existing = await tx.voucher.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+    if (existing) return { voucher: existing, created: false };
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.voucher.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) return { voucher: existing, created: false };
+    // Lock in a fixed order so two transfers in opposite directions cannot deadlock.
+    const ids = [dto.financialAccountId, dto.toFinancialAccountId].filter((x): x is string => Boolean(x)).sort();
+    const locked = new Map<string, Awaited<ReturnType<FinancialAccountsService['lock']>>>();
+    for (const id of ids) locked.set(id, await this.fa.lock(tx, id));
+    const from = locked.get(dto.financialAccountId)!;
+    const to = dto.toFinancialAccountId ? locked.get(dto.toFinancialAccountId)! : undefined;
+    await CashboxClosingService.assertDayOpen(tx, ids, date);
 
-      // Lock in a fixed order so two transfers in opposite directions cannot deadlock.
-      const ids = [dto.financialAccountId, dto.toFinancialAccountId].filter((x): x is string => Boolean(x)).sort();
-      const locked = new Map<string, Awaited<ReturnType<FinancialAccountsService['lock']>>>();
-      for (const id of ids) locked.set(id, await this.fa.lock(tx, id));
-      const from = locked.get(dto.financialAccountId)!;
-      const to = dto.toFinancialAccountId ? locked.get(dto.toFinancialAccountId)! : undefined;
-      await CashboxClosingService.assertDayOpen(tx, ids, date); // a closed cash-box day is frozen
-
-      if (dto.representativeId) {
-        const rep = await tx.representative.findUnique({ where: { id: dto.representativeId } });
-        if (!rep || !rep.isActive) throw new BadRequestException('Representative not found or inactive');
-        if (dto.type === 'RECEIPT' && from.id !== rep.financialAccountId) {
-          throw new BadRequestException("A representative's collections must go into their custody account");
-        }
+    if (dto.representativeId) {
+      const rep = await tx.representative.findUnique({ where: { id: dto.representativeId } });
+      if (!rep || !rep.isActive) throw new BadRequestException('Representative not found or inactive');
+      if (dto.type === 'RECEIPT' && from.id !== rep.financialAccountId) {
+        throw new BadRequestException("A representative's collections must go into their custody account");
       }
-      if (dto.type !== 'RECEIPT') await this.fa.assertCanPay(tx, from, amount);
-
-      const counter = await this.resolveCounter(tx, dto);
-      const lines = this.buildLines(dto, from.glAccountId, to?.glAccountId, counter, amount);
-
-      const voucher = await tx.voucher.create({
-        data: {
-          type: dto.type,
-          voucherDate: date,
-          amount: amount.toFixed(2),
-          financialAccountId: from.id,
-          toFinancialAccountId: to?.id,
-          partyType: dto.partyType,
-          partyId: dto.partyId,
-          counterAccountId: dto.counterAccountId,
-          description: dto.description,
-          idempotencyKey: dto.idempotencyKey,
-          representativeId: dto.representativeId,
-          vehicleId: dto.vehicleId,
-          expenseCategory: dto.expenseCategory,
-          createdById: actorId,
-        },
-      });
-      const { entry } = await this.posting.post(
-        {
-          entryDate: date,
-          description: `${dto.type} #${voucher.number}: ${dto.description}`,
-          source: `VOUCHER_${dto.type}`,
-          sourceId: voucher.id,
-          idempotencyKey: `journal:voucher:${voucher.id}`,
-          createdById: actorId,
-          lines,
-        },
-        tx,
-      );
-      return { voucher: await tx.voucher.update({ where: { id: voucher.id }, data: { journalEntryId: entry.id } }), created: true };
-    });
-
-    if (result.created) {
-      await this.audit.record({
-        userId: actorId,
-        action: `CREATE_${dto.type}`,
-        entity: 'Voucher',
-        entityId: result.voucher.id,
-        newData: { number: result.voucher.number, amount: amount.toFixed(2) },
-      });
     }
-    return result.voucher;
+    if (dto.type !== 'RECEIPT') await this.fa.assertCanPay(tx, from, amount);
+
+    const counter = await this.resolveCounter(tx, dto);
+    const lines = this.buildLines(dto, from.glAccountId, to?.glAccountId, counter, amount);
+    const voucher = await tx.voucher.create({
+      data: {
+        type: dto.type,
+        voucherDate: date,
+        amount: amount.toFixed(2),
+        financialAccountId: from.id,
+        toFinancialAccountId: to?.id,
+        partyType: dto.partyType,
+        partyId: dto.partyId,
+        counterAccountId: dto.counterAccountId,
+        description: dto.description,
+        idempotencyKey: dto.idempotencyKey,
+        representativeId: dto.representativeId,
+        vehicleId: dto.vehicleId,
+        expenseCategory: dto.expenseCategory,
+        createdById: actorId,
+      },
+    });
+    const { entry } = await this.posting.post(
+      {
+        entryDate: date,
+        description: `${dto.type} #${voucher.number}: ${dto.description}`,
+        source: `VOUCHER_${dto.type}`,
+        sourceId: voucher.id,
+        idempotencyKey: `journal:voucher:${voucher.id}`,
+        createdById: actorId,
+        lines,
+      },
+      tx,
+    );
+    return {
+      voucher: await tx.voucher.update({ where: { id: voucher.id }, data: { journalEntryId: entry.id } }),
+      created: true,
+    };
+  }
+
+  async recordCreationAudit(voucher: { id: string; number: number; amount: Prisma.Decimal }, type: CreateVoucherDto['type'], actorId: string) {
+    await this.audit.record({
+      userId: actorId,
+      action: `CREATE_${type}`,
+      entity: 'Voucher',
+      entityId: voucher.id,
+      newData: { number: voucher.number, amount: voucher.amount.toString() },
+    });
   }
 
   async cancel(id: string, reason: string, actorId: string) {
