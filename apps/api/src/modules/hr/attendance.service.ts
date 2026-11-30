@@ -18,7 +18,7 @@ export class AttendanceService {
     const checkOut = dto.checkOut ? new Date(dto.checkOut) : undefined;
     if (checkIn && checkOut && checkOut < checkIn) throw new BadRequestException('Check-out is before check-in');
 
-    const closed = await this.prisma.payrollRun.findUnique({ where: { period: dto.date.slice(0, 7) } });
+    const closed = await this.prisma.payrollRun.findFirst({ where: { period: dto.date.slice(0, 7) } });
     if (closed) throw new BadRequestException('Payroll for this month is already posted; attendance can no longer change');
 
     const data = { status: dto.status, checkIn, checkOut, note: dto.note };
