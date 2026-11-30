@@ -17,7 +17,6 @@ export class EmployeesService {
     const isSociallyInsured = dto.isSociallyInsured ?? true;
     const exemptionReason = dto.socialInsuranceExemptionReason?.trim() || null;
     if (!isSociallyInsured && !exemptionReason) throw new BadRequestException('A reason is required when the employee is not socially insured');
-    if (isSociallyInsured && exemptionReason) throw new BadRequestException('An exemption reason is only allowed for uninsured employees');
     if (await this.prisma.employee.findUnique({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
     if (dto.userId) {
       if (!(await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } }))) throw new BadRequestException('User not found');
@@ -36,7 +35,6 @@ export class EmployeesService {
       ? (dto.socialInsuranceExemptionReason?.trim() || null)
       : existing.socialInsuranceExemptionReason;
     if (!isSociallyInsured && !exemptionReason) throw new BadRequestException('A reason is required when the employee is not socially insured');
-    if (isSociallyInsured && dto.socialInsuranceExemptionReason) throw new BadRequestException('An exemption reason is only allowed for uninsured employees');
     const e = await this.prisma.employee.update({
       where: { id },
       data: { ...dto, isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason },
