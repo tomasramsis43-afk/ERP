@@ -1570,7 +1570,7 @@ enum PayrollStatus {
 
 model Employee {
   id         String   @id @default(uuid())
-  code       String   @unique
+  code       String
   nameAr     String
   nameEn     String?
   jobTitle   String?
@@ -1591,8 +1591,9 @@ model Employee {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
-  organizationId String? @default(dbgenerated("default_org_id()"))
+  organizationId String @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model Attendance {
