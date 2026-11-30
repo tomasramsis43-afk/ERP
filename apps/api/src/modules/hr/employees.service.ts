@@ -19,7 +19,17 @@ export class EmployeesService {
       if (!(await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } }))) throw new BadRequestException('User not found');
       if (await this.prisma.employee.findUnique({ where: { userId: dto.userId } })) throw new ConflictException('User is already linked to an employee');
     }
-    const e = await this.prisma.employee.create({ data: { ...dto, hireDate: toDate(dto.hireDate) } });
+    let e: Awaited<ReturnType<PrismaService['employee']['create']>>;
+    try {
+      e = await this.prisma.employee.create({ data: { ...dto, hireDate: toDate(dto.hireDate) } });
+    } catch (error) {
+      // The pre-check is branch-scoped; the database's organization-wide unique
+      // index is authoritative when another branch creates the same code concurrently.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Employee code or user link already exists in this organization');
+      }
+      throw error;
+    }
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Employee', entityId: e.id, newData: { code: e.code } });
     return e;
   }
