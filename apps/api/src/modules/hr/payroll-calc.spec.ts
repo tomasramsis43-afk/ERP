@@ -19,6 +19,14 @@ describe('computePayLine', () => {
     expect(r.incomeTax.toFixed(2)).toBe('592.50');
   });
 
+  it('withdraws the zero-rate band when annual taxable income exceeds EGP 600,000', () => {
+    const r = computePayLine({ baseSalary: '60000', allowance: '0', absentDays: 0, advances: [] });
+    // Employee SI is capped at 16,700 × 11%; taxable annual net is 677,950 after exemption and rounding down.
+    // The >600k table taxes the first 55k at 10%, not 0%.
+    expect(r.socialInsurance.toFixed(2)).toBe('1837.00');
+    expect(r.incomeTax.toFixed(2)).toBe('12353.13');
+  });
+
   it('deducts absence at base/30 per day, never more than the base', () => {
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 2, advances: [] }).absenceDeduction.toFixed(2)).toBe('200.00');
     expect(computePayLine({ baseSalary: '3000', allowance: '0', absentDays: 45, advances: [] }).absenceDeduction.toFixed(2)).toBe('3000.00');
