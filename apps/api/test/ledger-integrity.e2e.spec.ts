@@ -41,7 +41,7 @@ d('ledger integrity: period locks, double posting, balance (requires seeded Post
     salesId = accounts.find((a: { code: string }) => a.code === '41').id;
     periodId = (
       await http
-        .post('/admin/fiscal-periods')
+        .post('/fiscal-periods')
         .set(auth())
         .send({ name: `Integrity ${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` })
         .expect(201)
@@ -78,7 +78,7 @@ d('ledger integrity: period locks, double posting, balance (requires seeded Post
       .expect(201);
     entryId = draft.body.id;
 
-    await http.post(`/admin/fiscal-periods/${periodId}/close`).set(auth()).send({}).expect(201);
+    await http.post(`/fiscal-periods/${periodId}/close`).set(auth()).send({}).expect(201);
 
     await http
       .post('/accounting/journal-entries')
@@ -99,9 +99,9 @@ d('ledger integrity: period locks, double posting, balance (requires seeded Post
 
   it('reopening the period allows the reversal exactly once', async () => {
     // A reopen needs a written reason, and the status can no longer be flipped through the rename endpoint.
-    await http.patch(`/admin/fiscal-periods/${periodId}`).set(auth()).send({ status: 'OPEN' }).expect(400);
-    await http.post(`/admin/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'short' }).expect(400);
-    await http.post(`/admin/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'Correct a mis-posted entry' }).expect(201);
+    await http.patch(`/fiscal-periods/${periodId}`).set(auth()).send({ status: 'OPEN' }).expect(400);
+    await http.post(`/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'short' }).expect(400);
+    await http.post(`/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'Correct a mis-posted entry' }).expect(201);
     await http.post(`/accounting/journal-entries/${entryId}/reverse`).set(auth()).send({ reason: 'ok' }).expect(201);
     await http.post(`/accounting/journal-entries/${entryId}/reverse`).set(auth()).send({ reason: 'again' }).expect(409);
   });
