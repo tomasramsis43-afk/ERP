@@ -153,7 +153,28 @@ export class PayrollService {
     if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before paying payroll');
     const organizationId = tenant?.organizationId ?? null;
 
-    const result = await withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
+    let result: Awaited<ReturnType<typeof this.payWithinTransaction>>;
+    try {
+      result = await this.payWithinTransaction(id, dto, actorId, organizationId);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const existing = await withOrganizationScope(organizationId, () => this.prisma.payrollRun.findUnique({ where: { id } }));
+        if (existing?.status === 'PAID' && existing.paymentVoucherId) return existing;
+      }
+      throw e;
+    }
+
+    if (result.voucherCreated) await withOrganizationScope(organizationId, () => this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId));
+    if (!result.alreadyPaid) {
+      await withOrganizationScope(organizationId, () =>
+        this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: result.voucher.id } }),
+      );
+    }
+    return result.run;
+  }
+
+  private async payWithinTransaction(id: string, dto: PayPayrollDto, actorId: string, organizationId: string | null) {
+    return withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
       const run = await tx.payrollRun.findUnique({ where: { id } });
       if (!run) throw new NotFoundException('Payroll run not found');
       const total = dec(run.totalNet.toString());
@@ -182,14 +203,6 @@ export class PayrollService {
       });
       return { run: updated, voucher: voucherResult.voucher, voucherCreated: voucherResult.created, alreadyPaid: run.status === 'PAID' };
     }));
-
-    if (result.voucherCreated) await withOrganizationScope(organizationId, () => this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId));
-    if (!result.alreadyPaid) {
-      await withOrganizationScope(organizationId, () =>
-        this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: result.voucher.id } }),
-      );
-    }
-    return result.run;
   }
 
   /** Egyptian end-of-service gratuity preview: one month per completed year, prorated for the rest. */
