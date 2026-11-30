@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.erpfield.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["fetch"]
+        "UIBackgroundModes": [
+          "fetch"
+        ]
       }
     },
     "android": {
@@ -41,6 +43,7 @@
           "cameraPermission": "Allow ERP Field to use the camera to scan product barcodes."
         }
       ]
-    ]
+    ],
+    "owner": "tomasramsiss"
   }
 }
