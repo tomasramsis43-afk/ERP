@@ -44,6 +44,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...crud('purchases', ['view']),
     ...crud('reports', ['view']),
     ...crud('branches', ['view']),
+    ...crud('warehouses', ['view', 'create']),
+    ...crud('treasury', ['view']),
   ],
   SALES_MANAGER: [
     ...crud('sales', ['view', 'create', 'update', 'approve', 'cancel']),
