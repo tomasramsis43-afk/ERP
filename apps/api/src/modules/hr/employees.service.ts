@@ -14,12 +14,16 @@ export class EmployeesService {
   ) {}
 
   async create(dto: CreateEmployeeDto, actorId: string) {
+    const isSociallyInsured = dto.isSociallyInsured ?? true;
+    const exemptionReason = dto.socialInsuranceExemptionReason?.trim() || null;
+    if (!isSociallyInsured && !exemptionReason) throw new BadRequestException('A reason is required when the employee is not socially insured');
+    if (isSociallyInsured && exemptionReason) throw new BadRequestException('An exemption reason is only allowed for uninsured employees');
     if (await this.prisma.employee.findUnique({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
     if (dto.userId) {
       if (!(await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } }))) throw new BadRequestException('User not found');
       if (await this.prisma.employee.findUnique({ where: { userId: dto.userId } })) throw new ConflictException('User is already linked to an employee');
     }
-    const e = await this.prisma.employee.create({ data: { ...dto, hireDate: toDate(dto.hireDate) } });
+    const e = await this.prisma.employee.create({ data: { ...dto, hireDate: toDate(dto.hireDate), isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason } });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Employee', entityId: e.id, newData: { code: e.code } });
     return e;
   }
@@ -27,13 +31,22 @@ export class EmployeesService {
   async update(id: string, dto: UpdateEmployeeDto, actorId: string) {
     const existing = await this.prisma.employee.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Employee not found');
-    const e = await this.prisma.employee.update({ where: { id }, data: dto });
+    const isSociallyInsured = dto.isSociallyInsured ?? existing.isSociallyInsured;
+    const exemptionReason = dto.socialInsuranceExemptionReason !== undefined
+      ? (dto.socialInsuranceExemptionReason?.trim() || null)
+      : existing.socialInsuranceExemptionReason;
+    if (!isSociallyInsured && !exemptionReason) throw new BadRequestException('A reason is required when the employee is not socially insured');
+    if (isSociallyInsured && dto.socialInsuranceExemptionReason) throw new BadRequestException('An exemption reason is only allowed for uninsured employees');
+    const e = await this.prisma.employee.update({
+      where: { id },
+      data: { ...dto, isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason },
+    });
     await this.audit.record({
       userId: actorId,
       action: 'UPDATE',
       entity: 'Employee',
       entityId: id,
-      oldData: { baseSalary: existing.baseSalary.toString(), allowance: existing.allowance.toString(), isActive: existing.isActive },
+      oldData: { baseSalary: existing.baseSalary.toString(), allowance: existing.allowance.toString(), isActive: existing.isActive, isSociallyInsured: existing.isSociallyInsured, insurableWage: existing.insurableWage?.toString() ?? null },
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return e;
