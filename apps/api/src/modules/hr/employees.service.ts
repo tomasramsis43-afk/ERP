@@ -44,7 +44,7 @@ export class EmployeesService {
       action: 'UPDATE',
       entity: 'Employee',
       entityId: id,
-      oldData: { baseSalary: existing.baseSalary.toString(), allowance: existing.allowance.toString(), isActive: existing.isActive, isSociallyInsured: existing.isSociallyInsured, insurableWage: existing.insurableWage?.toString() ?? null },
+      oldData: { baseSalary: existing.baseSalary.toString(), allowance: existing.allowance.toString(), isActive: existing.isActive, isSociallyInsured: existing.isSociallyInsured, insurableWage: existing.insurableWage?.toString() ?? null, socialInsuranceExemptionReason: existing.socialInsuranceExemptionReason },
       newData: dto as unknown as Prisma.InputJsonValue,
     });
     return e;
