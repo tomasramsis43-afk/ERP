@@ -77,7 +77,10 @@ export class LeaveService {
           });
           if ((used._sum.days ?? 0) + leave.days > (await this.entitlement())) throw new BadRequestException('Annual leave balance exhausted');
         }
-        const closed = await runOrganizationScope(() => tx.payrollRun.findMany({ select: { period: true } }));
+        const closed = await runOrganizationScope(
+          () => tx.payrollRun.findMany({ select: { period: true } }),
+          leave.organizationId,
+        );
         for (let i = 0; i < leave.days; i++) {
           const date = new Date(leave.fromDate.getTime() + i * DAY);
           if (closed.some((c) => c.period === date.toISOString().slice(0, 7))) throw new BadRequestException('Leave touches a month whose payroll is already posted');
