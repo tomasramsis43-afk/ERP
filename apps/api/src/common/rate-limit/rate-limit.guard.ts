@@ -37,6 +37,7 @@ function deviceOf(req: Req): string | null {
   return typeof candidate === 'string' && candidate.length > 0 && candidate.length <= 100 ? candidate : null;
 }
 
+@Injectable()
 abstract class BaseRateLimitGuard implements CanActivate {
   constructor(
     protected readonly reflector: Reflector,
