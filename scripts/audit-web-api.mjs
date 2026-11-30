@@ -4,7 +4,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const root = new URL('..', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const walk = (dir, out = []) => {
   for (const name of readdirSync(dir)) {
     if (['node_modules', '.next', 'dist', '.git'].includes(name)) continue;

@@ -23,7 +23,7 @@ import {
   Select,
   Tabs,
 } from '@/components/ui';
-import { useApi, useDebounced, usePaged } from '@/lib/hooks';
+import { useApi, useDebounced, usePaged, useUrlParam } from '@/lib/hooks';
 import { del, post, patch, put } from '@/lib/api';
 import { queryString } from '@/lib/format';
 import { invalidateProductPickerCache } from '@/components/ProductPicker';
@@ -79,7 +79,11 @@ export default function ProductsPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [detail, setDetail] = useState<Product | null>(null);
-
+  const urlId = useUrlParam('id');
+  const urlProduct = useApi<Product>(urlId ? `products/${urlId}` : null);
+  useEffect(() => {
+    if (urlProduct.data) setDetail(urlProduct.data);
+  }, [urlProduct.data]);
   const categories = useApi<Category[]>('product-categories');
   const path = useMemo(
     () => `products${queryString({ page, pageSize, q, categoryId, active })}`,

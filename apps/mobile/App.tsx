@@ -115,8 +115,7 @@ export default function App() {
     const next: Lang = getLang() === 'ar' ? 'en' : 'ar';
     const needsReload = setLang(next);
     force((n) => n + 1);
-    if (needsReload) Alert.alert(t('language'), 'Restart the app to apply the text direction.');
-  }
+    if (needsReload) Alert.alert(t('language'), t('restartToApply'));  }
 
   const afterSave = useCallback(() => {
     bump();

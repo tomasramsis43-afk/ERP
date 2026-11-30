@@ -21,7 +21,8 @@ export function filterProducts(products: Product[], query: string, limit = 50): 
   if (words.length === 0) return products.slice(0, limit);
   const out: Product[] = [];
   for (const p of products) {
-    const hay = normalizeText(`${p.code} ${p.nameAr} ${p.nameEn ?? ''}`);
+    const unitBarcodes = (p.units ?? []).map((u) => u.barcode ?? '').join(' ');
+const hay = normalizeText(`${p.code} ${p.barcode ?? ''} ${unitBarcodes} ${p.nameAr} ${p.nameEn ?? ''}`);
     if (words.every((w) => hay.includes(w))) {
       out.push(p);
       if (out.length >= limit) break;
