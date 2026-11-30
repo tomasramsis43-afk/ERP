@@ -248,7 +248,7 @@ function ClosingTab({ rep, onClosed }: { rep: Rep; onClosed: () => void }) {
 function HistoryTab({ repId }: { repId: string }) {
   const { tr } = useApp();
   const [page, setPage] = useState(1);
-  const { data, error, loading } = usePaged<ClosingRow>(`representatives/${repId}/closings?${queryString({ page, pageSize: 10 })}`);
+  const { data, error, loading } = usePaged<ClosingRow>(`representatives/${repId}/closings${queryString({ page, pageSize: 10 })}`);
   if (loading && !data) return <Loading />;
   return (
     <>
@@ -278,7 +278,7 @@ function CommissionsTab({ repId }: { repId: string }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [page, setPage] = useState(1);
-  const list = useApi<{ items: Commission[]; total: number; page: number; pageSize: number; unpaidTotal: string }>(`representatives/${repId}/commissions?${queryString({ page, pageSize: 15 })}`);
+  const list = useApi<{ items: Commission[]; total: number; page: number; pageSize: number; unpaidTotal: string }>(`representatives/${repId}/commissions${queryString({ page, pageSize: 15 })}`);
   const accounts = useOptions<{ id: string; code: string; nameAr: string; kind: string }>('financial-accounts', (a) => ({ value: a.id, label: `${a.nameAr} (${a.code})` }));
   const [accountId, setAccountId] = useState('');
   const [busy, setBusy] = useState(false);

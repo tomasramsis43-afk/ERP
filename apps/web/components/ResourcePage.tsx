@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { del, post, patch } from '@/lib/api';
 import { useDebounced, usePaged, Paged } from '@/lib/hooks';
-import { queryString } from '@/lib/format';
+import { withQuery } from '@/lib/format';
 import { useApp, useConfirm, useToast } from './Providers';
 import { Button, Column, DataTable, ErrorNote, Field, IconButton, Input, Modal, Pagination, Select, Textarea, Check, PageHeader, Card } from './ui';
 
@@ -112,7 +112,7 @@ export function ResourcePage<T extends { id: string }>({
   }, [debounced]);
 
   const path = useMemo(
-    () => `${endpoint}${queryString({ page, pageSize, ...(searchable ? { q } : {}), ...filterValues, ...extraQuery })}`,
+    () => withQuery(endpoint, { page, pageSize, ...(searchable ? { q } : {}), ...filterValues, ...extraQuery }),
     [endpoint, page, pageSize, q, filterValues, extraQuery, searchable],
   );
   const { data, error, loading, reload } = usePaged<T>(path);

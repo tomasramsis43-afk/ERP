@@ -18,7 +18,7 @@ export default function StockCountsPage() {
   const me = useMe();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const list = usePaged<CountRow>(`inventory/counts?${queryString({ page, pageSize: 20, status })}`);
+  const list = usePaged<CountRow>(`inventory/counts${queryString({ page, pageSize: 20, status })}`);
   const warehouses = useOptions<{ id: string; code: string; nameAr: string; nameEn: string }>('warehouses', (w) => ({ value: w.id, label: `${lang === 'ar' ? w.nameAr : w.nameEn} (${w.code})` }));
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);

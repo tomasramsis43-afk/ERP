@@ -221,7 +221,7 @@ function UsersTab() {
   );
   const customers = useOptions<{ id: string; code: string; nameAr: string }>('customers?pageSize=200', (c) => ({ value: c.id, label: `${c.code} - ${c.nameAr}` }));
   const suppliers = useOptions<{ id: string; code: string; nameAr: string }>('suppliers?pageSize=200', (s) => ({ value: s.id, label: `${s.code} - ${s.nameAr}` }));
-  const { data, error, loading, reload } = usePaged<User>(`users?${queryString({ page, pageSize })}`);
+  const { data, error, loading, reload } = usePaged<User>(`users${queryString({ page, pageSize })}`);
   useEffect(() => { if (refreshKey) reload(); }, [refreshKey]); // eslint-disable-line
   const [form, setForm] = useState({ email: '', fullName: '', password: '', roleCodes: [] as string[], branchId: '', partyType: '', partyId: '' });
   useEffect(() => { if (creating) setForm({ email: '', fullName: '', password: '', roleCodes: [], branchId: '', partyType: '', partyId: '' }); }, [creating]);
@@ -620,7 +620,7 @@ function AuditTab() {
   const [pageSize, setPageSize] = useState(25);
   const [entity, setEntity] = useState('');
   const [userId, setUserId] = useState('');
-  const path = useMemo(() => `audit-logs?${queryString({ page, pageSize, entity, userId })}`, [page, pageSize, entity, userId]);
+  const path = useMemo(() => `audit-logs${queryString({ page, pageSize, entity, userId })}`, [page, pageSize, entity, userId]);
   const { data, error, loading } = usePaged<Audit>(path);
   return (
     <Card>
