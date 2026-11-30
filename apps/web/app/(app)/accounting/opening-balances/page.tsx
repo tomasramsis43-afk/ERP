@@ -57,7 +57,7 @@ export default function OpeningBalancesPage() {
       />
       <Card>
         <div style={{ padding: 16, display: 'grid', gap: 16 }}>
-          <div className="toolbar">
+          <div className="form-grid">
             <Field label={tr('التاريخ', 'Date')} className="col-3">
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
@@ -65,7 +65,7 @@ export default function OpeningBalancesPage() {
               <Input value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
           </div>
-          <div className="toolbar">
+          <div className="form-grid">
             <Field label={tr('العميل', 'Customer')} className="col-4">
               <SelectParty parties={customers.data?.items ?? []} value={customerId} onChange={setCustomerId} label={label} all={tr('بدون', 'None')} />
             </Field>
@@ -73,7 +73,7 @@ export default function OpeningBalancesPage() {
               <Input inputMode="decimal" value={customerAmount} onChange={(e) => setCustomerAmount(e.target.value)} placeholder="0.00" />
             </Field>
           </div>
-          <div className="toolbar">
+          <div className="form-grid">
             <Field label={tr('المورد', 'Supplier')} className="col-4">
               <SelectParty parties={suppliers.data?.items ?? []} value={supplierId} onChange={setSupplierId} label={label} all={tr('بدون', 'None')} />
             </Field>

@@ -98,7 +98,7 @@ export default function BatchesPage() {
       ) : null}
 
       <Card style={{ marginBottom: 16 }}>
-        <div className="toolbar" style={{ padding: '12px 16px 0' }}>
+        <div className="form-grid" style={{ padding: '12px 16px 0' }}>
           <Field label={tr('المخزن', 'Warehouse')} className="col-3">
             <Select value={warehouseId} onChange={(e) => { setWarehouseId(e.target.value); setPage(1); }}>
               <option value="">{tr('جميع المخازن', 'All warehouses')}</option>

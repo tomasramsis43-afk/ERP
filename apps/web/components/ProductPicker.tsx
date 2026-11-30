@@ -173,7 +173,7 @@ export function ProductPicker({ value, onPick }: { value: ProductLite | null; on
   return (
     <div ref={boxRef} style={{ position: 'relative' }}>
       {value ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--line)', borderRadius: 8, padding: '0 8px', height: 38, background: 'var(--surface)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--line)', borderRadius: 8, padding: '0 8px', height: 38, background: 'var(--card)' }}>
           <span className="tree-code">{value.code}</span>
           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {lang === 'ar' ? value.nameAr : value.nameEn}
