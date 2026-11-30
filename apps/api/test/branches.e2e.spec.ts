@@ -50,7 +50,7 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     const user = await http
       .post('/users')
       .set(admin())
-      .send({ email, fullName: 'Branch Keeper', password, roleCodes: ['GENERAL_MANAGER'], branchId })
+      .send({ email, fullName: 'Branch Keeper', password, roleCodes: ['WAREHOUSE_KEEPER'], branchId })
       .expect(201);
     expect(user.body.branch.id).toBe(branchId);
     keeperToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
