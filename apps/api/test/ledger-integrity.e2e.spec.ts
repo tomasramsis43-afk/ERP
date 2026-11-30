@@ -102,9 +102,7 @@ d('ledger integrity: period locks, double posting, balance (requires seeded Post
     await http.patch(`/fiscal-periods/${periodId}`).set(auth()).send({ status: 'OPEN' }).expect(400);
     await http.post(`/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'short' }).expect(400);
     await http.post(`/fiscal-periods/${periodId}/reopen`).set(auth()).send({ reason: 'Correct a mis-posted entry' }).expect(201);
-    const dbg = await http.post(`/accounting/journal-entries/${entryId}/reverse`).set(auth()).send({ reason: 'ok' });
-    if (dbg.status !== 201) console.error('Error: REVERSE DEBUG', dbg.status, JSON.stringify(dbg.body));
-    expect(dbg.status).toBe(201);
+    await http.post(`/accounting/journal-entries/${entryId}/reverse`).set(auth()).send({ reason: 'okay' }).expect(201);
     await http.post(`/accounting/journal-entries/${entryId}/reverse`).set(auth()).send({ reason: 'again' }).expect(409);
   });
 
