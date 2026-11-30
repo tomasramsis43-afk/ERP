@@ -59,6 +59,14 @@ describe('ResourceScopeGuard', () => {
     expect(seen.current).toEqual({ organizationId: 'o1', branchId: 'b1', bypass: false });
   });
 
+  it('answers 404 for a leave request outside the caller\'s scope', async () => {
+    const { prisma: db, findUnique } = prisma(false);
+    const guard = new ResourceScopeGuard(reflector('LeaveRequest'), db);
+
+    await expect(guard.canActivate(context())).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
   it('answers 404 for a record outside the caller\'s scope', async () => {
     const { prisma: db } = prisma(false);
     const guard = new ResourceScopeGuard(reflector('FinancialAccount'), db);
