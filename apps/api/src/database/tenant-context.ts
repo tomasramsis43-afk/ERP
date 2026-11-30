@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export interface TenantContext {
@@ -30,7 +31,7 @@ export function withOrganizationScope<T>(organizationId: string | null | undefin
   const current = tenantStorage.getStore();
   const selectedOrganization = organizationId ?? current?.organizationId ?? null;
   if (current?.bypass && !selectedOrganization) {
-    throw new Error('Organization scope is required for this operation');
+    throw new ForbiddenException('Select an organization before this operation');
   }
   return tenantStorage.run(
     { organizationId: selectedOrganization, bypass: false, branchId: null },
