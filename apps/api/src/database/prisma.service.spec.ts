@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { PrismaService, upsertCreateArgs } from './prisma.service';
 
 /** Tenant scoping rewrites findUnique to findFirst; composite selectors must be flattened. */
@@ -78,6 +79,28 @@ describe('PrismaService branch scoping', () => {
     expect(service['branchWhere']('CommissionEntry', 'b1')).toEqual({
       representative: { financialAccount: { branchId: 'b1' } },
     });
+  });
+
+  it('rejects HR writes that reference an employee outside the actor branch', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    Object.defineProperty(service, 'employee', { value: { findMany }, configurable: true });
+
+    await expect(
+      service['assertEmployeeBranchWrites']('Attendance', { employeeId: 'e2' }, 'b1', 'o1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['e2'] }, organizationId: 'o1', branchId: 'b1' },
+      select: { id: true },
+    });
+  });
+
+  it('allows HR writes when every referenced employee belongs to the actor branch', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ id: 'e1' }]);
+    Object.defineProperty(service, 'employee', { value: { findMany }, configurable: true });
+
+    await expect(
+      service['assertEmployeeBranchWrites']('LeaveRequest', { employeeId: 'e1' }, 'b1', 'o1'),
+    ).resolves.toBeUndefined();
   });
 
   it('stamps the actor branch on branch-owned records', () => {
