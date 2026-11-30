@@ -93,6 +93,6 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     const foreign = (Array.isArray(mainBox) ? mainBox : mainBox.items ?? []).find(
       (a: { branchId: string | null }) => a.branchId !== branchId,
     );
-    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(403);
   });
 });
