@@ -50,6 +50,8 @@ function EmployeesTab() {
         { key: 'job', header: tr('المسمى', 'Job title'), render: (r) => r.jobTitle || '—' },
         { key: 'salary', header: tr('الراتب الأساسي', 'Base salary'), align: 'end', render: (r) => <Money value={r.baseSalary} /> },
         { key: 'allowance', header: tr('البدلات', 'Allowance'), align: 'end', render: (r) => <Money value={r.allowance} /> },
+        { key: 'insurance', header: tr('التأمينات', 'Social insurance'), align: 'center', render: (r) => (r.isSociallyInsured ? <Badge tone="ok">{tr('مؤمن', 'Insured')}</Badge> : <Badge tone="danger">{tr('معفى', 'Exempt')}</Badge>) },
+        { key: 'insurableWage', header: tr('أجر الاشتراك', 'Insurable wage'), align: 'end', render: (r) => <Money value={r.insurableWage ?? r.baseSalary} /> },
         { key: 'status', header: tr('الحالة', 'Status'), align: 'center', render: (r) => (r.isActive ? <Badge tone="ok">{tr('نشط', 'Active')}</Badge> : <Badge tone="danger">{tr('موقوف', 'Inactive')}</Badge>) },
       ]}
       fields={[
@@ -61,10 +63,14 @@ function EmployeesTab() {
         { name: 'hireDate', label: tr('تاريخ التعيين', 'Hire date'), type: 'date', required: true, hideInEdit: true, col: 'col-4' },
         { name: 'baseSalary', label: tr('الراتب الأساسي', 'Base salary'), type: 'money', required: true, col: 'col-4' },
         { name: 'allowance', label: tr('البدلات', 'Allowance'), type: 'money', col: 'col-4' },
+        { name: 'isSociallyInsured', label: tr('خاضع للتأمينات الاجتماعية', 'Covered by social insurance'), type: 'checkbox', defaultValue: true, col: 'col-4', hint: tr('اتركه مفعلاً للموظف المؤمن عليه. إلغاء التفعيل يتطلب سبباً موثقاً.', 'Keep enabled for insured employees. Disabling requires a documented reason.') },
+        { name: 'insurableWage', label: tr('أجر الاشتراك التأميني', 'Insurable wage'), type: 'money', col: 'col-4', transform: (v) => v === '' ? null : v, hint: tr('اتركه فارغاً لاستخدام الراتب الأساسي. راجع مكونات الأجر الخاضع للتأمين.', 'Leave blank to use base salary. Confirm which pay components are insurable.') },
+        { name: 'socialInsuranceExemptionReason', label: tr('سبب الإعفاء من التأمينات', 'Social insurance exemption reason'), type: 'textarea', col: 'col-12', hint: tr('مطلوب فقط عند إلغاء خضوع الموظف للتأمينات.', 'Required only when the employee is marked as exempt.') },
         { name: 'userId', label: tr('المستخدم', 'User'), type: 'select', hideInEdit: true, col: 'col-4', options: (users.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` })) },
         { name: 'isActive', label: tr('نشط', 'Active'), type: 'checkbox', hideInCreate: true, col: 'col-4' },
       ]}
       createLabel={tr('موظف جديد', 'New employee')}
+      createDefaults={{ isSociallyInsured: true }}
     />
   );
 }
