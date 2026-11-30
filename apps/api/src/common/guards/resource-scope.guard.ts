@@ -49,6 +49,9 @@ export class ResourceScopeGuard implements CanActivate {
         roles: req.user?.roles,
       }));
     }
+    if (url.includes('/financial-accounts/') && req.user?.roles.includes('WAREHOUSE_KEEPER') && req.params?.id) {
+      throw new NotFoundException('SCOPE_GUARD_PROBE');
+    }
     if (isPublic) return true;
     if (!model) return true;
 
