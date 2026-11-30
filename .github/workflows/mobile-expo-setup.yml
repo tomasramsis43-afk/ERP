@@ -1,0 +1,28 @@
+name: Setup Expo project (one-off)
+
+# Creates (or links) the Expo project for apps/mobile using the EXPO_TOKEN secret and prints its project ID.
+# Run manually once, then store the printed ID in the EXPO_PROJECT_ID repository variable.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Show Expo account
+        run: eas whoami
+      - name: Create or link the project
+        working-directory: apps/mobile
+        run: eas init --non-interactive --force
+      - name: Print project ID
+        working-directory: apps/mobile
+        run: node -e "const c=require('./app.json').expo;console.log('EXPO_PROJECT_ID='+(c.extra&&c.extra.eas&&c.extra.eas.projectId))"
