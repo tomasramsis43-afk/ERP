@@ -25,7 +25,18 @@ function isFailedMigration(row) {
 async function main() {
   const prisma = new PrismaClient();
   try {
-    for (const FAILED_MIGRATION of FAILED_MIGRATIONS) await recover(prisma, FAILED_MIGRATION);
+    // Any migration left in a failed state blocks every later deploy (Prisma P3009), so all of them are recovered,
+    // not just the known names: each migration runs in one transaction, so a failed one changed nothing.
+    const names = new Set(FAILED_MIGRATIONS);
+    try {
+      const failed = await prisma.$queryRawUnsafe(
+        `SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`,
+      );
+      for (const row of failed) names.add(row.migration_name);
+    } catch (error) {
+      console.log(`Migration recovery: could not list failed migrations (${error instanceof Error ? error.message : error}); using the known names.`);
+    }
+    for (const FAILED_MIGRATION of names) await recover(prisma, FAILED_MIGRATION);
   } finally {
     await prisma.$disconnect();
   }
