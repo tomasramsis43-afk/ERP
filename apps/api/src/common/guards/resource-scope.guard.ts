@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../database/prisma.service';
 import { tenantStorage } from '../../database/tenant-context';
@@ -23,8 +23,6 @@ type ScopedRequest = {
  */
 @Injectable()
 export class ResourceScopeGuard implements CanActivate {
-  private readonly logger = new Logger('ResourceScopeGuard');
-
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
@@ -36,22 +34,22 @@ export class ResourceScopeGuard implements CanActivate {
     const targets = [context.getHandler(), context.getClass()];
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets);
     const model = this.reflector.getAllAndOverride<ScopeResourceModel | undefined>(SCOPE_RESOURCE_KEY, targets);
-    if (url.includes('financial-accounts')) {
-      this.logger.warn(JSON.stringify({
-        event: 'scope_enter',
-        url,
-        params: req.params,
-        isPublic,
-        model,
-        handler: context.getHandler().name,
-        cls: context.getClass().name,
-        hasUser: !!req.user,
-        roles: req.user?.roles,
-      }));
-    }
-    if (url.includes('/financial-accounts/') && req.user?.roles.includes('WAREHOUSE_KEEPER') && req.params?.id) {
-      throw new NotFoundException('SCOPE_GUARD_PROBE');
-    }
+    const trace = (event: string, data: Record<string, unknown>) => {
+      if (url.includes('financial-accounts')) {
+        console.log(`[SCOPE_TRACE] ${JSON.stringify({ event, url, ...data })}`);
+      }
+    };
+    trace('enter', {
+      params: req.params,
+      isPublic,
+      model,
+      handler: context.getHandler().name,
+      cls: context.getClass().name,
+      hasUser: !!req.user,
+      roles: req.user?.roles,
+      branchId: req.user?.branchId,
+      orgId: req.user?.organizationId,
+    });
     if (isPublic) return true;
     if (!model) return true;
 
@@ -67,15 +65,13 @@ export class ResourceScopeGuard implements CanActivate {
     const bypass = user.roles.includes('SYSTEM_ADMIN') && requestedAll && process.env.TENANT_CROSS_ACCESS !== 'false';
     const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
 
-    const found = await tenantStorage.run(ctx, () => this.findVisible(model, id));
-    if (url.includes('financial-accounts')) {
-      this.logger.warn(JSON.stringify({
-        event: 'scope_found',
-        url,
-        ctx,
-        found: !!found,
-      }));
-    }
+    const found = await tenantStorage.run(ctx, async () => {
+      trace('store', { store: tenantStorage.getStore() });
+      const row = await this.findVisible(model, id);
+      trace('row', { row });
+      return row;
+    });
+    trace('result', { ctx, found: !!found });
     if (!found) throw new NotFoundException('Resource not found');
     return true;
   }
