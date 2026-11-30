@@ -38,14 +38,15 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     'accounting:adjust_balance',
     'reports:view_all',
   ],
+  // Branch keepers are deliberately not given treasury/accounting view permissions.
+  // ResourceScopeGuard turns out-of-scope ids into 404 before PermissionsGuard runs,
+  // so cross-branch hiding does not require broadening this role (see idor-sweep e2e).
   WAREHOUSE_KEEPER: [
     ...crud('inventory', ['view', 'create', 'update', 'approve']),
     ...crud('products', ['view', 'create', 'update']),
     ...crud('purchases', ['view']),
     ...crud('reports', ['view']),
     ...crud('branches', ['view']),
-    ...crud('warehouses', ['view', 'create']),
-    ...crud('treasury', ['view']),
   ],
   SALES_MANAGER: [
     ...crud('sales', ['view', 'create', 'update', 'approve', 'cancel']),

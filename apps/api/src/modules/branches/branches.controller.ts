@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { ScopeResource } from '../../common/decorators/scope.decorator';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto, UpdateBranchDto } from './dto/branch.dto';
 
@@ -17,6 +18,7 @@ export class BranchesController {
   }
 
   @Get(':id')
+  @ScopeResource('Branch')
   @RequirePermissions('branches:view')
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.branches.get(id, user);

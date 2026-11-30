@@ -1,6 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../../common/decorators/auth.decorators';
+import { ScopeResource } from '../../../common/decorators/scope.decorator';
 import { CreateJournalDto, ReverseJournalDto } from '../dto/journal.dto';
 import { JournalService } from './journal.service';
 
@@ -31,6 +32,7 @@ export class JournalController {
   }
 
   @Get(':id')
+  @ScopeResource('JournalEntry')
   @RequirePermissions('accounting:view')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.journal.get(id);

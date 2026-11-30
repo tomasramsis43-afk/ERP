@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { ScopeResource } from '../../common/decorators/scope.decorator';
 import { parsePage } from '../../common/utils/pagination';
 import { ApprovalPolicyService } from '../accounting/approvals/approval-policy.service';
 import { voucherNeedsApproval } from '../accounting/approvals/approval-policy';
@@ -50,6 +51,7 @@ export class TreasuryController {
   }
 
   @Get('financial-accounts/:id')
+  @ScopeResource('FinancialAccount')
   @RequirePermissions('treasury:view')
   getAccount(@Param('id', ParseUUIDPipe) id: string) {
     return this.accounts.get(id);
@@ -99,6 +101,7 @@ export class TreasuryController {
   }
 
   @Get('treasury/vouchers/:id')
+  @ScopeResource('Voucher')
   @RequirePermissions('treasury:view')
   getVoucher(@Param('id', ParseUUIDPipe) id: string) {
     return this.vouchers.get(id);

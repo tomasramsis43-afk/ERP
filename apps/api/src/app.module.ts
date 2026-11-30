@@ -10,6 +10,7 @@ import { TenantContextInterceptor } from './common/interceptors/tenant-context.i
 import { CacheInterceptor } from './common/cache/cache.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { ResourceScopeGuard } from './common/guards/resource-scope.guard';
 import { PrismaModule } from './database/prisma.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -72,10 +73,13 @@ import { UsersModule } from './modules/users/users.module';
   controllers: [HealthController],
   providers: [
     // Order matters: pre-auth limits (IP/account/connection) -> authenticate -> per-user/device/concurrency
-    // limits -> authorize.
+    // limits -> resolve the requested resource's tenant/branch scope -> authorize.
+    // ResourceScopeGuard must precede PermissionsGuard so an out-of-scope id answers 404,
+    // never "403" from a missing module permission (and never leaks that the id exists).
     { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
+    { provide: APP_GUARD, useClass: ResourceScopeGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     // Request context wraps everything; tenant context must run after the guards so req.user is available.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },

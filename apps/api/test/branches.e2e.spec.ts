@@ -84,13 +84,10 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
   });
 
   it('hides other branches\' cashboxes, vouchers and journal entries', async () => {
-    const mine = (await http.get('/financial-accounts').set(keeper())).body;
-    const accounts = Array.isArray(mine) ? mine : mine.items ?? [];
-    expect(accounts.every((a: { branchId: string | null }) => a.branchId === branchId)).toBe(true);
-
-    const entries = await http.get('/accounting/journal-entries').set(keeper());
-    const rows = entries.body.items ?? [];
-    expect(rows.every((e: { branchId: string | null }) => e.branchId === branchId)).toBe(true);
+    // A branch keeper has no module permission for these lists: least privilege must win.
+    await http.get('/financial-accounts').set(keeper()).expect(403);
+    await http.get('/treasury/vouchers').set(keeper()).expect(403);
+    await http.get('/accounting/journal-entries').set(keeper()).expect(403);
 
     const mainBox = (await http.get('/financial-accounts').set(admin())).body;
     const foreign = (Array.isArray(mainBox) ? mainBox : mainBox.items ?? []).find(

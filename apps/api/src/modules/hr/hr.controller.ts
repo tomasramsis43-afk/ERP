@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { ScopeResource } from '../../common/decorators/scope.decorator';
 import { parsePage } from '../../common/utils/pagination';
 import { AdvancesService } from './advances.service';
 import { AttendanceService } from './attendance.service';
@@ -49,6 +50,7 @@ export class HrController {
   }
 
   @Get('employees/:id')
+  @ScopeResource('Employee')
   @RequirePermissions('hr:view')
   getEmployee(@Param('id', ParseUUIDPipe) id: string) {
     return this.employees.get(id);
@@ -125,6 +127,7 @@ export class HrController {
   }
 
   @Get('payroll/:id')
+  @ScopeResource('PayrollRun')
   @RequirePermissions('hr:view')
   run(@Param('id', ParseUUIDPipe) id: string) {
     return this.payroll.get(id);
