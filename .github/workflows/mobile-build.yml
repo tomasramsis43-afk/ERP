@@ -41,6 +41,8 @@ jobs:
       - run: npm ci
       - name: Generate the Android project
         working-directory: apps/mobile
+        env:
+          EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
         run: npx expo prebuild --platform android --no-install
       - name: Build the APK
         working-directory: apps/mobile/android
