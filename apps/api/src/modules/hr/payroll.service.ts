@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { JournalPostingService } from '../accounting/journal/journal-posting.service';
@@ -26,6 +27,10 @@ export class PayrollService {
    * Repaying advances and posting the journal happen in one transaction with the run itself.
    */
   async run(period: string, actorId: string) {
+    const tenant = currentTenant();
+    if (tenant?.branchId) throw new ForbiddenException('Payroll must be run at organization level, not from a branch-restricted session');
+    if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before running payroll');
+    const organizationId = tenant?.organizationId ?? null;
     const monthStart = toDate(`${period}-01`);
     const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
     const today = toDate(new Date().toISOString());
@@ -35,9 +40,11 @@ export class PayrollService {
 
     let run;
     try {
-      run = await this.prisma.$transaction(async (tx) => {
-        if (await tx.payrollRun.findUnique({ where: { period } })) throw new ConflictException('Payroll for this month already exists');
-        // The unique period index is the real guard against two simultaneous runs.
+      run = await withOrganizationScope(organizationId, () => this.prisma.$transaction(async (tx) => {
+        // Serialize payroll with attendance/leave writes for this organization and month.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+        if (await tx.payrollRun.findFirst({ where: { period } })) throw new ConflictException('Payroll for this month already exists for this organization');
+        // The organization+period unique index is the final guard against duplicate runs.
         const employees = await tx.employee.findMany({ where: { isActive: true, hireDate: { lte: monthEnd } }, orderBy: { code: 'asc' } });
         if (employees.length === 0) throw new BadRequestException('No active employees to pay');
 
@@ -112,7 +119,7 @@ export class PayrollService {
             description: `Payroll ${period}`,
             source: 'PAYROLL',
             sourceId: created.id,
-            idempotencyKey: `journal:payroll:${period}`,
+            idempotencyKey: `journal:payroll:${created.id}`,
             createdById: actorId,
             lines: journalLines,
           },
@@ -129,9 +136,9 @@ export class PayrollService {
           },
           include: { lines: true },
         });
-      });
+      }));
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Payroll for this month already exists');
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Payroll for this month already exists for this organization');
       throw e;
     }
     await this.audit.record({ userId: actorId, action: 'RUN_PAYROLL', entity: 'PayrollRun', entityId: run.id, newData: { period, net: run.totalNet.toString() } });
