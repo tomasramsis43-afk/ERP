@@ -37,6 +37,15 @@ export class CreateEmployeeDto {
   @IsOptional() @Matches(MONEY)
   allowance?: string;
 
+  @IsOptional() @IsBoolean()
+  isSociallyInsured?: boolean;
+
+  @IsOptional() @Matches(MONEY)
+  insurableWage?: string;
+
+  @IsOptional() @IsString() @MaxLength(250)
+  socialInsuranceExemptionReason?: string;
+
   @IsOptional() @IsUUID()
   userId?: string;
 }
@@ -59,6 +68,15 @@ export class UpdateEmployeeDto {
 
   @IsOptional() @Matches(MONEY)
   allowance?: string;
+
+  @IsOptional() @IsBoolean()
+  isSociallyInsured?: boolean;
+
+  @IsOptional() @Matches(MONEY)
+  insurableWage?: string;
+
+  @IsOptional() @IsString() @MaxLength(250)
+  socialInsuranceExemptionReason?: string | null;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;
