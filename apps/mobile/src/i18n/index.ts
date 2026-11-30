@@ -30,7 +30,7 @@ const dict = {
     expense: 'مصروف', newCustomer: 'عميل جديد', comingSoon: 'يتوفر في التحديث القادم',
     change: 'تغيير', cartItems: 'في السلة', itemsCount: 'أصناف', subtotal: 'الإجمالي قبل الضريبة',
     confirmCash: 'تأكيد نقدي', available: 'متاح', noRoute: 'لا يوجد عملاء في خط السير اليوم',
-    repRole: 'مندوب', tapToSync: 'اضغط للمزامنة', phone: 'هاتف', currency: 'ج.م',
+    noRepProfile: 'حسابك غير مرتبط بملف مندوب. تواصل مع الإدارة لربطه.', repRole: 'مندوب', tapToSync: 'اضغط للمزامنة', phone: 'هاتف', currency: 'ج.م',
     routeDone: 'تمت زيارة كل عملاء اليوم', routeToday: 'خط السير اليوم',
     searchCustomers: 'ابحث بالاسم أو الكود أو الهاتف', operationsSection: 'العمليات', accountSection: 'الحساب والأدوات',
     // Phase 2 — field operations
@@ -112,7 +112,7 @@ const dict = {
     expense: 'Expense', newCustomer: 'New customer', comingSoon: 'Coming in the next update',
     change: 'Change', cartItems: 'In cart', itemsCount: 'items', subtotal: 'Subtotal',
     confirmCash: 'Confirm cash', available: 'Available', noRoute: 'No customers on the route today',
-    repRole: 'Representative', tapToSync: 'Tap to sync', phone: 'Phone', currency: 'EGP',
+    noRepProfile: 'Your account is not linked to a representative profile. Contact the administrator.', repRole: 'Representative', tapToSync: 'Tap to sync', phone: 'Phone', currency: 'EGP',
     routeDone: 'Every customer on today’s route is visited', routeToday: "Today's route",
     searchCustomers: 'Search by name, code or phone', operationsSection: 'Operations', accountSection: 'Account & tools',
     visit: 'Visit', logVisit: 'Log visit', visitOutcome: 'Outcome', visitNote: 'Note', nextVisitDate: 'Next visit',
