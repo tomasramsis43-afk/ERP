@@ -24,7 +24,7 @@ export class AttendanceService {
 
       const organizationId = employee.organizationId ?? currentTenant()?.organizationId ?? null;
       // The same organization/month lock is acquired by payroll posting and leave approval.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
       const closed = await withOrganizationScope(organizationId, () =>
         tx.payrollRun.findFirst({ where: { period }, select: { id: true } }),
       );
