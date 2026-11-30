@@ -62,17 +62,24 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
       if (READ_ONE.has(action)) {
         const flat = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
-        // Prisma middleware params carry internal transaction metadata. Mutate the
-        // original params object instead of spreading it when rewriting findUnique
-        // to findFirst; this ensures the tenant/branch predicate is applied by the
-        // query engine in both findUnique and findUniqueOrThrow paths.
-        params.action = action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow';
-        params.args = {
+        // Route unique reads through the model's findFirst delegate instead of
+        // rewriting middleware params in-place. Prisma's middleware query engine can
+        // retain the original unique selector when an action is rewritten; delegating
+        // explicitly guarantees the tenant and branch predicates reach a READ_MANY
+        // query, which is covered by the same scope middleware below.
+        const delegateName = params.model.charAt(0).toLowerCase() + params.model.slice(1);
+        const delegate = (this as unknown as Record<string, {
+          findFirst: (query: DataObject) => Promise<unknown>;
+          findFirstOrThrow: (query: DataObject) => Promise<unknown>;
+        }>)[delegateName];
+        if (!delegate) throw new Error(`Missing Prisma delegate for tenant-scoped model: ${params.model}`);
+        const scopedArgs = {
           ...args,
           where: this.mergeWhere({ ...flat, organizationId: orgId }, branch),
         };
-        const found = await next(params);
-        return found;
+        return action === 'findUnique'
+          ? delegate.findFirst(scopedArgs)
+          : delegate.findFirstOrThrow(scopedArgs);
       }
 
       if (action === 'create') {
