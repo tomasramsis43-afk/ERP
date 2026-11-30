@@ -19,3 +19,16 @@ export const tenantStorage = new AsyncLocalStorage<TenantContext>();
 export function currentTenant(): TenantContext | undefined {
   return tenantStorage.getStore();
 }
+
+/**
+ * Runs a tenant-owned operation across all branches of the current organization.
+ * Use only for organization-wide controls (for example, a posted payroll lock),
+ * never to return branch-owned business records to a branch user.
+ */
+export function runOrganizationScope<T>(operation: () => T): T {
+  const current = currentTenant();
+  return tenantStorage.run(
+    { organizationId: current?.organizationId ?? null, branchId: null, bypass: false },
+    operation,
+  );
+}
