@@ -30,12 +30,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       stack: !isHttp && exception instanceof Error ? exception.stack : undefined,
     }));
 
-    const body =
-      status === HttpStatus.TOO_MANY_REQUESTS
-        ? { message: TOO_MANY_REQUESTS_MESSAGE }
-        : isHttp
-          ? exception.getResponse()
-          : 'Internal server error';
+    const rateLimited = status === HttpStatus.TOO_MANY_REQUESTS;
+    const retryAfter = rateLimited ? Number(res.getHeader('Retry-After')) || undefined : undefined;
+    const body = rateLimited
+      ? { message: TOO_MANY_REQUESTS_MESSAGE, ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}) }
+      : isHttp
+        ? exception.getResponse()
+        : 'Internal server error';
+    // Every error response (429 included) must be traceable by the caller.
+    if (requestId && !res.getHeader('x-request-id')) res.setHeader('x-request-id', requestId);
     res.status(status).json({
       statusCode: status,
       error: typeof body === 'string' ? { message: body } : body,

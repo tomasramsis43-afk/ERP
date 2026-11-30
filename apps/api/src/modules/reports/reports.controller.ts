@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Param, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { RequirePermissions } from '../../common/decorators/auth.decorators';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { AgingReportService } from './aging-report.service';
 import { DashboardService } from './dashboard.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
@@ -17,6 +17,8 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 @ApiTags('reports')
 @ApiBearerAuth()
+// Reports are the heaviest read queries: own tier with a per-user rate and a concurrency cap.
+@RateLimit('report', 'report')
 @Controller('reports')
 export class ReportsController {
   constructor(
@@ -175,7 +177,7 @@ export class ReportsController {
   }
 
   /** `format` is xlsx (default) or pdf; `lang` is ar or en. */
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RateLimit('export', 'export')
   @Get('export/:report')
   @RequirePermissions('accounting:view', 'reports:view')
   async export(
