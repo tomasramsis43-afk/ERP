@@ -25,10 +25,10 @@ export function currentTenant(): TenantContext | undefined {
  * Use only for organization-wide controls (for example, a posted payroll lock),
  * never to return branch-owned business records to a branch user.
  */
-export function runOrganizationScope<T>(operation: () => T): T {
+export function runOrganizationScope<T>(operation: () => T, organizationId?: string | null): T {
   const current = currentTenant();
   return tenantStorage.run(
-    { organizationId: current?.organizationId ?? null, branchId: null, bypass: false },
+    { organizationId: organizationId ?? current?.organizationId ?? null, branchId: null, bypass: false },
     operation,
   );
 }
