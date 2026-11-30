@@ -37,6 +37,8 @@ export interface RepProfile {
   nameEn: string | null;
   vanWarehouseId: string | null;
   custodyBalance: string;
+  /** Monthly sales target from the server (2 decimals). Null/absent = use the local fallback. */
+  monthlyTarget?: string | null;
 }
 
 /** Released schema steps. Never edit a released step; add a new one. Step 1 equals the original schema, so existing installs upgrade in place. */

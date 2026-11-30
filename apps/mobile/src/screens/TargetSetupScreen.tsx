@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { getMonthlyTarget, setMonthlyTarget, clearMonthlyTarget } from '../core/target';
+import { local } from '../db/database';
+import { patch } from '../api/client';
 import { t } from '../i18n';
 import { useTheme } from './theme';
 
@@ -22,6 +24,11 @@ export function TargetSetupScreen({ onDone, onBack }: { onDone: () => void; onBa
     if (!MONEY.test(amount)) return Alert.alert(t('targetAmount'));
     setSaving(true);
     try { await setMonthlyTarget(month, amount); } catch { setSaving(false); return Alert.alert(t('opFailed')); }
+    // Best-effort mirror to the server so the target is shared across devices; local value stays the fallback.
+    try {
+      const rep = await local.rep();
+      if (rep?.id) await patch(`representatives/${rep.id}`, { monthlyTarget: amount });
+    } catch { /* offline or no permission: local target remains authoritative */ }
     setSaving(false);
     Alert.alert(t('opSaved'));
     onDone();

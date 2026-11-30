@@ -60,6 +60,10 @@ export class UpdateRepresentativeDto {
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;
+
+  /** Monthly sales target (money string, 2 decimals) shown on the representative's mobile dashboard. */
+  @IsOptional() @Matches(/^\d{1,16}(\.\d{1,2})?$/)
+  monthlyTarget?: string;
 }
 
 export enum CommissionBasisDto {

@@ -80,11 +80,12 @@ export function TodayScreen({
   const load = useCallback(async () => {
     const date = todayISO();
     try {
-      const [rep, cs, vs, receipts, allR, ob, products, prices, stock, target] = await Promise.all([
+      const [rep, cs, vs, receipts, allR, ob, products, prices, stock] = await Promise.all([
         local.rep(), local.customers(), local.visitsToday(), receiptsForDate(date),
         receiptsAll(), store.loadOutbox(), local.products(), local.prices(), local.vanStock(),
-        getMonthlyTarget(date.slice(0, 7)),
       ]);
+      // Server-owned target wins when present; otherwise fall back to the local value (offline/legacy installs).
+      const target = (rep?.monthlyTarget ?? null) || (await getMonthlyTarget(date.slice(0, 7)));
       const pendingVisits: VisitToday[] = ob
         .filter((o) => o.type === 'VISIT' && o.status === 'PENDING')
         .map((o) => ({ customerId: String((o.payload as { customerId?: unknown }).customerId ?? ''), outcome: 'PENDING' }));

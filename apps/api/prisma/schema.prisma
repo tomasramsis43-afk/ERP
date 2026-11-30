@@ -1421,6 +1421,8 @@ model Representative {
   /// The representative's cash custody: a cash box whose GL account sits under "Custodies".
   financialAccountId String   @unique
   isActive           Boolean  @default(true)
+  /// Monthly sales target shown on the representative's mobile dashboard. Null = no target set (the phone keeps a local fallback).
+  monthlyTarget      String?
   createdAt          DateTime @default(now())
 
   user             User?            @relation(fields: [userId], references: [id])
