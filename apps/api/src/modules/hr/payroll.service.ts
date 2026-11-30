@@ -153,7 +153,7 @@ export class PayrollService {
     if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before paying payroll');
     const organizationId = tenant?.organizationId ?? null;
 
-    let result: Awaited<ReturnType<typeof this.payWithinTransaction>>;
+    let result: Awaited<ReturnType<PayrollService['payWithinTransaction']>>;
     try {
       result = await this.payWithinTransaction(id, dto, actorId, organizationId);
     } catch (e) {
