@@ -13,10 +13,12 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
   let http: ReturnType<typeof request>;
   let adminToken: string;
   let keeperToken: string;
+  let accountantToken: string;
   let branchId: string;
   let mainBranchId: string;
   const admin = () => ({ Authorization: `Bearer ${adminToken}` });
   const keeper = () => ({ Authorization: `Bearer ${keeperToken}` });
+  const accountant = () => ({ Authorization: `Bearer ${accountantToken}` });
 
   beforeAll(async () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -54,6 +56,16 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
       .expect(201);
     expect(user.body.branch.id).toBe(branchId);
     keeperToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
+
+    // Treasury and journals need accounting/treasury permissions, which a warehouse keeper (correctly) lacks,
+    // so branch isolation of finance data is asserted with an accountant bound to the same branch.
+    const accountantEmail = `accountant-${s}@example.com`;
+    await http
+      .post('/users')
+      .set(admin())
+      .send({ email: accountantEmail, fullName: 'Branch Accountant', password, roleCodes: ['ACCOUNTANT'], branchId })
+      .expect(201);
+    accountantToken = (await http.post('/auth/login').send({ email: accountantEmail, password }).expect(200)).body.accessToken;
   });
 
   afterAll(async () => {
@@ -84,11 +96,11 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
   });
 
   it('hides other branches\' cashboxes, vouchers and journal entries', async () => {
-    const mine = (await http.get('/financial-accounts').set(keeper())).body;
+    const mine = (await http.get('/financial-accounts').set(accountant()).expect(200)).body;
     const accounts = Array.isArray(mine) ? mine : mine.items ?? [];
     expect(accounts.every((a: { branchId: string | null }) => a.branchId === branchId)).toBe(true);
 
-    const entries = await http.get('/accounting/journal-entries').set(keeper());
+    const entries = await http.get('/accounting/journal-entries').set(accountant()).expect(200);
     const rows = entries.body.items ?? [];
     expect(rows.every((e: { branchId: string | null }) => e.branchId === branchId)).toBe(true);
 
@@ -96,6 +108,9 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     const foreign = (Array.isArray(mainBox) ? mainBox : mainBox.items ?? []).find(
       (a: { branchId: string | null }) => a.branchId !== branchId,
     );
-    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(accountant()).expect(404);
+
+    // RBAC stays strict: a warehouse keeper has no treasury access at all.
+    await http.get('/financial-accounts').set(keeper()).expect(403);
   });
 });

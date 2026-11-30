@@ -35,23 +35,26 @@ export class JournalService {
 
   async create(dto: CreateJournalDto, actorId: string) {
     if (dto.post) await this.assertNotSelfPosting(dto.lines.reduce((a, l) => a.plus(dec(l.debit ?? '0')), dec('0')));
-    const { entry } = await this.posting.post({
+    const { entry, created } = await this.posting.post({
       entryDate: toDate(dto.entryDate),
       description: dto.description,
       source: 'MANUAL',
       status: dto.post ? 'POSTED' : 'DRAFT',
       currency: dto.currency,
       exchangeRate: dto.exchangeRate,
+      idempotencyKey: dto.idempotencyKey,
       createdById: actorId,
       lines: dto.lines,
     });
-    await this.audit.record({
-      userId: actorId,
-      action: dto.post ? 'CREATE_POST' : 'CREATE_DRAFT',
-      entity: 'JournalEntry',
-      entityId: entry.id,
-      newData: { number: entry.number, description: entry.description },
-    });
+    if (created) {
+      await this.audit.record({
+        userId: actorId,
+        action: dto.post ? 'CREATE_POST' : 'CREATE_DRAFT',
+        entity: 'JournalEntry',
+        entityId: entry.id,
+        newData: { number: entry.number, description: entry.description },
+      });
+    }
     return entry;
   }
 
