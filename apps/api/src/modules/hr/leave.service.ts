@@ -41,7 +41,7 @@ export class LeaveService {
     // Serialize leave creation/approval per employee so concurrent requests cannot
     // both pass the overlap and annual-balance checks before either one commits.
     const leave = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(0, hashtext(${dto.employeeId}))`;
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${dto.employeeId}))`;
       const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
       if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
       if (from < employee.hireDate) throw new BadRequestException('Leave starts before the hire date');
@@ -76,7 +76,7 @@ export class LeaveService {
     const result = await this.prisma.$transaction(async (tx) => {
       const initial = await tx.leaveRequest.findUnique({ where: { id } });
       if (!initial) throw new NotFoundException('Leave request not found');
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(0, hashtext(${initial.employeeId}))`;
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${initial.employeeId}))`;
 
       // Re-read after acquiring the employee lock; another approver may have
       // completed this request while this transaction was waiting.
