@@ -183,7 +183,7 @@ export class PayrollService {
       return { run: updated, voucher: voucherResult.voucher, voucherCreated: voucherResult.created, alreadyPaid: run.status === 'PAID' };
     }));
 
-    if (result.voucherCreated) await this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId);
+    if (result.voucherCreated) await withOrganizationScope(organizationId, () => this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId));
     if (!result.alreadyPaid) {
       await withOrganizationScope(organizationId, () =>
         this.audit.record({ userId: actorId, action: 'PAY_PAYROLL', entity: 'PayrollRun', entityId: id, newData: { voucherId: result.voucher.id } }),
