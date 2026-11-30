@@ -7,7 +7,6 @@ import { SystemAccountsService } from '../accounting/accounts/system-accounts.se
 import { AuditService } from '../audit/audit.service';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
-import { Tx } from '../accounting/journal/journal-posting.service';
 import { CreateAdvanceDto } from './dto/hr.dto';
 
 @Injectable()
@@ -30,17 +29,18 @@ export class AdvancesService {
       advance: Awaited<ReturnType<Prisma.TransactionClient['employeeAdvance']['create']>>;
       voucher: Awaited<ReturnType<VouchersService['createWithinTransaction']>>['voucher'] | null;
       voucherCreated: boolean;
+      created: boolean;
     };
     try {
       result = await this.prisma.$transaction(async (tx) => {
         const prior = await tx.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (prior) return { advance: prior, voucher: null, voucherCreated: false };
+        if (prior) return { advance: prior, voucher: null, voucherCreated: false, created: false };
 
         const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
         if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
         const acc = await this.accounts.resolve(['EMPLOYEE_ADVANCES'], tx);
         const voucherResult = await this.vouchers.createWithinTransaction(
-          tx as Tx,
+          tx,
           {
             idempotencyKey: `advance:${dto.idempotencyKey}`,
             type: VoucherTypeDto.PAYMENT,
@@ -68,6 +68,7 @@ export class AdvancesService {
           advance,
           voucher: voucherResult.voucher,
           voucherCreated: voucherResult.created,
+          created: true,
         };
       });
     } catch (e) {
@@ -81,13 +82,15 @@ export class AdvancesService {
     if (result.voucher && result.voucherCreated) {
       await this.vouchers.recordCreationAudit(result.voucher, VoucherTypeDto.PAYMENT, actorId);
     }
-    await this.audit.record({
-      userId: actorId,
-      action: 'CREATE',
-      entity: 'EmployeeAdvance',
-      entityId: result.advance.id,
-      newData: { amount: result.advance.amount.toString() },
-    });
+    if (result.created) {
+      await this.audit.record({
+        userId: actorId,
+        action: 'CREATE',
+        entity: 'EmployeeAdvance',
+        entityId: result.advance.id,
+        newData: { amount: result.advance.amount.toString() },
+      });
+    }
     return result.advance;
   }
 
