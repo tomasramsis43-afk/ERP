@@ -237,6 +237,9 @@ export class PayrollService {
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${employeeId}))`;
       const employee = await tx.employee.findUnique({ where: { id: employeeId } });
       if (!employee) throw new NotFoundException('Employee not found');
+      const payrollPeriod = dto.terminationDate.slice(0, 7);
+      const employeeOrganizationId = employee.organizationId ?? organizationId;
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${employeeOrganizationId}, default_org_id()) || ':' || ${payrollPeriod}))`;
       const advances = await tx.employeeAdvance.aggregate({
         where: { employeeId, status: 'OPEN' },
         _sum: { amount: true, repaid: true },
@@ -290,7 +293,7 @@ export class PayrollService {
         entry: posted.entry,
         amount: amount.toFixed(2),
         created: posted.created,
-        organizationId: employee.organizationId,
+        organizationId: employeeOrganizationId,
       };
     });
 
