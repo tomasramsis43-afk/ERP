@@ -237,6 +237,14 @@ export class PayrollService {
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${employeeId}))`;
       const employee = await tx.employee.findUnique({ where: { id: employeeId } });
       if (!employee) throw new NotFoundException('Employee not found');
+      const advances = await tx.employeeAdvance.aggregate({
+        where: { employeeId, status: 'OPEN' },
+        _sum: { amount: true, repaid: true },
+      });
+      const outstandingAdvances = dec(advances._sum.amount?.toString() ?? '0').minus(advances._sum.repaid?.toString() ?? '0');
+      if (outstandingAdvances.gt(0)) {
+        throw new ConflictException('Settle outstanding employee advances before processing end of service');
+      }
 
       const gratuity = endOfServiceGratuity({
         hireDate: employee.hireDate,
