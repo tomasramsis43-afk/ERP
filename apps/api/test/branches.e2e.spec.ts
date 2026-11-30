@@ -89,5 +89,13 @@ d('branch scoping (end to end, requires seeded PostgreSQL)', () => {
     await http.get('/treasury/vouchers').set(keeper()).expect(403);
     await http.get('/accounting/journal-entries').set(keeper()).expect(403);
 
+    // Lists remain permission-protected, but a direct id from another branch must be
+    // indistinguishable from a missing record even when the caller lacks that module permission.
+    const mainBoxes = (await http.get('/financial-accounts').set(admin()).expect(200)).body;
+    const foreign = (Array.isArray(mainBoxes) ? mainBoxes : mainBoxes.items ?? []).find(
+      (a: { branchId: string | null }) => a.branchId !== branchId,
+    );
+    if (foreign) await http.get(`/financial-accounts/${foreign.id}`).set(keeper()).expect(404);
+
   });
 });
