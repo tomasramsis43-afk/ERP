@@ -22,7 +22,14 @@ jobs:
         run: eas whoami
       - name: Create or link the project
         working-directory: apps/mobile
-        run: eas init --non-interactive --force
+        run: |
+          set +e
+          eas init --non-interactive --force > /tmp/init.log 2>&1
+          code=$?
+          cat /tmp/init.log
+          echo "::notice title=eas-init-exit::$code"
+          echo "::notice title=eas-init-log::$(tail -c 1500 /tmp/init.log | tr '\n' ' ' | sed 's/%/%25/g')"
+          exit $code
       - name: Print project ID
         working-directory: apps/mobile
         run: node -e "const c=require('./app.json').expo;console.log('EXPO_PROJECT_ID='+(c.extra&&c.extra.eas&&c.extra.eas.projectId))"
