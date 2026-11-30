@@ -29,30 +29,13 @@ export class ResourceScopeGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<ScopedRequest>();
-    const url = (req as { url?: string }).url ?? '';
     const targets = [context.getHandler(), context.getClass()];
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets);
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
+
     const model = this.reflector.getAllAndOverride<ScopeResourceModel | undefined>(SCOPE_RESOURCE_KEY, targets);
-    const trace = (event: string, data: Record<string, unknown>) => {
-      if (url.includes('financial-accounts')) {
-        console.log(`[SCOPE_TRACE] ${JSON.stringify({ event, url, ...data })}`);
-      }
-    };
-    trace('enter', {
-      params: req.params,
-      isPublic,
-      model,
-      handler: context.getHandler().name,
-      cls: context.getClass().name,
-      hasUser: !!req.user,
-      roles: req.user?.roles,
-      branchId: req.user?.branchId,
-      orgId: req.user?.organizationId,
-    });
-    if (isPublic) return true;
     if (!model) return true;
 
+    const req = context.switchToHttp().getRequest<ScopedRequest>();
     const user = req.user;
     if (!user) return true;
 
@@ -65,13 +48,7 @@ export class ResourceScopeGuard implements CanActivate {
     const bypass = user.roles.includes('SYSTEM_ADMIN') && requestedAll && process.env.TENANT_CROSS_ACCESS !== 'false';
     const ctx = { organizationId: user.organizationId ?? null, bypass, branchId: branchScope(user) };
 
-    const found = await tenantStorage.run(ctx, async () => {
-      trace('store', { store: tenantStorage.getStore() });
-      const row = await this.findVisible(model, id);
-      trace('row', { row });
-      return row;
-    });
-    trace('result', { ctx, found: !!found });
+    const found = await tenantStorage.run(ctx, () => this.findVisible(model, id));
     if (!found) throw new NotFoundException('Resource not found');
     return true;
   }
