@@ -62,11 +62,16 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
       if (READ_ONE.has(action)) {
         const flat = this.flattenUniqueWhere(params.model, asObjects(args.where)[0] ?? {});
-        const found = await next({
-          ...params,
-          action: action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow',
-          args: { ...args, where: this.mergeWhere({ ...flat, organizationId: orgId }, branch) },
-        });
+        // Prisma middleware params carry internal transaction metadata. Mutate the
+        // original params object instead of spreading it when rewriting findUnique
+        // to findFirst; this ensures the tenant/branch predicate is applied by the
+        // query engine in both findUnique and findUniqueOrThrow paths.
+        params.action = action === 'findUnique' ? 'findFirst' : 'findFirstOrThrow';
+        params.args = {
+          ...args,
+          where: this.mergeWhere({ ...flat, organizationId: orgId }, branch),
+        };
+        const found = await next(params);
         return found;
       }
 
