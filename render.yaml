@@ -14,9 +14,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        sync: false # Neon connection string; use the direct URL for migrations only if DIRECT_URL is not set.
+        sync: false # Neon connection string (direct, not pooled), ending with ?sslmode=require&connect_timeout=30 (a sleeping free Neon database needs a longer connect timeout)
       - key: DIRECT_URL
-        sync: false # Optional direct (non-pooled) Neon URL for Prisma migrations.
+        sync: false # optional: direct (non-pooled) Neon URL for migrations; if unset, migrate-deploy.js derives it by removing "-pooler" from DATABASE_URL
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
