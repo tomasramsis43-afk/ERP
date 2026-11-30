@@ -21,6 +21,7 @@ export class AttendanceService {
 
     const closed = await runOrganizationScope(() =>
       this.prisma.payrollRun.findFirst({ where: { period: dto.date.slice(0, 7) } }),
+      employee.organizationId,
     );
     if (closed) throw new BadRequestException('Payroll for this month is already posted; attendance can no longer change');
 
