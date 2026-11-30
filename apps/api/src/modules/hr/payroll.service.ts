@@ -41,7 +41,7 @@ export class PayrollService {
     try {
       run = await this.prisma.$transaction(async (tx) => {
         if (await tx.payrollRun.findFirst({ where: { period } })) throw new ConflictException('Payroll for this month already exists');
-        // The unique period index is the real guard against two simultaneous runs.
+        // The organization+period unique index is the real guard against simultaneous runs.
         const employees = await tx.employee.findMany({ where: { isActive: true, hireDate: { lte: monthEnd } }, orderBy: { code: 'asc' } });
         if (employees.length === 0) throw new BadRequestException('No active employees to pay');
 
