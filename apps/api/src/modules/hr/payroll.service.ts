@@ -226,21 +226,56 @@ export class PayrollService {
 
   /** Terminates an employee and posts the gratuity provision: Dr expense / Cr provision. */
   async endOfService(employeeId: string, dto: { terminationDate: string; idempotencyKey: string }, actorId: string) {
-    const preview = await this.previewEndOfService(employeeId, dto.terminationDate);
-    if (dec(preview.amount).lte(0)) throw new BadRequestException('No end-of-service gratuity is due');
-    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
-    if (!employee) throw new NotFoundException('Employee not found');
-    if (employee.terminationDate) throw new ConflictException('End-of-service already processed for this employee');
-    const acc = await this.accounts.resolve(['END_OF_SERVICE_EXPENSE', 'END_OF_SERVICE_PAYABLE']);
-    const amount = dec(preview.amount);
-    const result = await this.prisma.$transaction(async (tx) => {
-      const { entry } = await this.posting.post(
+    const tenant = currentTenant();
+    if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before processing end of service');
+    const organizationId = tenant?.organizationId ?? null;
+    const terminationDate = toDate(dto.terminationDate);
+    const idempotencyKey = `end-of-service:${employeeId}:${dto.idempotencyKey}`;
+
+    const work = () => this.prisma.$transaction(async (tx) => {
+      // Serialize concurrent termination requests for the same employee.
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${employeeId}))`;
+      const employee = await tx.employee.findUnique({ where: { id: employeeId } });
+      if (!employee) throw new NotFoundException('Employee not found');
+      const payrollPeriod = dto.terminationDate.slice(0, 7);
+      const employeeOrganizationId = employee.organizationId ?? organizationId;
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${employeeOrganizationId}, default_org_id()) || ':' || ${payrollPeriod}))`;
+      const advances = await tx.employeeAdvance.aggregate({
+        where: { employeeId, status: 'OPEN' },
+        _sum: { amount: true, repaid: true },
+      });
+      const outstandingAdvances = dec(advances._sum.amount?.toString() ?? '0').minus(advances._sum.repaid?.toString() ?? '0');
+      if (outstandingAdvances.gt(0)) {
+        throw new ConflictException('Settle outstanding employee advances before processing end of service');
+      }
+
+      const gratuity = endOfServiceGratuity({
+        hireDate: employee.hireDate,
+        terminationDate,
+        lastMonthlySalary: employee.baseSalary.plus(employee.allowance).toString(),
+      });
+      const amount = dec(gratuity.amount.toFixed(2));
+      if (amount.lte(0)) throw new BadRequestException('No end-of-service gratuity is due');
+
+      if (employee.terminationDate) {
+        const sameDate = employee.terminationDate.getTime() === terminationDate.getTime();
+        const existing = sameDate
+          ? await tx.journalEntry.findUnique({ where: { idempotencyKey } })
+          : null;
+        if (existing) {
+          return { employee, entry: existing, amount: amount.toFixed(2), created: false, organizationId: employee.organizationId };
+        }
+        throw new ConflictException('End-of-service already processed for this employee');
+      }
+
+      const acc = await this.accounts.resolve(['END_OF_SERVICE_EXPENSE', 'END_OF_SERVICE_PAYABLE'], tx);
+      const posted = await this.posting.post(
         {
-          entryDate: toDate(dto.terminationDate),
+          entryDate: terminationDate,
           description: `End of service - ${employee.code}`,
           source: 'END_OF_SERVICE',
           sourceId: employeeId,
-          idempotencyKey: `end-of-service:${dto.idempotencyKey}`,
+          idempotencyKey,
           createdById: actorId,
           lines: [
             { accountId: acc.END_OF_SERVICE_EXPENSE, debit: amount, credit: 0 },
@@ -251,12 +286,32 @@ export class PayrollService {
       );
       const updated = await tx.employee.update({
         where: { id: employeeId },
-        data: { isActive: false, terminationDate: toDate(dto.terminationDate) },
+        data: { isActive: false, terminationDate },
       });
-      return { employee: updated, entry, amount: amount.toFixed(2) };
+      return {
+        employee: updated,
+        entry: posted.entry,
+        amount: amount.toFixed(2),
+        created: posted.created,
+        organizationId: employeeOrganizationId,
+      };
     });
-    await this.audit.record({ userId: actorId, action: 'END_OF_SERVICE', entity: 'Employee', entityId: employeeId, newData: { amount: result.amount, journalEntryId: result.entry.id } });
-    return result;
+
+    const result = tenant?.bypass
+      ? await withOrganizationScope(organizationId, work)
+      : await work();
+    if (result.created) {
+      await withOrganizationScope(result.organizationId, () =>
+        this.audit.record({
+          userId: actorId,
+          action: 'END_OF_SERVICE',
+          entity: 'Employee',
+          entityId: employeeId,
+          newData: { amount: result.amount, journalEntryId: result.entry.id },
+        }),
+      );
+    }
+    return { employee: result.employee, entry: result.entry, amount: result.amount };
   }
 
   async list() {
