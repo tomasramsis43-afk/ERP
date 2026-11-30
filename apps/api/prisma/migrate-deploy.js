@@ -7,7 +7,6 @@
 const { spawnSync } = require('node:child_process');
 
 const PRISMA_MIGRATE_LOCK_ID = 72707369; // the key Prisma Migrate passes to pg_advisory_lock
-const STALE_AFTER_SECONDS = 300;
 
 function directUrl(env) {
   if (env.DIRECT_URL) return env.DIRECT_URL;
@@ -15,12 +14,12 @@ function directUrl(env) {
 }
 
 /**
- * Opt-in (RELEASE_MIGRATION_LOCK=1): a migration session that was abandoned (e.g. its deploy was killed)
- * can keep the advisory lock and make every later start fail with P1002. Report whoever holds the lock and
- * terminate holders older than STALE_AFTER_SECONDS. Each migration is one transaction, so terminating a
- * stuck one rolls it back and changes nothing.
+ * Opt-in (RELEASE_MIGRATION_LOCK=1): inspect sessions holding Prisma's advisory lock.
+ * Never terminate a backend automatically. A long-lived session is not proof that its
+ * migration is safe to interrupt: PostgreSQL DDL may have committed statement-by-statement.
+ * The normal migrate deploy command remains responsible for waiting on/retrying the lock.
  */
-async function releaseStaleLock(url) {
+async function inspectMigrationLock(url) {
   const { PrismaClient } = require('@prisma/client');
   const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
@@ -32,18 +31,20 @@ async function releaseStaleLock(url) {
         WHERE l.locktype = 'advisory' AND l.classid = 0 AND l.objid = ${PRISMA_MIGRATE_LOCK_ID}
           AND l.granted AND a.pid <> pg_backend_pid()`,
     );
-    if (holders.length === 0) console.log('Migration lock: no session holds it.');
-    for (const h of holders) {
-      console.log(`Migration lock held by pid ${h.pid} state=${h.state} wait=${h.wait_event_type}/${h.wait_event} age=${h.age_s}s query=${JSON.stringify(h.query)}`);
-      if (h.age_s > STALE_AFTER_SECONDS) {
-        const r = await prisma.$queryRawUnsafe(`SELECT pg_terminate_backend(${Number(h.pid)}) AS terminated`);
-        console.log(`Migration lock: terminated pid ${h.pid} -> ${JSON.stringify(r)}`);
-      } else {
-        console.log(`Migration lock: pid ${h.pid} is younger than ${STALE_AFTER_SECONDS}s, leaving it.`);
-      }
+    if (holders.length === 0) {
+      console.log('Migration lock: no other session holds it.');
+      return;
     }
+    for (const h of holders) {
+      console.log(
+        `Migration lock held by pid ${h.pid} state=${h.state} wait=${h.wait_event_type}/${h.wait_event} age=${h.age_s}s query=${JSON.stringify(h.query)}`,
+      );
+    }
+    console.warn(
+      'Migration lock: no sessions were terminated. Inspect the database and migration history before any manual intervention.',
+    );
   } catch (error) {
-    console.log(`Migration lock: check failed (${error instanceof Error ? error.message : error}); continuing.`);
+    console.log(`Migration lock: inspection failed (${error instanceof Error ? error.message : error}); continuing with Prisma migration locking.`);
   } finally {
     await prisma.$disconnect();
   }
@@ -56,7 +57,7 @@ async function main() {
   } catch {
     console.log('Migrations: could not parse the database URL; passing it through unchanged.');
   }
-  if (process.env.RELEASE_MIGRATION_LOCK === '1') await releaseStaleLock(url);
+  if (process.env.RELEASE_MIGRATION_LOCK === '1') await inspectMigrationLock(url);
   const result = spawnSync('npx', ['--no-install', 'prisma', 'migrate', 'deploy'], {
     stdio: 'inherit',
     env: { ...process.env, DATABASE_URL: url },
@@ -66,4 +67,4 @@ async function main() {
 
 if (require.main === module) void main();
 
-module.exports = { directUrl };
+module.exports = { directUrl, inspectMigrationLock };
