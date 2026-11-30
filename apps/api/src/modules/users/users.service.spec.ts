@@ -162,6 +162,44 @@ describe('UsersService', () => {
     });
   });
 
+  describe('managing more privileged users', () => {
+    const privilegedTarget = {
+      ...TARGET,
+      roles: [{ role: { code: 'GENERAL_MANAGER', permissions: [{ permission: { code: 'treasury:post' } }] } }],
+    };
+    const limitedActor: AuthUser = {
+      ...admin,
+      id: 'limited',
+      roles: ['CUSTOM_USER_ADMIN'],
+      permissions: ['users:view', 'users:update'],
+    };
+
+    it('blocks a non-admin from resetting the password of a user with permissions they lack', async () => {
+      const { service, auth } = build(privilegedTarget);
+      await expect(service.createResetLink(TARGET.id, 'takeover', limitedActor)).rejects.toThrow(ForbiddenException);
+      expect(auth.createPasswordResetLink).not.toHaveBeenCalled();
+    });
+
+    it('blocks a non-admin from deactivating or deleting such a user', async () => {
+      const { service } = build(privilegedTarget);
+      await expect(service.setActive(TARGET.id, false, 'x', limitedActor)).rejects.toThrow(ForbiddenException);
+      await expect(service.softDelete(TARGET.id, 'x', limitedActor)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows managing a user whose permissions are a subset of the actor\'s', async () => {
+      const { service, auth } = build(privilegedTarget);
+      const actor: AuthUser = { ...limitedActor, permissions: [...limitedActor.permissions, 'treasury:post'] };
+      await service.createResetLink(TARGET.id, 'ok', actor);
+      expect(auth.createPasswordResetLink).toHaveBeenCalled();
+    });
+
+    it('lets a system administrator manage anyone', async () => {
+      const { service, auth } = build(privilegedTarget);
+      await service.createResetLink(TARGET.id, 'ok', admin);
+      expect(auth.createPasswordResetLink).toHaveBeenCalled();
+    });
+  });
+
   describe('sessions', () => {
     it('lists active sessions without token hashes and revokes them on request', async () => {
       const { service, prisma, audit } = build();

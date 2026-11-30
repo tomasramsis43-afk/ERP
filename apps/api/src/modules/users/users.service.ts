@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
-import { assertCanAssignRoles, isSystemAdmin, RoleWithPermissions } from '../../common/access-control';
+import { assertCanAssignRoles, isSystemAdmin, missingPermissions, RoleWithPermissions } from '../../common/access-control';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { tenantStorage } from '../../database/tenant-context';
@@ -37,7 +37,7 @@ interface TargetUser {
   branchId: string | null;
   partyType: string | null;
   partyId: string | null;
-  roles: { role: { code: string } }[];
+  roles: { role: { code: string; permissions?: { permission: { code: string } }[] } }[];
 }
 
 @Injectable()
@@ -59,7 +59,7 @@ export class UsersService {
       select: {
         id: true, email: true, fullName: true, locale: true, isActive: true, deletedAt: true,
         updatedAt: true, branchId: true, partyType: true, partyId: true,
-        roles: { select: { role: { select: { code: true } } } },
+        roles: { select: { role: { select: { code: true, permissions: { select: { permission: { select: { code: true } } } } } } } },
       },
     }) as TargetUser | null;
     const scope = branchScope(actor);
@@ -69,9 +69,19 @@ export class UsersService {
     return user;
   }
 
+  /**
+   * Whoever can edit, reset the password of, sign out, deactivate or delete a user effectively controls that account.
+   * So an actor may only manage users whose permissions are a subset of their own; otherwise `users:update`
+   * would be a path to take over any more privileged account (privilege escalation by account takeover).
+   */
   private assertCanManageTarget(target: TargetUser, actor: AuthUser): void {
-    if (target.roles.some((r) => r.role.code === 'SYSTEM_ADMIN') && !isSystemAdmin(actor)) {
+    if (isSystemAdmin(actor)) return;
+    if (target.roles.some((r) => r.role.code === 'SYSTEM_ADMIN')) {
       throw new ForbiddenException('Only a system administrator can change another administrator');
+    }
+    const targetPermissions = target.roles.flatMap((r) => (r.role.permissions ?? []).map((p) => p.permission.code));
+    if (missingPermissions(actor, targetPermissions).length > 0) {
+      throw new ForbiddenException('Cannot manage a user who holds permissions you do not hold');
     }
   }
 
