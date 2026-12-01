@@ -114,7 +114,7 @@ export class TreasuryController {
     assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId], u), u.permissions);
     // Maker-checker: a payment or transfer at or above the threshold is held until a different approver releases it.
     if (voucherNeedsApproval(dto.type, dto.amount, await this.policy.voucherThreshold())) {
-      return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u.id) };
+      return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u) };
     }
     return this.vouchers.create(dto, u);
   }
@@ -141,20 +141,20 @@ export class TreasuryController {
 
   @Get('treasury/approvals')
   @RequirePermissions('treasury:view')
-  listApprovals(@Query('status') status?: string, @Query('page') page?: string, @Query('pageSize') pageSize?: string) {
-    return this.approvals.list(parsePage(page, pageSize), { status });
+  listApprovals(@CurrentUser() u: AuthUser, @Query('status') status?: string, @Query('page') page?: string, @Query('pageSize') pageSize?: string) {
+    return this.approvals.list(parsePage(page, pageSize), { status }, u);
   }
 
   @Post('treasury/approvals/:id/approve')
   @RequirePermissions('treasury:approve')
   approveRequest(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.approvals.approve(id, u.id);
+    return this.approvals.approve(id, u);
   }
 
   @Post('treasury/approvals/:id/reject')
   @RequirePermissions('treasury:approve')
   rejectRequest(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectApprovalDto, @CurrentUser() u: AuthUser) {
-    return this.approvals.reject(id, dto.reason, u.id);
+    return this.approvals.reject(id, dto.reason, u);
   }
 
   // ---- cheques ---------------------------------------------------------
