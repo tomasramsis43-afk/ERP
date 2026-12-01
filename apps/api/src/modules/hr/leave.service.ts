@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PageParams } from '../../common/utils/pagination';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -22,7 +23,8 @@ export class LeaveService {
   }
 
   /** Remaining annual-leave days of the year (approved requests only count as used). */
-  async balance(employeeId: string, year: number) {
+  async balance(employeeId: string, year: number, user: AuthUser) {
+    await this.assertEmployeeInBranch(this.prisma, employeeId, user);
     const used = await this.prisma.leaveRequest.aggregate({
       where: { employeeId, type: 'ANNUAL', status: 'APPROVED', fromDate: { gte: toDate(`${year}-01-01`), lte: toDate(`${year}-12-31`) } },
       _sum: { days: true },
@@ -32,7 +34,9 @@ export class LeaveService {
     return { year, entitled, taken, remaining: entitled - taken };
   }
 
-  async request(dto: RequestLeaveDto, actorId: string) {
+  async request(dto: RequestLeaveDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branch = typeof actor === 'string' ? null : branchScope(actor);
     const from = toDate(dto.fromDate);
     const to = toDate(dto.toDate);
     if (to < from) throw new BadRequestException('End date is before start date');
@@ -44,7 +48,7 @@ export class LeaveService {
     const leave = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${dto.employeeId}))`;
       const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
-      if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
+      if (!employee || !employee.isActive || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found or inactive');
       if (from < employee.hireDate) throw new BadRequestException('Leave starts before the hire date');
 
       const overlap = await tx.leaveRequest.count({
@@ -73,10 +77,13 @@ export class LeaveService {
   }
 
   /** Approving marks each day ON_LEAVE; a day that was ABSENT becomes leave, never both. */
-  async decide(id: string, approve: boolean, actorId: string) {
+  async decide(id: string, approve: boolean, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branch = typeof actor === 'string' ? null : branchScope(actor);
     const result = await this.prisma.$transaction(async (tx) => {
       const initial = await tx.leaveRequest.findUnique({ where: { id } });
       if (!initial) throw new NotFoundException('Leave request not found');
+      await this.assertEmployeeInBranch(tx, initial.employeeId, actor);
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${initial.employeeId}))`;
 
       // Re-read after acquiring the employee lock; another approver may have
@@ -128,8 +135,10 @@ export class LeaveService {
     return result;
   }
 
-  async list(p: PageParams, f: { employeeId?: string; status?: string }) {
+  async list(p: PageParams, f: { employeeId?: string; status?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where = {
+      ...(branch ? { employee: { branchId: branch } } : {}),
       ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(f.status ? { status: f.status as 'PENDING' } : {}),
     };
@@ -138,5 +147,13 @@ export class LeaveService {
       this.prisma.leaveRequest.count({ where }),
     ]);
     return { items, total, page: p.page, pageSize: p.pageSize };
+  }
+
+  private async assertEmployeeInBranch(db: Pick<PrismaService, 'employee'> | Pick<import('@prisma/client').Prisma.TransactionClient, 'employee'>, employeeId: string, actor: AuthUser | string): Promise<void> {
+    if (typeof actor === 'string') return;
+    const branch = branchScope(actor);
+    if (!branch) return;
+    const employee = await db.employee.findUnique({ where: { id: employeeId }, select: { branchId: true } });
+    if (!employee || employee.branchId !== branch) throw new NotFoundException('Employee not found');
   }
 }
