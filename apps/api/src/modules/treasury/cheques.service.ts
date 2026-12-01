@@ -143,7 +143,8 @@ export class ChequesService {
       const supplier = await tx.supplier.findUnique({ where: { id: dto.supplierId }, select: { isActive: true } });
       if (!supplier?.isActive) throw new BadRequestException('Supplier not found or inactive');
       const bank = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId } });
-      if (!bank || bank.kind !== 'BANK' || !bank.isActive) throw new BadRequestException('Cheques are drawn on an active bank account');
+      if (!bank) throw new NotFoundException('Bank account not found');
+      if (bank.kind !== 'BANK' || !bank.isActive) throw new BadRequestException('Cheques are drawn on an active bank account');
       if (branchId && bank.branchId !== branchId) throw new NotFoundException('Bank account not found');
       const cheque = await tx.cheque.create({
         data: {
