@@ -131,10 +131,14 @@ export class ChequesService {
     this.assertDueDate(dto.dueDate, dto.issueDate);
     const organizationId = await this.prisma.tenantId();
     const result = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.cheque.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) {
-        if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
-        return { cheque: existing, created: false };
+      const matches = await tx.$queryRaw<{ id: string; branchId: string | null }[]>`
+        SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${dto.idempotencyKey} AND "organizationId" = ${organizationId} LIMIT 1
+      `;
+      const match = matches[0];
+      if (match) {
+        if (branchId && match.branchId !== branchId) throw new NotFoundException('Cheque not found');
+        const existing = await tx.cheque.findUnique({ where: { id: match.id } });
+        if (existing) return { cheque: existing, created: false };
       }
       const supplier = await tx.supplier.findUnique({ where: { id: dto.supplierId }, select: { isActive: true } });
       if (!supplier?.isActive) throw new BadRequestException('Supplier not found or inactive');
