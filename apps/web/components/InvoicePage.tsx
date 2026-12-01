@@ -26,7 +26,7 @@ import {
   Tabs,
   Textarea,
 } from '@/components/ui';
-import { useApi, useDebounced, usePaged, useMe, can } from '@/lib/hooks';
+import { useApi, useDebounced, usePaged, useMe, can, useUrlParam } from '@/lib/hooks';
 import { get, post, uuid } from '@/lib/api';
 import { queryString, today } from '@/lib/format';
 import { ProductPicker, ProductLite } from './ProductPicker';
@@ -95,6 +95,11 @@ export function InvoicePage({ side }: { side: Side }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // Deep link from quick search: /sales?id=<invoiceId> opens that invoice.
+  const initialDetailId = useUrlParam('id');
+  useEffect(() => {
+    if (initialDetailId) setDetailId(initialDetailId);
+  }, [initialDetailId]);
 
   const parties = useApi<{ items: Option[] }>(`${isSales ? 'customers' : 'suppliers'}?pageSize=100`);
   const kind = tab === 'main' ? (isSales ? 'SALE' : 'PURCHASE') : 'RETURN';
