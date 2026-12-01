@@ -160,7 +160,8 @@ export class ChequesService {
           idempotencyKey: dto.idempotencyKey,
           note: dto.note,
           createdById: actorId,
-          branchId,
+          // A system-wide administrator issuing against a branch bank still creates a branch-owned cheque.
+          branchId: branchId ?? bank.branchId,
         },
       });
       const acc = await this.accounts.resolve(['PAYABLES', 'CHEQUES_PAYABLE'], tx);
