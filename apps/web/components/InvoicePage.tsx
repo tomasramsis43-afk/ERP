@@ -500,7 +500,15 @@ function InvoiceForm({
       toast.success(`${tr('تم حفظ المستند', 'Document saved')} #${saved.number} · ${saved.total}`);
       onSaved();
     } catch (err) {
-      setError((err as Error).message);
+      const message = (err as Error).message ?? '';
+      setError(
+        /negativeStockReason/i.test(message)
+          ? tr(
+              'الرصيد غير كافٍ لأحد الأصناف في هذا المخزن. اختر مخزنًا فيه رصيد، أو اكتب «سبب البيع بكمية أكبر من المخزون» (يتطلب صلاحية الاستثناء).',
+              'Not enough stock for an item in this warehouse. Pick a warehouse with stock, or enter the reason for selling more than the balance (requires the override permission).',
+            )
+          : message,
+      );
     } finally {
       setBusy(false);
     }
