@@ -22,12 +22,12 @@ export class VouchersService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(dto: CreateVoucherDto, actor: AuthUser) {
-    const actorId = actor.id;
-    await this.assertAccountsInBranch([dto.financialAccountId, dto.toFinancialAccountId], actor);
+  async create(dto: CreateVoucherDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    if (typeof actor !== 'string') await this.assertAccountsInBranch([dto.financialAccountId, dto.toFinancialAccountId], actor);
     try {
       const result = await this.prisma.$transaction((tx) => this.createWithinTransaction(tx, dto, actorId));
-      const branch = branchScope(actor);
+      const branch = typeof actor === 'string' ? null : branchScope(actor);
       if (branch && result.voucher.branchId !== branch) throw new NotFoundException('Voucher not found');
       if (result.created) await this.recordCreationAudit(result.voucher, dto.type, actorId);
       return result.voucher;
