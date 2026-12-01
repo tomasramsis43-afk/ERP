@@ -75,6 +75,7 @@ model Branch {
   stockTransfers    StockTransfer[]
   approvalRequests  ApprovalRequest[]
   auditLogs         AuditLog[]
+  cheques           Cheque[]
   id        String   @id @default(uuid())
   code      String   @unique
   nameAr    String
@@ -327,6 +328,7 @@ model JournalLine {
   @@index([entryId])
   @@index([accountId])
   @@index([partyType, partyId])
+  @@index([branchId])
   @@index([organizationId, partyType, partyId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
@@ -1025,6 +1027,8 @@ model SalesInvoice {
   customer  Customer?  @relation(fields: [customerId], references: [id])
   warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
   financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
+  branch           Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId         String?
   salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
   creditOverride CreditOverride?
   lines     SalesInvoiceLine[]
