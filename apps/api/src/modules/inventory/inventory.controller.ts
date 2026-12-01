@@ -90,6 +90,7 @@ export class InventoryController {
   @Get('movements')
   @RequirePermissions('inventory:view')
   movements(
+    @CurrentUser() user: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('warehouseId') warehouseId?: string,
@@ -97,13 +98,13 @@ export class InventoryController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    return this.inventory.movements(parsePage(page, pageSize, 50, 200), { warehouseId, productId, from, to });
+    return this.inventory.movements(parsePage(page, pageSize, 50, 200), { warehouseId, productId, from, to }, user);
   }
 
   @Post('transfers')
   @RequirePermissions('inventory:create')
   transfer(@Body() dto: TransferDto, @CurrentUser() u: AuthUser) {
-    return this.inventory.transfer(dto, u.id);
+    return this.inventory.transfer(dto, u);
   }
 
   @Post('opening-stock')

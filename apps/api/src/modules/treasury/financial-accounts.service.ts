@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { isReferencedError } from '../../common/utils/delete-guard';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -18,30 +19,33 @@ export class FinancialAccountsService {
     private readonly audit: AuditService,
   ) {}
 
-  async list() {
-    const items = await this.prisma.financialAccount.findMany({ orderBy: { code: 'asc' } });
+  async list(user: AuthUser) {
+    const branch = branchScope(user);
+    const items = await this.prisma.financialAccount.findMany({ where: branch ? { branchId: branch } : {}, orderBy: { code: 'asc' } });
     const balances = await this.balances(items.map((i) => i.glAccountId));
     return items.map((i) => ({ ...i, balance: balances.get(i.glAccountId) ?? '0.00' }));
   }
 
   /** Kinds (CASHBOX/BANK) of the given accounts, in the same order; unknown ids yield undefined. */
-  async kindsOf(ids: ReadonlyArray<string | undefined>): Promise<Array<string | undefined>> {
+  async kindsOf(ids: ReadonlyArray<string | undefined>, actor?: AuthUser): Promise<Array<string | undefined>> {
     const wanted = ids.filter((x): x is string => Boolean(x));
-    const rows = wanted.length ? await this.prisma.financialAccount.findMany({ where: { id: { in: wanted } }, select: { id: true, kind: true } }) : [];
+    const branch = actor ? branchScope(actor) : null;
+    const rows = wanted.length ? await this.prisma.financialAccount.findMany({ where: { id: { in: wanted }, ...(branch ? { branchId: branch } : {}) }, select: { id: true, kind: true } }) : [];
+    if (branch && rows.length !== new Set(wanted).size) throw new NotFoundException('Financial account not found');
     const byId = new Map(rows.map((r) => [r.id, r.kind as string]));
     return ids.map((id) => (id ? byId.get(id) : undefined));
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const fa = await this.prisma.financialAccount.findUnique({ where: { id } });
-    if (!fa) throw new NotFoundException('Financial account not found');
+    this.assertBranch(fa, user);
     return { ...fa, balance: (await this.glBalance(fa.glAccountId)).toFixed(2) };
   }
 
   /** Full ledger statement for a cashbox or bank account with running balance and timestamps. */
-  async statement(id: string, p: { from?: string; to?: string }) {
+  async statement(id: string, p: { from?: string; to?: string }, user: AuthUser) {
     const fa = await this.prisma.financialAccount.findUnique({ where: { id } });
-    if (!fa) throw new NotFoundException('Financial account not found');
+    this.assertBranch(fa, user);
     const acc = await this.prisma.account.findUniqueOrThrow({ where: { id: fa.glAccountId } });
     const lines = await this.prisma.journalLine.findMany({
       where: { accountId: fa.glAccountId, entry: { status: 'POSTED' } },
@@ -158,11 +162,13 @@ export class FinancialAccountsService {
     }
   }
 
-  async create(dto: CreateFinancialAccountDto, actorId: string) {
+  async create(dto: CreateFinancialAccountDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branchId = typeof actor === 'string' ? undefined : branchScope(actor) ?? undefined;
     if (await this.prisma.financialAccount.findUnique({ where: { code: dto.code } })) {
       throw new ConflictException('Code already exists');
     }
-    const fa = await this.prisma.$transaction((tx) => this.createInTx(tx, dto, actorId));
+    const fa = await this.prisma.$transaction((tx) => this.createInTx(tx, dto, actorId, { branchId }));
     await this.audit.record({
       userId: actorId,
       action: 'CREATE',
@@ -174,9 +180,11 @@ export class FinancialAccountsService {
   }
 
   /** Edits the display data (never the GL link) and keeps the GL account name in sync. */
-  async update(id: string, dto: UpdateFinancialAccountDto, actorId: string) {
+  async update(id: string, dto: UpdateFinancialAccountDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
     const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Financial account not found');
+    if (typeof actor !== 'string') this.assertBranch(existing, actor);
+    else if (!existing) throw new NotFoundException('Financial account not found');
     const fa = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.financialAccount.update({
         where: { id },
@@ -211,9 +219,11 @@ export class FinancialAccountsService {
   }
 
   /** Deletes an account that has no movements; otherwise deactivates it so history stays readable. */
-  async remove(id: string, actorId: string) {
+  async remove(id: string, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
     const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Financial account not found');
+    if (typeof actor !== 'string') this.assertBranch(existing, actor);
+    else if (!existing) throw new NotFoundException('Financial account not found');
     const balance = await this.glBalance(existing.glAccountId);
     if (!balance.isZero()) throw new ConflictException('Settle the account balance before deleting it');
     try {
@@ -232,11 +242,16 @@ export class FinancialAccountsService {
    * Creates the cash box / bank account and its dedicated GL account inside the caller's transaction.
    * `glParentCode`/`glPrefix` let other modules (e.g. representative custody) place it elsewhere in the chart.
    */
+  private assertBranch(fa: { branchId: string | null } | null, user: AuthUser): asserts fa is { branchId: string | null } {
+    const branch = branchScope(user);
+    if (!fa || (branch && fa.branchId !== branch)) throw new NotFoundException('Financial account not found');
+  }
+
   async createInTx(
     tx: Tx,
     dto: CreateFinancialAccountDto,
     actorId: string,
-    opts: { glParentCode?: string; glPrefix?: string } = {},
+    opts: { glParentCode?: string; glPrefix?: string; branchId?: string } = {},
   ) {
     if (dto.kind === 'BANK' && !dto.bankName) throw new BadRequestException('bankName is required for bank accounts');
     const opening = roundMoney(dto.openingBalance ?? '0');
@@ -262,6 +277,7 @@ export class FinancialAccountsService {
         bankName: dto.bankName,
         accountNumber: dto.accountNumber,
         glAccountId: gl.id,
+        branchId: opts.branchId,
       },
     });
     if (opening.gt(0)) {

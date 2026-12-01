@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
-import { AuthUser } from '../../common/decorators/auth.decorators';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { repScope } from '../../common/rep-scope';
 import { PrismaService } from '../../database/prisma.service';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
@@ -37,7 +37,9 @@ export class InventoryService {
    * only the balance-sheet classification changes (Inventory -> Vehicle Stock) and
    * nothing touches revenue or cost of goods sold.
    */
-  async transfer(dto: TransferDto, actorId: string) {
+  async transfer(dto: TransferDto, actor: AuthUser) {
+    const actorId = actor.id;
+    const branch = branchScope(actor);
     if (dto.fromWarehouseId === dto.toWarehouseId) throw new BadRequestException('Source and destination must differ');
     const date = toDate(dto.date);
     const key = dto.idempotencyKey ? `transfer:${dto.idempotencyKey}` : undefined;
@@ -45,13 +47,17 @@ export class InventoryService {
     const result = await this.prisma.$transaction(async (tx) => {
       if (key) {
         const existing = await tx.stockTransfer.findUnique({ where: { idempotencyKey: key }, include: { lines: true } });
-        if (existing) return { transfer: existing, created: false };
+        if (existing) {
+          if (branch && existing.branchId !== branch) throw new BadRequestException('Transfer not found');
+          return { transfer: existing, created: false };
+        }
       }
       const [from, to] = await Promise.all([
         tx.warehouse.findUnique({ where: { id: dto.fromWarehouseId } }),
         tx.warehouse.findUnique({ where: { id: dto.toWarehouseId } }),
       ]);
       if (!from || !to) throw new BadRequestException('Warehouse not found');
+      if (branch && (from.branchId !== branch || to.branchId !== branch)) throw new BadRequestException('Warehouse not found');
 
       const lines = await this.resolveLines(tx, dto.lines);
       await this.stock.lockBalances(
@@ -357,8 +363,10 @@ export class InventoryService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  async movements(p: PageParams, f: { warehouseId?: string; productId?: string; from?: string; to?: string }) {
+  async movements(p: PageParams, f: { warehouseId?: string; productId?: string; from?: string; to?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where: Prisma.StockMovementWhereInput = {
+      ...(branch ? { warehouse: { branchId: branch } } : {}),
       ...(f.warehouseId ? { warehouseId: f.warehouseId } : {}),
       ...(f.productId ? { productId: f.productId } : {}),
       ...(f.from || f.to

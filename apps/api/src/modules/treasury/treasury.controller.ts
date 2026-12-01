@@ -46,40 +46,40 @@ export class TreasuryController {
 
   @Get('financial-accounts')
   @RequirePermissions('treasury:view')
-  listAccounts() {
-    return this.accounts.list();
+  listAccounts(@CurrentUser() u: AuthUser) {
+    return this.accounts.list(u);
   }
 
   @Get('financial-accounts/:id')
   @ScopeResource('FinancialAccount')
   @RequirePermissions('treasury:view')
-  getAccount(@Param('id', ParseUUIDPipe) id: string) {
-    return this.accounts.get(id);
+  getAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.accounts.get(id, u);
   }
 
   @Get('financial-accounts/:id/statement')
   @RequirePermissions('treasury:view')
-  accountStatement(@Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
-    return this.accounts.statement(id, { from, to });
+  accountStatement(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.accounts.statement(id, { from, to }, u);
   }
 
   @Post('financial-accounts')
   @RequirePermissions('treasury:create', 'treasury:post')
   createAccount(@Body() dto: CreateFinancialAccountDto, @CurrentUser() u: AuthUser) {
-    return this.accounts.create(dto, u.id);
+    return this.accounts.create(dto, u);
   }
 
   @Patch('financial-accounts/:id')
   @RequirePermissions('treasury:update')
   updateAccount(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFinancialAccountDto, @CurrentUser() u: AuthUser) {
-    return this.accounts.update(id, dto, u.id);
+    return this.accounts.update(id, dto, u);
   }
 
   /** Deletes a settled account with no movements; otherwise deactivates it. */
   @Delete('financial-accounts/:id')
   @RequirePermissions('treasury:delete')
   removeAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.accounts.remove(id, u.id);
+    return this.accounts.remove(id, u);
   }
 
   // ---- vouchers --------------------------------------------------------
@@ -87,6 +87,7 @@ export class TreasuryController {
   @Get('treasury/vouchers')
   @RequirePermissions('treasury:view')
   listVouchers(
+    @CurrentUser() user: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('type') type?: string,
@@ -97,31 +98,31 @@ export class TreasuryController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    return this.vouchers.list(parsePage(page, pageSize), { type, financialAccountId, partyId, representativeId, status, from, to });
+    return this.vouchers.list(parsePage(page, pageSize), { type, financialAccountId, partyId, representativeId, status, from, to }, user);
   }
 
   @Get('treasury/vouchers/:id')
   @ScopeResource('Voucher')
   @RequirePermissions('treasury:view')
-  getVoucher(@Param('id', ParseUUIDPipe) id: string) {
-    return this.vouchers.get(id);
+  getVoucher(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.vouchers.get(id, user);
   }
 
   @Post('treasury/vouchers')
   @RequirePermissions('treasury:create', 'treasury:post')
   async createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
-    assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId]), u.permissions);
+    assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId], u), u.permissions);
     // Maker-checker: a payment or transfer at or above the threshold is held until a different approver releases it.
     if (voucherNeedsApproval(dto.type, dto.amount, await this.policy.voucherThreshold())) {
       return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u.id) };
     }
-    return this.vouchers.create(dto, u.id);
+    return this.vouchers.create(dto, u);
   }
 
   @Post('treasury/vouchers/:id/cancel')
   @RequirePermissions('treasury:cancel', 'treasury:reverse')
   cancelVoucher(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelVoucherDto, @CurrentUser() u: AuthUser) {
-    return this.vouchers.cancel(id, dto.reason, u.id);
+    return this.vouchers.cancel(id, dto.reason, u);
   }
 
   // ---- approvals (maker-checker) ---------------------------------------
