@@ -419,7 +419,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
                   <div key={g.title}>
                     <div className="nav-group-title" style={{ color: 'var(--sub)', padding: '8px 10px 4px' }}>{g.title}</div>
                     {g.rows.map((r) => (
-                      <Link key={`${g.title}:${r.id}`} href={r.href} className="nav-item" style={{ color: 'var(--text)' }} onClick={(e) => go(e, r.href)}>
+                      <Link key={`${g.title}:${r.id}`} href={r.href} className="nav-item" style={{ color: 'var(--text)' }} onClick={(e: React.MouseEvent<HTMLAnchorElement>) => go(e, r.href)}>
                         <span className="tree-code">{r.code}</span>
                         <span>{r.label}</span>
                         <Icon name="chevron-end" size={14} style={{ marginInlineStart: 'auto', opacity: .5 }} />
