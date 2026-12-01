@@ -90,13 +90,13 @@ export class InventoryController {
   @Get('movements')
   @RequirePermissions('inventory:view')
   movements(
+    @CurrentUser() user: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('warehouseId') warehouseId?: string,
     @Query('productId') productId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
-    @CurrentUser() user: AuthUser,
   ) {
     return this.inventory.movements(parsePage(page, pageSize, 50, 200), { warehouseId, productId, from, to }, user);
   }
