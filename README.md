@@ -5,6 +5,8 @@ Base currency: **EGP**. UI languages: **Arabic (RTL)** and **English**. VAT is o
 
 ## Status
 
+Current status and open items: [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md).
+
 Everything below is covered by automated tests that run in CI on every push (PostgreSQL 16, real database, no mocks for the data layer).
 
 | Area | Scope | State |
