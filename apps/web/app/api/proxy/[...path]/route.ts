@@ -33,7 +33,7 @@ async function forward(req: NextRequest, path: string[], token: string | undefin
 
 /** Rotates the token pair once when the access token has expired, sharing inflight refreshes. */
 async function refresh(): Promise<string | null> {
-  const refreshToken = cookies().get(REFRESH_COOKIE)?.value;
+  const refreshToken = (await cookies()).get(REFRESH_COOKIE)?.value;
   if (!refreshToken) return null;
   const pair = await dedupRefresh(refreshToken, async () => {
     const res = await fetch(`${API_URL}/auth/refresh`, {
@@ -46,18 +46,19 @@ async function refresh(): Promise<string | null> {
     return (await res.json()) as TokenPair;
   });
   if (!pair) return null;
-  storeTokens(pair);
+  await storeTokens(pair);
   return pair.accessToken;
 }
 
-async function handle(req: NextRequest, { params }: { params: { path: string[] } }) {
+async function handle(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   try {
-    let token = cookies().get(ACCESS_COOKIE)?.value;
-    let upstream = await forward(req, params.path, token);
+    const { path } = await params;
+    let token = (await cookies()).get(ACCESS_COOKIE)?.value;
+    let upstream = await forward(req, path, token);
     if (upstream.status === 401) {
       token = (await refresh()) ?? undefined;
       if (!token) return NextResponse.json({ message: 'Session expired' }, { status: 401 });
-      upstream = await forward(req, params.path, token);
+      upstream = await forward(req, path, token);
     }
     // Pass the body through untouched so Excel/PDF downloads keep working.
     const headers = new Headers();

@@ -11,3 +11,9 @@
 | high | `@expo/cli` | mobile tooling | Upgrade Expo SDK |
 
 Recommended order: NestJS 11 upgrade (API exposure, highest priority), then Next.js, then Expo. Run `npm audit --omit=dev` after each and the full e2e suite against a seeded database.
+
+## Update 2026-12-01
+- Web upgraded to Next.js 16.4.6 / React 19 (clears the critical `next` and `postcss` advisories). `cookies()` and route `params` are now awaited; web typecheck, build and 14 unit tests pass.
+- NOT done: NestJS 10 -> 12 (`@nestjs/platform-express`, `config`, `swagger`, multer, body-parser) and Expo SDK upgrade. They could not be verified without a generated Prisma client and a seeded PostgreSQL; do them on a branch with CI e2e as the gate.
+- `npm audit --omit=dev` now: 2 critical (`tar`, `cross-spawn`; Expo tooling only), 12 high, 22 moderate.
+- `TENANT_CROSS_ACCESS` now defaults to `false` in `.env.example` and `render.yaml`.

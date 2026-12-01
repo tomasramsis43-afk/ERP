@@ -27,6 +27,8 @@ services:
         sync: false # a strong password; change it after the first login
       - key: CORS_ORIGINS
         sync: false # https://yourdomain.com,http://localhost:3000,http://127.0.0.1:3000
+      - key: TENANT_CROSS_ACCESS
+        value: 'false' # disables the SYSTEM_ADMIN cross-tenant header (x-tenant-mode: all)
 
   - type: web
     name: erp-web
