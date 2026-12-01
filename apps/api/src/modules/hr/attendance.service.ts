@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -9,7 +10,8 @@ export class AttendanceService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** One record per employee per day; recording again corrects the day. */
-  async record(dto: RecordAttendanceDto) {
+  async record(dto: RecordAttendanceDto, user: AuthUser) {
+    const branch = branchScope(user);
     const date = toDate(dto.date);
     if (date > toDate(new Date().toISOString())) throw new BadRequestException('Cannot record attendance in the future');
     const checkIn = dto.checkIn ? new Date(dto.checkIn) : undefined;
@@ -19,7 +21,7 @@ export class AttendanceService {
 
     return this.prisma.$transaction(async (tx) => {
       const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
-      if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
+      if (!employee || !employee.isActive || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found or inactive');
       if (date < employee.hireDate) throw new BadRequestException('Date is before the hire date');
 
       const organizationId = employee.organizationId ?? currentTenant()?.organizationId ?? null;
@@ -39,12 +41,13 @@ export class AttendanceService {
     });
   }
 
-  async month(employeeId: string | undefined, period: string) {
+  async month(employeeId: string | undefined, period: string, user: AuthUser) {
+    const branch = branchScope(user);
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException('period must be YYYY-MM');
     const from = toDate(`${period}-01`);
     const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 0));
     const rows = await this.prisma.attendance.findMany({
-      where: { ...(employeeId ? { employeeId } : {}), date: { gte: from, lte: to } },
+      where: { ...(employeeId ? { employeeId } : {}), ...(branch ? { employee: { branchId: branch } } : {}), date: { gte: from, lte: to } },
       orderBy: [{ employeeId: 'asc' }, { date: 'asc' }],
     });
     const summary: Record<string, number> = { PRESENT: 0, LATE: 0, ABSENT: 0, ON_LEAVE: 0 };
