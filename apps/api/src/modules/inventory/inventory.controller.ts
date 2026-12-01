@@ -96,14 +96,15 @@ export class InventoryController {
     @Query('productId') productId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.inventory.movements(parsePage(page, pageSize, 50, 200), { warehouseId, productId, from, to });
+    return this.inventory.movements(parsePage(page, pageSize, 50, 200), { warehouseId, productId, from, to }, user);
   }
 
   @Post('transfers')
   @RequirePermissions('inventory:create')
   transfer(@Body() dto: TransferDto, @CurrentUser() u: AuthUser) {
-    return this.inventory.transfer(dto, u.id);
+    return this.inventory.transfer(dto, u);
   }
 
   @Post('opening-stock')
