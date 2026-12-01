@@ -100,7 +100,6 @@ export class SalesOrdersService {
     const organizationId = await this.prisma.tenantId();
     const branchId = this.prisma.branchId();
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT o."id" FROM "SalesOrder" o JOIN "Warehouse" w ON w."id" = o."warehouseId" WHERE o."id" = ${id} AND (${organizationId}::text IS NULL OR (o."organizationId" = ${organizationId} AND w."organizationId" = ${organizationId})) AND (${branchId}::text IS NULL OR w."branchId" = ${branchId}) FOR UPDATE OF o`;
-    if (rows.length === 0) throw new NotFoundException('Sales Order not found');
   }
 
   async quantities(tx: Tx, orderId: string) {
