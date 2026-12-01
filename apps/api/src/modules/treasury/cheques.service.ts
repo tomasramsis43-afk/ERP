@@ -42,10 +42,16 @@ export class ChequesService {
       return await run();
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        const existing = await this.prisma.cheque.findUnique({ where: { idempotencyKey: key } });
-        if (existing) {
-          if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
-          return existing as unknown as T;
+        // Read the unique idempotency key without the automatic branch predicate. Otherwise a
+        // replay from another branch is hidden by scoping and the subsequent INSERT leaks a P2002.
+        const matches = await this.prisma.$queryRaw<{ id: string; branchId: string | null }[]>\`
+          SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${key} LIMIT 1
+        \`;
+        const match = matches[0];
+        if (match) {
+          if (branchId && match.branchId !== branchId) throw new NotFoundException('Cheque not found');
+          const existing = await this.prisma.cheque.findUnique({ where: { id: match.id } });
+          if (existing) return existing as unknown as T;
         }
       }
       throw e;
@@ -66,10 +72,14 @@ export class ChequesService {
     const received = toDate(dto.receivedDate);
     this.assertDueDate(dto.dueDate, dto.receivedDate);
     const result = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.cheque.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) {
-        if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
-        return { cheque: existing, created: false };
+      const matches = await tx.$queryRaw<{ id: string; branchId: string | null }[]>\`
+        SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${dto.idempotencyKey} LIMIT 1
+      \`;
+      const match = matches[0];
+      if (match) {
+        if (branchId && match.branchId !== branchId) throw new NotFoundException('Cheque not found');
+        const existing = await tx.cheque.findUnique({ where: { id: match.id } });
+        if (existing) return { cheque: existing, created: false };
       }
       const customer = await tx.customer.findUnique({ where: { id: dto.customerId }, select: { isActive: true } });
       if (!customer?.isActive) throw new BadRequestException('Customer not found or inactive');
