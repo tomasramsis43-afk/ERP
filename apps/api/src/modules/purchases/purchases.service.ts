@@ -98,7 +98,7 @@ export class PurchasesService {
         tx.warehouse.findUnique({ where: { id: dto.warehouseId } }),
         tx.supplier.findUnique({ where: { id: dto.supplierId } }),
       ]);
-      if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+      if (!warehouse || !warehouse.isActive) throw new NotFoundException('Warehouse not found or inactive');
       const branch = branchScope(user);
       if (branch && warehouse.branchId !== branch) throw new NotFoundException('Warehouse not found or inactive');
       if (!supplier || !supplier.isActive) throw new BadRequestException('Supplier not found or inactive');
