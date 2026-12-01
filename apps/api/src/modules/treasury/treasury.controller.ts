@@ -171,7 +171,7 @@ export class TreasuryController {
     @Query('dueFrom') dueFrom?: string,
     @Query('dueTo') dueTo?: string,
   ) {
-    return this.cheques.list(parsePage(page, pageSize), { direction, status, partyId, dueFrom, dueTo });
+    return this.cheques.list(parsePage(page, pageSize), { direction, status, partyId, dueFrom, dueTo }, branchScope(u));
   }
 
   @Post('treasury/cheques/incoming')
