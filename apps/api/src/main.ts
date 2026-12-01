@@ -19,7 +19,10 @@ async function bootstrap(): Promise<void> {
 
   // Render (and most hosts) put a load balancer in front: trust one hop so req.ip is the caller,
   // not the balancer (rate limiting and the audit log both use it).
-  app.set('trust proxy', 1);
+  // Number of proxies in front of the API whose X-Forwarded-For entries are trusted (default 1). Behind the web
+  // app's proxy plus the platform edge it is 2: then rate limits and the audit log see the real client address.
+  const trustedHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? '1', 10);
+  app.set('trust proxy', Number.isInteger(trustedHops) && trustedHops >= 0 && trustedHops <= 5 ? trustedHops : 1);
 
   // Assign the request id before guards so even auth failures carry it in the error response.
   app.use((req: Request & { requestId?: string }, res: Response, next: NextFunction) => {

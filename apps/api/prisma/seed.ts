@@ -38,9 +38,11 @@ async function seedAccessControl(): Promise<void> {
       create: { code: roleCode, nameAr: names.ar, nameEn: names.en, isSystem: true },
     });
     const wanted = [...new Set(ROLE_PERMISSIONS[roleCode])].map((c) => byCode.get(c)!).filter(Boolean);
-    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
+    // Additive only: permissions an administrator removed from, or added to, a default role through the
+    // roles screen must survive a redeploy, and a half-finished seed must never leave a role empty.
     await prisma.rolePermission.createMany({
       data: wanted.map((permissionId) => ({ roleId: role.id, permissionId })),
+      skipDuplicates: true,
     });
   }
 }
@@ -156,14 +158,17 @@ async function seedMainCashbox(): Promise<void> {
 }
 
 async function seedFiscalPeriod(organizationId: string): Promise<void> {
-  const year = new Date().getUTCFullYear();
-  const startDate = new Date(Date.UTC(year, 0, 1));
-  const endDate = new Date(Date.UTC(year, 11, 31));
-  await prisma.fiscalPeriod.upsert({
-    where: { organizationId_startDate_endDate: { organizationId, startDate, endDate } },
-    update: {},
-    create: { name: `FY ${year}`, startDate, endDate },
-  });
+  // The current and the next year, so postings keep working across New Year even if nobody redeploys in time.
+  const thisYear = new Date().getUTCFullYear();
+  for (const year of [thisYear, thisYear + 1]) {
+    const startDate = new Date(Date.UTC(year, 0, 1));
+    const endDate = new Date(Date.UTC(year, 11, 31));
+    await prisma.fiscalPeriod.upsert({
+      where: { organizationId_startDate_endDate: { organizationId, startDate, endDate } },
+      update: {},
+      create: { name: `FY ${year}`, startDate, endDate },
+    });
+  }
 }
 
 // A fingerprint of everything the seed depends on. When it matches the stored one the seed is skipped,
@@ -176,7 +181,7 @@ function seedFingerprint(): string {
       return f; // compiled copies may not ship the sources; fall back to the file name
     }
   });
-  const env = [process.env.SEED_ADMIN_EMAIL, process.env.SEED_ADMIN_RESET, process.env.SEED_ADMIN_PASSWORD];
+  const env = [process.env.SEED_ADMIN_EMAIL, process.env.SEED_ADMIN_RESET, process.env.SEED_ADMIN_PASSWORD, new Date().getUTCFullYear()];
   return createHash('sha256')
     .update(JSON.stringify([files, env, allPermissionCodes(), ROLE_CODES, ROLE_NAMES, ROLE_PERMISSIONS]))
     .digest('hex');

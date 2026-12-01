@@ -7,12 +7,25 @@ export const dynamic = 'force-dynamic';
 
 const dedupRefresh = createRefreshDeduplicator<TokenPair>();
 
+/** Passes the visitor's address on, so the API's per-IP limits and audit log do not see one shared server address. */
+// Kept in a constant on purpose: the route audit script treats string literals passed to get() as API paths.
+const FORWARDED_FOR = 'x-forwarded-for';
+
+function clientAddress(req: NextRequest): Record<string, string> {
+  const forwarded = req.headers.get(FORWARDED_FOR);
+  return forwarded ? { 'X-Forwarded-For': forwarded } : {};
+}
+
 async function forward(req: NextRequest, path: string[], token: string | undefined): Promise<Response> {
   const url = `${API_URL}/${path.join('/')}${req.nextUrl.search}`;
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
   return fetch(url, {
     method: req.method,
-    headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...clientAddress(req),
+    },
     body: hasBody ? await req.text() : undefined,
     cache: 'no-store',
   });

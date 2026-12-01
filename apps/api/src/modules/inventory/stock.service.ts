@@ -59,6 +59,12 @@ export class StockService {
     // Raw SQL bypasses the tenant middleware, so the organization is stamped explicitly from the
     // warehouse. Without it a non-default tenant's balance would silently land in the default org
     // and the stock would look empty to its owner.
+    // Product rows are locked first and in a fixed order (apply() locks the product before touching balances), so two
+    // documents with the same products in opposite line order cannot deadlock each other.
+    const productIds = [...new Set(unique.map((p) => p.productId))].sort();
+    if (productIds.length > 0) {
+      await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" IN (${Prisma.join(productIds)}) ORDER BY "id" FOR UPDATE`;
+    }
     const orgByWarehouse = await this.organizationByWarehouse(tx, unique.map((p) => p.warehouseId));
     for (const p of unique) {
       await tx.$executeRaw`INSERT INTO "StockBalance" ("organizationId", "warehouseId", "productId", "quantity")
@@ -246,7 +252,12 @@ export class StockService {
       SELECT COALESCE(SUM("quantity"), 0) AS total FROM "StockBalance" WHERE "productId" = ${productId}`;
     const onHand = dec(total.toString());
     const newQty = onHand.plus(inQty);
-    const newAvg = onHand.times(oldAvg).plus(inQty.times(inCost)).div(newQty).toDecimalPlaces(4);
+    // With no positive stock on hand (nothing, or an oversold negative balance) the old average carries no weight:
+    // dividing by a zero or negative quantity would corrupt the cost, so the average restarts at the incoming cost.
+    const newAvg =
+      onHand.lte(0) || newQty.lte(0)
+        ? inCost.toDecimalPlaces(4)
+        : onHand.times(oldAvg).plus(inQty.times(inCost)).div(newQty).toDecimalPlaces(4);
     await tx.product.update({ where: { id: productId }, data: { avgCost: newAvg.toFixed(4) } });
   }
 }

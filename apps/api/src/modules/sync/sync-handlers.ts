@@ -130,7 +130,11 @@ export class SyncHandlers {
         return (await this.sales.createInvoice(dto, user)).id;
       }
       case SyncOpType.RETURN: {
-        const dto = await parse(CreateSalesReturnDto, { ...payload, idempotencyKey: key, warehouseId: rep.vanWarehouseId, representativeId: rep.repId });
+        // A field return normally names no original invoice. It is kept, but marked in the note so management
+        // can find and review these returns (they bypass the sales:approve_return step of the online API).
+        const rawNote = typeof payload.note === 'string' ? payload.note : '';
+        const note = payload.originalInvoiceId ? rawNote : `[RETURN-WITHOUT-INVOICE] ${rawNote}`.trim().slice(0, 500);
+        const dto = await parse(CreateSalesReturnDto, { ...payload, ...(note ? { note } : {}), idempotencyKey: key, warehouseId: rep.vanWarehouseId, representativeId: rep.repId });
         return (await this.sales.createReturn(dto, user)).id;
       }
       case SyncOpType.COLLECTION: {

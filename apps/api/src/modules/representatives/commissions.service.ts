@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
@@ -9,6 +9,7 @@ import { SystemAccountsService } from '../accounting/accounts/system-accounts.se
 import { toDate } from '../accounting/dto/journal.dto';
 import { JournalPostingService, Tx } from '../accounting/journal/journal-posting.service';
 import { AuditService } from '../audit/audit.service';
+import { CashboxClosingService } from '../treasury/cashbox-closing.service';
 import { FinancialAccountsService } from '../treasury/financial-accounts.service';
 import { PayCommissionsDto } from './dto/representatives.dto';
 import { RuleLike, pickRule } from './commission-resolver';
@@ -42,8 +43,23 @@ export class CommissionsService {
 
     const entries: NewEntry[] = [];
 
+    // Documents of this day, plus documents dated on an earlier day that only reached the server after that day
+    // was closed (an offline device syncing late). Without the second part such a document is never commissioned.
+    // Rules are not applied retroactively: only documents created since the previous closing are considered.
+    const previous = await tx.repClosing.findFirst({
+      where: { representativeId: repId, closingDate: { lt: date } },
+      orderBy: { closingDate: 'desc' },
+      select: { createdAt: true },
+    });
+    const invoiceWhen: Prisma.SalesInvoiceWhereInput = previous
+      ? { OR: [{ invoiceDate: date }, { invoiceDate: { lt: date }, createdAt: { gt: previous.createdAt } }] }
+      : { invoiceDate: date };
+    const voucherWhen: Prisma.VoucherWhereInput = previous
+      ? { OR: [{ voucherDate: date }, { voucherDate: { lt: date }, createdAt: { gt: previous.createdAt } }] }
+      : { voucherDate: date };
+
     const invoices = await tx.salesInvoice.findMany({
-      where: { representativeId: repId, invoiceDate: date, status: 'POSTED' },
+      where: { representativeId: repId, status: 'POSTED', ...invoiceWhen },
       include: { lines: true, customer: { select: { regionId: true } } },
     });
     for (const inv of invoices) {
@@ -72,7 +88,7 @@ export class CommissionsService {
     }
 
     const receipts = await tx.voucher.findMany({
-      where: { representativeId: repId, voucherDate: date, status: 'POSTED', type: 'RECEIPT', partyType: 'CUSTOMER' },
+      where: { representativeId: repId, status: 'POSTED', type: 'RECEIPT', partyType: 'CUSTOMER', ...voucherWhen },
     });
     if (receipts.length) {
       const customers = await tx.customer.findMany({
@@ -195,7 +211,10 @@ export class CommissionsService {
 
       const rep = await tx.representative.findUnique({ where: { id: repId } });
       if (!rep) throw new NotFoundException('Representative not found');
+      // Serialize payouts per representative (the account lock alone does not, when two payouts use different accounts).
+      await tx.$queryRaw`SELECT "id" FROM "Representative" WHERE "id" = ${repId} FOR UPDATE`;
       const fa = await this.financial.lock(tx, dto.financialAccountId);
+      await CashboxClosingService.assertDayOpen(tx, [fa.id], date);
       const unpaid = await tx.commissionEntry.findMany({ where: { representativeId: repId, paidAt: null } });
       const total = roundMoney(unpaid.reduce((a, e) => a.plus(e.amount.toString()), new Decimal(0)));
       if (total.lte(0)) throw new BadRequestException('No unpaid commission to pay');
@@ -230,10 +249,12 @@ export class CommissionsService {
         },
         tx,
       );
-      await tx.commissionEntry.updateMany({
+      const marked = await tx.commissionEntry.updateMany({
         where: { id: { in: unpaid.map((e) => e.id) }, paidAt: null },
         data: { paidAt: new Date(), paymentVoucherId: voucher.id },
       });
+      // Every entry that was paid must have been marked paid by this payout, or the money would go out twice.
+      if (marked.count !== unpaid.length) throw new ConflictException('Commissions changed while paying; please retry');
       return { voucher: await tx.voucher.update({ where: { id: voucher.id }, data: { journalEntryId: entry.id } }), created: true };
     });
     if (result.created) {
