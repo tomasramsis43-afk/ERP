@@ -80,11 +80,11 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
 
     const email = `mgr-${s}@example.com`;
     const password = 'Test12345!';
-    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['GENERAL_MANAGER', 'SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER', 'ACCOUNTANT', 'HR'], branchId: branchA }).expect(201);
+    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER', 'ACCOUNTANT', 'HR'], branchId: branchA }).expect(201);
     managerToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
 
     const emailB = `mgrb-${s}@example.com`;
-    await http.post('/users').set(admin()).send({ email: emailB, fullName: 'Branch B Manager', password, roleCodes: ['GENERAL_MANAGER', 'ACCOUNTANT', 'HR', 'PURCHASING_MANAGER'], branchId: branchB }).expect(201);
+    await http.post('/users').set(admin()).send({ email: emailB, fullName: 'Branch B Manager', password, roleCodes: ['ACCOUNTANT', 'HR', 'PURCHASING_MANAGER'], branchId: branchB }).expect(201);
     managerBToken = (await http.post('/auth/login').send({ email: emailB, password }).expect(200)).body.accessToken;
 
     purchaseOrderA = (await http.post('/purchases/orders').set(manager()).send({ orderDate: today, supplierId, warehouseId: whA, lines: [{ productId, quantity: '10', unitPrice: '10' }] }).expect(201)).body.id;
@@ -233,7 +233,7 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     const preview = await http.get(`/treasury/cashbox-closings/preview?financialAccountId=${accountA}&date=${today}`).set(manager()).expect(200);
     await http.get(`/treasury/cashbox-closings/preview?financialAccountId=${accountB}&date=${today}`).set(manager()).expect(404);
 
-    const closing = await http.post('/treasury/cashbox-closings').set(manager()).send({
+    const closing = await http.post('/treasury/cashbox-closings').set(admin()).send({
       financialAccountId: accountA,
       date: today,
       countedAmount: preview.body.systemBalance,
