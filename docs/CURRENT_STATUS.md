@@ -8,7 +8,7 @@ Single entry point for project status. Older point-in-time reports live in `docs
 - API unit and e2e suites need a generated Prisma client and PostgreSQL; CI is the authority.
 
 ## Security / dependencies
-- Web on Next.js 16 / React 19; API on NestJS 12; `TENANT_CROSS_ACCESS` defaults to `false`.
+- Web on Next.js 16 / React 19; API on NestJS 11; `TENANT_CROSS_ACCESS` defaults to `false`.
 - `npm audit --omit=dev`: 0 critical, 4 high (Expo tooling), 20 moderate. See `DEPENDENCY_AUDIT.md`.
 
 ## Open

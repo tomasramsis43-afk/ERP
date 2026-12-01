@@ -19,7 +19,7 @@ Recommended order: NestJS 11 upgrade (API exposure, highest priority), then Next
 - `TENANT_CROSS_ACCESS` now defaults to `false` in `.env.example` and `render.yaml`.
 
 ## Update 2026-12-01 (branch fix/nestjs-upgrade)
-- API upgraded to NestJS 12 (common, core, platform-express, swagger, config, jwt, passport, testing). Only code change: `expiresIn` cast to `JwtSignOptions['expiresIn']` in `auth.service.ts`. Root `overrides` pins `@nestjs/common` ^12.6.3 (avoids a duplicate v10 copy via `@nestjs/jwt`).
+- API upgraded to NestJS 11 (NestJS 12 is ESM-only and breaks the CommonJS build and Jest; moving to ESM is a separate task). Only code change: `expiresIn` cast to `JwtSignOptions['expiresIn']` in `auth.service.ts`. Root `overrides` pins `@nestjs/common` ^11.2.12 (avoids a duplicate v10 copy via `@nestjs/jwt`).
 - `tar` and `cross-spawn` forced to patched versions via root `overrides` (Expo tooling only).
 - `npm audit --omit=dev`: 0 critical, 4 high (`@xmldom/xmldom`, `image-size`, `js-yaml`, `postcss` inside Expo tooling), 20 moderate.
 - Verified locally: API type errors unchanged vs. before the upgrade (the Prisma client cannot be generated in the sandbox), web build/tests, mobile typecheck/143 tests. NOT verified: API boot and e2e tests; CI with PostgreSQL must pass before merging.
