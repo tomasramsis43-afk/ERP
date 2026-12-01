@@ -233,7 +233,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
    */
   private static readonly BRANCH_PARENTS: Record<string, string[]> = {
     Voucher: ['financialAccount', 'toFinancialAccount'],
-    Cheque: ['financialAccount'],
     CashboxClosing: ['financialAccount'],
     BankReconciliation: ['financialAccount'],
     ReconciledLine: ['reconciliation'],
