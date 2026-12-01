@@ -17,3 +17,10 @@ Recommended order: NestJS 11 upgrade (API exposure, highest priority), then Next
 - NOT done: NestJS 10 -> 12 (`@nestjs/platform-express`, `config`, `swagger`, multer, body-parser) and Expo SDK upgrade. They could not be verified without a generated Prisma client and a seeded PostgreSQL; do them on a branch with CI e2e as the gate.
 - `npm audit --omit=dev` now: 2 critical (`tar`, `cross-spawn`; Expo tooling only), 12 high, 22 moderate.
 - `TENANT_CROSS_ACCESS` now defaults to `false` in `.env.example` and `render.yaml`.
+
+## Update 2026-12-01 (branch fix/nestjs-upgrade)
+- API upgraded to NestJS 12 (common, core, platform-express, swagger, config, jwt, passport, testing). Only code change: `expiresIn` cast to `JwtSignOptions['expiresIn']` in `auth.service.ts`. Root `overrides` pins `@nestjs/common` ^12.6.3 (avoids a duplicate v10 copy via `@nestjs/jwt`).
+- `tar` and `cross-spawn` forced to patched versions via root `overrides` (Expo tooling only).
+- `npm audit --omit=dev`: 0 critical, 4 high (`@xmldom/xmldom`, `image-size`, `js-yaml`, `postcss` inside Expo tooling), 20 moderate.
+- Verified locally: API type errors unchanged vs. before the upgrade (the Prisma client cannot be generated in the sandbox), web build/tests, mobile typecheck/143 tests. NOT verified: API boot and e2e tests; CI with PostgreSQL must pass before merging.
+- Expo SDK upgrade is still open and is the only way to clear the remaining high items; it needs a real-device test pass.
