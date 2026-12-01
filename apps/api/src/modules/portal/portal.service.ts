@@ -14,8 +14,13 @@ export class PortalService {
     const customer = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.prisma.customer.findUnique({ where: { code: customerCode } }),
     );
-    if (!customer || !customer.isActive) throw new BadRequestException('Customer not found');
-    if (customer.phone && customer.phone !== phone) throw new BadRequestException('Phone does not match customer record');
+    // Public endpoint: the customer code alone is guessable, so the phone on file must match too. A customer
+    // without a phone cannot self-register (the office has to add one first). One generic message for every
+    // mismatch, so the endpoint does not reveal which codes exist.
+    const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '');
+    if (!customer || !customer.isActive || digits(customer.phone).length < 6 || digits(customer.phone) !== digits(phone)) {
+      throw new BadRequestException('Registration details do not match our records');
+    }
     const existing = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
       this.prisma.user.findUnique({ where: { email: email.toLowerCase() } }),
     );

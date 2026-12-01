@@ -7,7 +7,10 @@ export async function POST(req: Request) {
   try {
     res = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(req.headers.get('x-forwarded-for') ? { 'X-Forwarded-For': req.headers.get('x-forwarded-for')! } : {}),
+      },
       body: JSON.stringify({ email: body?.email, password: body?.password }),
       cache: 'no-store',
     });
