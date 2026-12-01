@@ -41,7 +41,7 @@ describe('cheque validation and posting safety', () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'ch1' }]),
       cheque: {
-        findUniqueOrThrow: jest.fn().mockResolvedValue({
+        findUnique: jest.fn().mockResolvedValue({
           id: 'ch1', status: 'PENDING', direction: 'INCOMING', chequeNumber: 'CH-1',
           amount: { toString: () => '100.00' }, receivedDate: new Date('2026-02-01T00:00:00.000Z'),
           partyId: 'c1', financialAccountId: null, branchId: null,
