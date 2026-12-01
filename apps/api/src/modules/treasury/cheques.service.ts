@@ -44,9 +44,9 @@ export class ChequesService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         // Read the unique idempotency key without the automatic branch predicate. Otherwise a
         // replay from another branch is hidden by scoping and the subsequent INSERT leaks a P2002.
-        const matches = await this.prisma.$queryRaw<{ id: string; branchId: string | null }[]>\`
+        const matches = await this.prisma.$queryRaw<{ id: string; branchId: string | null }[]>`
           SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${key} LIMIT 1
-        \`;
+        `;
         const match = matches[0];
         if (match) {
           if (branchId && match.branchId !== branchId) throw new NotFoundException('Cheque not found');
@@ -72,9 +72,9 @@ export class ChequesService {
     const received = toDate(dto.receivedDate);
     this.assertDueDate(dto.dueDate, dto.receivedDate);
     const result = await this.prisma.$transaction(async (tx) => {
-      const matches = await tx.$queryRaw<{ id: string; branchId: string | null }[]>\`
+      const matches = await tx.$queryRaw<{ id: string; branchId: string | null }[]>`
         SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${dto.idempotencyKey} LIMIT 1
-      \`;
+      `;
       const match = matches[0];
       if (match) {
         if (branchId && match.branchId !== branchId) throw new NotFoundException('Cheque not found');
