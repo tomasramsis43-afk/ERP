@@ -18,6 +18,8 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
   let managerBToken: string;
   let accountA: string;
   let accountB: string;
+  let bankA: string;
+  let bankB: string;
   let voucherA: string;
   let voucherB: string;
   let chequeA: string;
@@ -90,6 +92,8 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
 
     accountA = (await http.post('/financial-accounts').set(manager()).send({ code: `CA-${s}`, kind: 'CASHBOX', nameAr: 'خزنة أ', nameEn: 'Cash A', openingBalance: '1000' }).expect(201)).body.id;
     accountB = (await http.post('/financial-accounts').set(managerB()).send({ code: `CB-${s}`, kind: 'CASHBOX', nameAr: 'خزنة ب', nameEn: 'Cash B', openingBalance: '1000' }).expect(201)).body.id;
+    bankA = (await http.post('/financial-accounts').set(manager()).send({ code: `BA-${s}`, kind: 'BANK', nameAr: 'بنك أ', nameEn: 'Bank A', bankName: 'Branch A Bank', openingBalance: '1000' }).expect(201)).body.id;
+    bankB = (await http.post('/financial-accounts').set(managerB()).send({ code: `BB-${s}`, kind: 'BANK', nameAr: 'بنك ب', nameEn: 'Bank B', bankName: 'Branch B Bank', openingBalance: '1000' }).expect(201)).body.id;
     voucherA = (await http.post('/treasury/vouchers').set(manager()).send({ idempotencyKey: `va-${randomUUID()}`, date: today, description: 'Branch A receipt', type: 'RECEIPT', amount: '5', financialAccountId: accountA, partyType: 'CUSTOMER', partyId: customerId }).expect(201)).body.id;
     voucherB = (await http.post('/treasury/vouchers').set(managerB()).send({ idempotencyKey: `vb-${randomUUID()}`, date: today, description: 'Branch B receipt', type: 'RECEIPT', amount: '5', financialAccountId: accountB, partyType: 'CUSTOMER', partyId: customerId }).expect(201)).body.id;
     chequeAKey = `ch-${randomUUID()}`;
@@ -212,6 +216,17 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     const other = await http.get('/treasury/cheques?pageSize=100').set(managerB()).expect(200);
     expect(other.body.items.map((x: { id: string }) => x.id)).not.toContain(chequeA);
     await http.post('/treasury/cheques/incoming').set(managerB()).send({ idempotencyKey: chequeAKey, chequeNumber: 'CROSS-REPLAY', bankName: 'Test Bank', receivedDate: today, dueDate: today, amount: '10', customerId }).expect(404);
+  });
+
+  it('bank reconciliation views and actions are isolated by branch', async () => {
+    await http.get(`/banks/${bankA}/unreconciled?pageSize=100`).set(manager()).expect(200);
+    await http.get(`/banks/${bankB}/unreconciled?pageSize=100`).set(manager()).expect(404);
+    await http.get(`/banks/${bankB}/reconciliations`).set(manager()).expect(404);
+    await http.post(`/banks/${bankB}/reconcile`).set(manager()).send({
+      statementDate: today,
+      statementBalance: '1000',
+      journalLineIds: [],
+    }).expect(404);
   });
 
   it('cashbox previews, closings and reopen actions are isolated by branch', async () => {
