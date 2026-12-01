@@ -29,21 +29,24 @@ export class ChequesService {
     private readonly audit: AuditService,
   ) {}
 
-  receive(dto: IncomingChequeDto, actorId: string) {
-    return this.guardIdempotency(dto.idempotencyKey, () => this.receiveOnce(dto, actorId));
+  receive(dto: IncomingChequeDto, actorId: string, branchId: string | null) {
+    return this.guardIdempotency(dto.idempotencyKey, branchId, () => this.receiveOnce(dto, actorId, branchId));
   }
 
-  issue(dto: OutgoingChequeDto, actorId: string) {
-    return this.guardIdempotency(dto.idempotencyKey, () => this.issueOnce(dto, actorId));
+  issue(dto: OutgoingChequeDto, actorId: string, branchId: string | null) {
+    return this.guardIdempotency(dto.idempotencyKey, branchId, () => this.issueOnce(dto, actorId, branchId));
   }
 
-  private async guardIdempotency<T>(key: string, run: () => Promise<T>) {
+  private async guardIdempotency<T>(key: string, branchId: string | null, run: () => Promise<T>) {
     try {
       return await run();
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.cheque.findUnique({ where: { idempotencyKey: key } });
-        if (existing) return existing as unknown as T;
+        if (existing) {
+          if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
+          return existing as unknown as T;
+        }
       }
       throw e;
     }
@@ -58,13 +61,16 @@ export class ChequesService {
     if (date < chequeDate) throw new BadRequestException('Settlement date must not be before the cheque date');
   }
 
-  private async receiveOnce(dto: IncomingChequeDto, actorId: string) {
+  private async receiveOnce(dto: IncomingChequeDto, actorId: string, branchId: string | null) {
     const amount = roundMoney(dto.amount);
     const received = toDate(dto.receivedDate);
     this.assertDueDate(dto.dueDate, dto.receivedDate);
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.cheque.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) return { cheque: existing, created: false };
+      if (existing) {
+        if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
+        return { cheque: existing, created: false };
+      }
       const customer = await tx.customer.findUnique({ where: { id: dto.customerId }, select: { isActive: true } });
       if (!customer?.isActive) throw new BadRequestException('Customer not found or inactive');
       const cheque = await tx.cheque.create({
@@ -80,6 +86,7 @@ export class ChequesService {
           idempotencyKey: dto.idempotencyKey,
           note: dto.note,
           createdById: actorId,
+          branchId,
         },
       });
       const acc = await this.accounts.resolve(['CHEQUES_UNDER_COLLECTION', 'RECEIVABLES'], tx);
@@ -106,17 +113,21 @@ export class ChequesService {
     return result.cheque;
   }
 
-  private async issueOnce(dto: OutgoingChequeDto, actorId: string) {
+  private async issueOnce(dto: OutgoingChequeDto, actorId: string, branchId: string | null) {
     const amount = roundMoney(dto.amount);
     const issued = toDate(dto.issueDate);
     this.assertDueDate(dto.dueDate, dto.issueDate);
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.cheque.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) return { cheque: existing, created: false };
+      if (existing) {
+        if (branchId && existing.branchId !== branchId) throw new NotFoundException('Cheque not found');
+        return { cheque: existing, created: false };
+      }
       const supplier = await tx.supplier.findUnique({ where: { id: dto.supplierId }, select: { isActive: true } });
       if (!supplier?.isActive) throw new BadRequestException('Supplier not found or inactive');
       const bank = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId } });
       if (!bank || bank.kind !== 'BANK' || !bank.isActive) throw new BadRequestException('Cheques are drawn on an active bank account');
+      if (branchId && bank.branchId !== branchId) throw new NotFoundException('Bank account not found');
       const cheque = await tx.cheque.create({
         data: {
           direction: 'OUTGOING',
@@ -131,6 +142,7 @@ export class ChequesService {
           idempotencyKey: dto.idempotencyKey,
           note: dto.note,
           createdById: actorId,
+          branchId,
         },
       });
       const acc = await this.accounts.resolve(['PAYABLES', 'CHEQUES_PAYABLE'], tx);
@@ -160,7 +172,7 @@ export class ChequesService {
   async settle(id: string, dto: SettleChequeDto, actorId: string) {
     const date = toDate(dto.date);
     const cheque = await this.prisma.$transaction(async (tx) => {
-      const c = await this.claim(tx, id);
+      const c = await this.claim(tx, id, branchId);
       this.assertSettlementDate(date, c.receivedDate);
       const amount = roundMoney(c.amount.toString());
       const acc = await this.accounts.resolve(['CHEQUES_UNDER_COLLECTION', 'CHEQUES_PAYABLE'], tx);
@@ -174,6 +186,7 @@ export class ChequesService {
       }
       const bank = await this.fa.lock(tx, bankId);
       if (bank.kind !== 'BANK') throw new BadRequestException('The settlement account must be a bank account');
+      if (branchId && bank.branchId !== branchId) throw new NotFoundException('Bank account not found');
       const { entry } = await this.posting.post(
         {
           entryDate: date,
