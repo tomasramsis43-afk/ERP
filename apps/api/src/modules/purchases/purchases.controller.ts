@@ -43,6 +43,7 @@ export class PurchasesController {
   @Get('invoices')
   @RequirePermissions('purchases:view')
   list(
+    @CurrentUser() user: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('kind') kind?: 'PURCHASE' | 'RETURN',
@@ -50,7 +51,6 @@ export class PurchasesController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
-    @CurrentUser() user: AuthUser,
   ) {
     return this.purchases.list(parsePage(page, pageSize), { kind, supplierId, status, from, to }, user);
   }
