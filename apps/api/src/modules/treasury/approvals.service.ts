@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import { roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateVoucherDto } from './dto/treasury.dto';
@@ -20,10 +21,21 @@ export class ApprovalsService {
     private readonly audit: AuditService,
   ) {}
 
-  async submitVoucher(dto: CreateVoucherDto, actorId: string) {
+  async submitVoucher(dto: CreateVoucherDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branch = typeof actor === 'string' ? null : branchScope(actor);
     this.vouchers.validateShape(dto); // refuse malformed requests now, not at approval time
+    const source = await this.prisma.financialAccount.findUnique({ where: { id: dto.financialAccountId }, select: { id: true, branchId: true } });
+    if (!source || (branch && source.branchId !== branch)) throw new NotFoundException('Financial account not found');
+    if (dto.toFinancialAccountId) {
+      const destination = await this.prisma.financialAccount.findUnique({ where: { id: dto.toFinancialAccountId }, select: { id: true, branchId: true } });
+      if (!destination || (branch && destination.branchId !== branch)) throw new NotFoundException('Financial account not found');
+    }
     const existing = await this.prisma.approvalRequest.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-    if (existing) return existing;
+    if (existing) {
+      if (branch && existing.branchId !== branch) throw new NotFoundException('Approval request not found');
+      return existing;
+    }
     const amount = roundMoney(dto.amount);
     try {
       const created = await this.prisma.approvalRequest.create({
@@ -34,6 +46,7 @@ export class ApprovalsService {
           payload: dto as unknown as Prisma.InputJsonValue,
           idempotencyKey: dto.idempotencyKey,
           requestedById: actorId,
+          branchId: source.branchId,
         },
       });
       await this.audit.record({ userId: actorId, action: 'REQUEST_APPROVAL', entity: 'ApprovalRequest', entityId: created.id, newData: { number: created.number, kind: 'VOUCHER', amount: created.amount.toString() } });
@@ -47,8 +60,12 @@ export class ApprovalsService {
     }
   }
 
-  async list(p: PageParams, f: { status?: string }) {
-    const where: Prisma.ApprovalRequestWhereInput = f.status === 'PENDING' || f.status === 'APPROVED' || f.status === 'REJECTED' ? { status: f.status } : {};
+  async list(p: PageParams, f: { status?: string }, user: AuthUser) {
+    const branch = branchScope(user);
+    const where: Prisma.ApprovalRequestWhereInput = {
+      ...(branch ? { branchId: branch } : {}),
+      ...(f.status === 'PENDING' || f.status === 'APPROVED' || f.status === 'REJECTED' ? { status: f.status } : {}),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.approvalRequest.findMany({ where, orderBy: { number: 'desc' }, skip: p.skip, take: p.pageSize }),
       this.prisma.approvalRequest.count({ where }),
@@ -56,14 +73,16 @@ export class ApprovalsService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  async get(id: string) {
+  async get(id: string, actor?: AuthUser | string) {
     const r = await this.prisma.approvalRequest.findUnique({ where: { id } });
-    if (!r) throw new NotFoundException('Approval request not found');
+    const branch = !actor || typeof actor === 'string' ? null : branchScope(actor);
+    if (!r || (branch && r.branchId !== branch)) throw new NotFoundException('Approval request not found');
     return r;
   }
 
-  async approve(id: string, actorId: string) {
-    const req = await this.get(id);
+  async approve(id: string, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const req = await this.get(id, actor);
     if (req.status !== 'PENDING') throw new ConflictException('This request has already been decided');
     if (req.requestedById === actorId) throw new ForbiddenException('You cannot approve a request you made yourself');
     if (req.kind !== 'VOUCHER') throw new BadRequestException('Unsupported request kind');
@@ -80,7 +99,9 @@ export class ApprovalsService {
     return this.get(id);
   }
 
-  async reject(id: string, note: string, actorId: string) {
+  async reject(id: string, note: string, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    await this.get(id, actor);
     const flipped = await this.prisma.approvalRequest.updateMany({
       where: { id, status: 'PENDING' },
       data: { status: 'REJECTED', decidedById: actorId, decidedAt: new Date(), decisionNote: note },
