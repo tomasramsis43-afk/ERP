@@ -50,14 +50,15 @@ export class PurchasesController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.purchases.list(parsePage(page, pageSize), { kind, supplierId, status, from, to });
+    return this.purchases.list(parsePage(page, pageSize), { kind, supplierId, status, from, to }, user);
   }
 
   @Get('invoices/:id')
   @RequirePermissions('purchases:view')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.purchases.get(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.purchases.get(id, user);
   }
 
   @Post('invoices')
