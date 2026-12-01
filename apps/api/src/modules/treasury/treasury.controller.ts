@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { AuthUser, branchScope, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { ScopeResource } from '../../common/decorators/scope.decorator';
 import { parsePage } from '../../common/utils/pagination';
 import { ApprovalPolicyService } from '../accounting/approvals/approval-policy.service';
@@ -162,6 +162,7 @@ export class TreasuryController {
   @Get('treasury/cheques')
   @RequirePermissions('treasury:view')
   listCheques(
+    @CurrentUser() u: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('direction') direction?: 'INCOMING' | 'OUTGOING',
@@ -170,32 +171,32 @@ export class TreasuryController {
     @Query('dueFrom') dueFrom?: string,
     @Query('dueTo') dueTo?: string,
   ) {
-    return this.cheques.list(parsePage(page, pageSize), { direction, status, partyId, dueFrom, dueTo });
+    return this.cheques.list(parsePage(page, pageSize), { direction, status, partyId, dueFrom, dueTo }, branchScope(u));
   }
 
   @Post('treasury/cheques/incoming')
   @RequirePermissions('treasury:create')
   receiveCheque(@Body() dto: IncomingChequeDto, @CurrentUser() u: AuthUser) {
-    return this.cheques.receive(dto, u.id);
+    return this.cheques.receive(dto, u.id, branchScope(u));
   }
 
   @Post('treasury/cheques/outgoing')
   @RequirePermissions('treasury:create')
   issueCheque(@Body() dto: OutgoingChequeDto, @CurrentUser() u: AuthUser) {
-    return this.cheques.issue(dto, u.id);
+    return this.cheques.issue(dto, u.id, branchScope(u));
   }
 
   // A settlement clears an outgoing cheque or deposits an incoming one; both workflow rights are required.
   @Post('treasury/cheques/:id/settle')
   @RequirePermissions('treasury:update', 'cheques:deposit', 'cheques:clear')
   settleCheque(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleChequeDto, @CurrentUser() u: AuthUser) {
-    return this.cheques.settle(id, dto, u.id);
+    return this.cheques.settle(id, dto, u.id, branchScope(u));
   }
 
   @Post('treasury/cheques/:id/bounce')
   @RequirePermissions('treasury:update', 'cheques:bounce')
   bounceCheque(@Param('id', ParseUUIDPipe) id: string, @Body() dto: BounceChequeDto, @CurrentUser() u: AuthUser) {
-    return this.cheques.bounce(id, dto, u.id);
+    return this.cheques.bounce(id, dto, u.id, branchScope(u));
   }
 
   // ---- bank reconciliation --------------------------------------------
