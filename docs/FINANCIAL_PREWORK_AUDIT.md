@@ -19,4 +19,4 @@ Created before any source change on branch `feature/complete-financial-managemen
 - Existing accounting engine in `packages/accounting-engine` is reused; no replacement engine will be created.
 - No destructive migration, seed reset, production connection, or direct edit of posted financial documents.
 - Existing currency (`EGP`) and VAT defaults remain unchanged.
-- Module-by-module findings and the implementation log are recorded in `FINANCIAL_DEVELOPMENT_REPORT.md` and `FINANCIAL_MODULES_STATUS.md`.
+- Module-by-module findings and the implementation log are recorded in `archive/FINANCIAL_DEVELOPMENT_REPORT.md` and `archive/FINANCIAL_MODULES_STATUS.md`.

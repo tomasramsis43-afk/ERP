@@ -25,6 +25,6 @@ export async function POST(req: Request) {
     );
   }
   if (!res.ok) return NextResponse.json({ message: 'Invalid email or password' }, { status: res.status === 429 ? 429 : 401 });
-  storeTokens((await res.json()) as TokenPair);
+  await storeTokens((await res.json()) as TokenPair);
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { AuthUser } from '../../common/decorators/auth.decorators';
@@ -201,7 +201,7 @@ export class AuthService {
   private async issueTokens(userId: string, email: string, client: ClientInfo): Promise<TokenPair> {
     const accessToken = await this.jwt.signAsync(
       { sub: userId, email },
-      { secret: this.env.jwtAccessSecret, expiresIn: this.env.jwtAccessTtl },
+      { secret: this.env.jwtAccessSecret, expiresIn: this.env.jwtAccessTtl as JwtSignOptions['expiresIn'] },
     );
     const refreshToken = randomBytes(48).toString('base64url');
     await this.prisma.refreshToken.create({

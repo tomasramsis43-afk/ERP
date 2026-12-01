@@ -219,7 +219,7 @@ npx prisma migrate diff --exit-code --from-migrations 0041_strict_branch_isolati
 | فرع العمل | `feature/erp-complete-audit-and-repair` |
 | تصنيف الكيانات | `docs/BRANCH-ISOLATION-CLASSIFICATION.md` |
 | تقرير العزل (هذا الملف) | `docs/BRANCH-ISOLATION-REPORT-AR.md` |
-| تقرير الإنجاز النهائي (العربي) | `ERP-FINAL-REPORT-AR.md` |
+| تقرير الإنجاز النهائي (العربي) | `archive/ERP-FINAL-REPORT-AR.md` |
 
 ---
 
