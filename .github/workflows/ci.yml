@@ -84,10 +84,13 @@ jobs:
       - name: Backup and restore round trip
         run: |
           # The client tools must not be newer than the server (PostgreSQL 16).
+          # Downloads from external hosts can fail transiently, so retry before giving up.
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*" >&2; sleep $((i * 5)); done; return 1; }
           sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          retry sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client-16 > /dev/null
+          retry sudo apt-get update -qq
+          retry sudo apt-get install -y --no-install-recommends postgresql-client-16 > /dev/null
           export PATH=/usr/lib/postgresql/16/bin:$PATH
           pg_dump --version
           infrastructure/scripts/backup.sh /tmp/backups
