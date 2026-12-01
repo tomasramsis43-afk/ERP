@@ -47,7 +47,10 @@ export class InventoryService {
     const result = await this.prisma.$transaction(async (tx) => {
       if (key) {
         const existing = await tx.stockTransfer.findUnique({ where: { idempotencyKey: key }, include: { lines: true } });
-        if (existing) return { transfer: existing, created: false };
+        if (existing) {
+          if (branch && existing.branchId !== branch) throw new BadRequestException('Transfer not found');
+          return { transfer: existing, created: false };
+        }
       }
       const [from, to] = await Promise.all([
         tx.warehouse.findUnique({ where: { id: dto.fromWarehouseId } }),
