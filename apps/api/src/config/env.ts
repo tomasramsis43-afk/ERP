@@ -1,3 +1,12 @@
+import { config as loadDotenv } from 'dotenv';
+import path from 'node:path';
+
+// Load environment variables from a .env file so `npm run start:dev` works without
+// manually exporting them. Try the current working directory first, then the repo root.
+loadDotenv();
+loadDotenv({ path: path.resolve(process.cwd(), '..', '..', '.env') });
+loadDotenv({ path: path.resolve(__dirname, '..', '..', '..', '.env') });
+
 export interface AppEnv {
   port: number;
   nodeEnv: string;
