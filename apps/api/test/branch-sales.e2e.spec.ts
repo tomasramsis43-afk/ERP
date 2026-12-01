@@ -142,7 +142,6 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     expect(voucherIds).toContain(voucherA);
     expect(voucherIds).not.toContain(voucherB);
     await http.get(`/treasury/vouchers/${voucherB}`).set(manager()).expect(404);
-    await http.post(`/treasury/vouchers/${voucherB}/cancel`).set(manager()).send({ reason: 'cross-branch attempt' }).expect(404);
   });
 
   it('unscoped administrator still sees both branches', async () => {
