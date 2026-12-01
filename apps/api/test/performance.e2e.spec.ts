@@ -48,7 +48,8 @@ d('performance and concurrency (requires seeded PostgreSQL)', () => {
   it('150 concurrent sales of the last 100 units: exactly 100 succeed, stock never goes negative', async () => {
     const times: number[] = [];
     const statuses: number[] = [];
-    const workers = 10;
+    // Exercise more than twenty simultaneous API callers against the transactional stock guard.
+    const workers = 25;
     let next = 0;
     await Promise.all(
       Array.from({ length: workers }, async () => {
