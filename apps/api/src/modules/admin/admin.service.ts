@@ -51,6 +51,19 @@ export class AdminService {
       // The approval thresholds are a control: they change only through the audited approval-policy endpoint.
       if (item.key.startsWith('approval.')) throw new BadRequestException('Approval settings are changed through PUT /treasury/approval-policy');
     }
+    // Flags are strict booleans (the VAT switch is compared with === true, so the text "true" would silently
+    // switch it off) and the VAT rate must be a fraction between 0 and 1.
+    items = items.map((item) => {
+      let value = item.value;
+      if (item.key.endsWith('.enabled') && (value === 'true' || value === 'false')) value = value === 'true';
+      if (item.key === 'vat.rate') {
+        const rate = Number(value);
+        if (value === '' || value === null || !Number.isFinite(rate) || rate < 0 || rate > 1) {
+          throw new BadRequestException('vat.rate must be a number between 0 and 1');
+        }
+      }
+      return { key: item.key, value };
+    });
     // Settings are per organization. The tenant middleware also scopes reads, but the upsert
     // selector has to name the composite key explicitly.
     const organizationId = await this.prisma.tenantId();
@@ -221,7 +234,12 @@ export class AdminService {
       entity: 'Role',
       entityId: id,
       oldData: { permissionCodes: existing.permissions.length },
-      newData: { permissionCodes: dto.permissionCodes?.length ?? existing.permissions.length },
+      newData: {
+        permissionCodes: dto.permissionCodes?.length ?? existing.permissions.length,
+        // Who got which right is the point of auditing a role change, not just how many rights there are now.
+        added: (dto.permissionCodes ?? []).filter((c) => !current.permissions.includes(c)),
+        removed: dto.permissionCodes ? current.permissions.filter((c) => !dto.permissionCodes!.includes(c)) : [],
+      },
     });
     await this.cache.invalidate(CACHE_NAMESPACES.admin);
     return this.listRoles().then((rows) => rows.find((r) => r.id === id));

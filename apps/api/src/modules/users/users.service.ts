@@ -198,6 +198,9 @@ export class UsersService {
     if (dto.fullName !== undefined) data.fullName = dto.fullName;
     if (dto.locale !== undefined) data.locale = dto.locale;
     if (dto.branchId !== undefined) {
+      if (dto.branchId === null && branchScope(actor)) {
+        throw new ForbiddenException('Only an all-branches administrator can remove a user from their branch');
+      }
       if (dto.branchId !== null && branchScope(actor) && dto.branchId !== branchScope(actor)) {
         throw new ForbiddenException('Cannot move a user to another branch');
       }

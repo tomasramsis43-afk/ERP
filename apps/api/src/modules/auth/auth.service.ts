@@ -113,7 +113,9 @@ export class AuthService {
     const user = await this.withoutTenant(() => this.prisma.user.findUnique({ where: { id: stored.userId } }));
     if (!user || !user.isActive) throw new UnauthorizedException('Invalid refresh token');
 
-    await this.prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+    // Claim the token atomically: of two concurrent refreshes with the same token only one may succeed.
+    const claimed = await this.prisma.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (claimed.count !== 1) throw new UnauthorizedException('Invalid refresh token');
     return this.issueTokens(user.id, user.email, client);
   }
 
