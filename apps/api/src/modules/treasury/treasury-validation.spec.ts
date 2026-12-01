@@ -21,10 +21,11 @@ describe('cheque validation and posting safety', () => {
 
   it('refuses incoming cheques for inactive customers', async () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       cheque: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
       customer: { findUnique: jest.fn().mockResolvedValue({ isActive: false }) },
     };
-    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) };
+    const prisma = { tenantId: jest.fn().mockResolvedValue('org-1'), $transaction: jest.fn(async (cb: any) => cb(tx)) };
     await expect(
       cheques(prisma).receive(
         { idempotencyKey: 'key-12345678', chequeNumber: '1', bankName: 'Bank', receivedDate: '2026-02-01', dueDate: '2026-03-01', amount: '100.00', customerId: 'c1' } as any,
