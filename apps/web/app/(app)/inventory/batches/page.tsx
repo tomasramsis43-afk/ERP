@@ -39,11 +39,11 @@ export default function BatchesPage() {
   const name = (a: { nameAr: string; nameEn: string }) => (lang === 'ar' ? a.nameAr : a.nameEn);
 
   // Expiring soon (30 days) for the banner
-  const expiringSoon = useApi<Layer[]>(`inventory/batches${queryString({ pageSize: 100, expiringWithinDays: '30', ...(warehouseId ? { warehouseId } : {}) })}`);
+  const expiringSoon = usePaged<Layer>(`inventory/batches${queryString({ pageSize: 100, expiringWithinDays: '30', ...(warehouseId ? { warehouseId } : {}) })}`);
   // Low stock for reorder suggestions
   const lowStock = useApi<LowRow[]>(`reports/inventory/low-stock${warehouseId ? `?warehouseId=${warehouseId}` : ''}`);
-  const products = useApi<Product[]>('products?pageSize=500');
-  const suppliers = useApi<Supplier[]>('suppliers?pageSize=200');
+  const products = usePaged<Product>('products?pageSize=100');
+  const suppliers = usePaged<Supplier>('suppliers?pageSize=100');
 
   const [poOpen, setPoOpen] = useState(false);
   const [poSupplier, setPoSupplier] = useState('');
@@ -54,7 +54,7 @@ export default function BatchesPage() {
 
   function openPo() {
     const rows = (lowStock.data ?? []).map((r) => {
-      const p = (products.data ?? []).find((x) => x.id === r.productId);
+      const p = (products.data?.items ?? []).find((x) => x.id === r.productId);
       return { productId: r.productId, code: r.code, name: lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr, qty: r.shortfall || r.reorderLevel || '1', price: p?.purchasePrice ?? '0' };
     });
     setPoLines(rows);
@@ -82,7 +82,7 @@ export default function BatchesPage() {
     finally { setPoBusy(false); }
   }
 
-  const expiringCount = (expiringSoon.data ?? []).length;
+  const expiringCount = expiringSoon.data?.total ?? 0;
 
   return (
     <>
@@ -170,7 +170,7 @@ export default function BatchesPage() {
                 <Field label={tr('المورد', 'Supplier')}>
                   <Select value={poSupplier} onChange={(e) => setPoSupplier(e.target.value)}>
                     <option value="">{tr('اختر…', 'Choose…')}</option>
-                    {(suppliers.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.code} · {lang === 'ar' ? s.nameAr : s.nameEn}</option>)}
+                    {(suppliers.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.code} · {lang === 'ar' ? s.nameAr : s.nameEn}</option>)}
                   </Select>
                 </Field>
                 <Field label={tr('المخزن', 'Warehouse')}>

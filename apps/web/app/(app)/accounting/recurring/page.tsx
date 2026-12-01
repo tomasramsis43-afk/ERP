@@ -80,16 +80,31 @@ export default function RecurringJournalsPage() {
     }
   }
 
+  async function runDue() {
+    setError(null);
+    try {
+      const res = await post<{ id: string; entryId?: string; error?: string }[]>('accounting/recurring/run-due', {});
+      const failed = res.filter((r) => r.error);
+      if (res.length === 0) toast.success(tr('لا توجد قوالب مستحقة الآن', 'No templates are due'));
+      else if (failed.length === 0) toast.success(tr(`تم ترحيل ${res.length} قيد`, `${res.length} entries posted`));
+      else setError(tr(`تم ترحيل ${res.length - failed.length} وفشل ${failed.length}: ${failed[0].error}`, `${res.length - failed.length} posted, ${failed.length} failed: ${failed[0].error}`));
+      templates.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <>
       <PageHeader
         title={tr('القيود الدورية', 'Recurring journals')}
         sub={tr('قوالب قيود متوازنة تُرحّل تلقائيًا حسب الجدول الزمني', 'Balanced templates posted automatically on schedule')}
       >
+        <Button variant="ghost" icon="refresh" onClick={runDue}>{tr('تشغيل المستحق', 'Run due now')}</Button>
         <Button icon="plus" onClick={() => setOpen(true)}>{tr('قالب جديد', 'New template')}</Button>
       </PageHeader>
       <Card>
-        <ErrorNote error={templates.error} />
+        <ErrorNote error={error || templates.error} />
         <DataTable<Template>
           rows={templates.data ?? []}
           rowKey={(r) => r.id}
