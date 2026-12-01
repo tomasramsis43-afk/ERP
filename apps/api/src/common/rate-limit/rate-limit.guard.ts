@@ -49,14 +49,23 @@ abstract class BaseRateLimitGuard implements CanActivate {
 
   protected skipped(context: ExecutionContext): boolean {
     if (context.getType() !== 'http') return true;
+    // Defensive: Reflector may not be injected when this guard is registered as APP_GUARD
+    // before the module graph fully initializes. Never let rate limiting crash a request.
+    if (!this.reflector) return true;
     return Boolean(this.reflector.getAllAndOverride<boolean>(SKIP_RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]));
   }
 
   protected specOf(context: ExecutionContext): TierSpec {
+    // Defensive: same reflector guard as skipped().
+    if (!this.reflector) {
+      const handler = context.getHandler();
+      return { tier: 'default', name: `${context.getClass().name}.${handler ? handler.name : 'unknown'}` };
+    }
     const decorated = this.reflector.getAllAndOverride<TierSpec | undefined>(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]);
     if (decorated) return decorated;
     // Default tier: user limits are per route (as before tiers existed), so one chatty screen cannot starve another.
-    return { tier: 'default', name: `${context.getClass().name}.${context.getHandler().name}` };
+    const handler = context.getHandler();
+    return { tier: 'default', name: `${context.getClass().name}.${handler ? handler.name : 'unknown'}` };
   }
 
   protected reject(res: Response, req: Req, tier: string, scope: string, retryAfterMs: number): never {
