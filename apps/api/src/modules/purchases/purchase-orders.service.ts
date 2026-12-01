@@ -72,7 +72,6 @@ export class PurchaseOrdersService {
     const organizationId = await this.prisma.tenantId();
     const branchId = this.prisma.branchId();
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT o."id" FROM "PurchaseOrder" o JOIN "Warehouse" w ON w."id" = o."warehouseId" WHERE o."id" = ${id} AND (${organizationId}::text IS NULL OR (o."organizationId" = ${organizationId} AND w."organizationId" = ${organizationId})) AND (${branchId}::text IS NULL OR w."branchId" = ${branchId}) FOR UPDATE OF o`;
-    if (rows.length === 0) throw new NotFoundException('Purchase Order not found');
   }
 
   /** Ordered / received / remaining per product (base units). Received comes only from POSTED purchase invoices. */
