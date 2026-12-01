@@ -75,6 +75,7 @@ model Branch {
   stockTransfers    StockTransfer[]
   approvalRequests  ApprovalRequest[]
   auditLogs         AuditLog[]
+  cheques           Cheque[]
   id        String   @id @default(uuid())
   code      String   @unique
   nameAr    String
@@ -1300,9 +1301,12 @@ model Cheque {
   createdAt          DateTime        @default(now())
 
   financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
+  branch           Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId         String?
 
   @@index([direction, status, dueDate])
   @@index([partyType, partyId])
+  @@index([branchId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
