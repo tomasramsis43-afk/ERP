@@ -216,6 +216,8 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     const other = await http.get('/treasury/cheques?pageSize=100').set(managerB()).expect(200);
     expect(other.body.items.map((x: { id: string }) => x.id)).not.toContain(chequeA);
     await http.post('/treasury/cheques/incoming').set(managerB()).send({ idempotencyKey: chequeAKey, chequeNumber: 'CROSS-REPLAY', bankName: 'Test Bank', receivedDate: today, dueDate: today, amount: '10', customerId }).expect(404);
+    await http.post(`/treasury/cheques/${chequeA}/settle`).set(managerB()).send({ date: today, financialAccountId: bankB }).expect(404);
+    await http.post(`/treasury/cheques/${chequeA}/bounce`).set(managerB()).send({ date: today, reason: 'Cross-branch attempt' }).expect(404);
   });
 
   it('prevents cross-branch cheque settlement, bounce, and bank selection', async () => {
