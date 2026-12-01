@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SalesDocKind } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, reverseLines, roundMoney } from '@erp/accounting-engine';
-import { AuthUser } from '../../common/decorators/auth.decorators';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PageParams } from '../../common/utils/pagination';
 import { VatService } from '../../common/utils/vat.service';
 import { assertOwnRep, repScope } from '../../common/rep-scope';
@@ -101,6 +101,9 @@ export class SalesService {
 
       const warehouse = await tx.warehouse.findUnique({ where: { id: dto.warehouseId } });
       if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+      // A branch user may only sell from a warehouse in their branch.
+      const branch = branchScope(user);
+      if (branch && warehouse.branchId !== branch) throw new BadRequestException('Warehouse not found or inactive');
 
       const custodyGl = await this.repCustodyAccount(tx, dto, warehouse, user);
       let cashGlOverride = custodyGl;
@@ -151,6 +154,8 @@ export class SalesService {
       const invoice = await tx.salesInvoice.create({
         data: {
           kind,
+          // The warehouse is the source of truth, including when a central administrator creates the invoice.
+          branchId: warehouse.branchId,
           customerId: customer?.id,
           warehouseId: warehouse.id,
           financialAccountId,
@@ -269,6 +274,7 @@ export class SalesService {
     const invoice = await this.prisma.$transaction(async (tx) => {
       const inv = await tx.salesInvoice.findUnique({ where: { id } });
       if (!inv) throw new NotFoundException('Invoice not found');
+      await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
       if (inv.status !== 'POSTED') throw new ConflictException('Document is already cancelled');
       if (inv.kind === 'SALE') {
         const returns = await tx.salesInvoice.count({ where: { originalInvoiceId: id, status: 'POSTED' } });
@@ -330,7 +336,9 @@ export class SalesService {
   async list(p: PageParams, f: { kind?: SalesDocKind; customerId?: string; status?: string; from?: string; to?: string; representativeId?: string }, user: AuthUser) {
     const scope = await repScope(this.prisma, user);
     if (scope.restricted) f = { ...f, representativeId: scope.repId };
+    const branch = branchScope(user);
     const where: Prisma.SalesInvoiceWhereInput = {
+      ...(branch ? { warehouse: { branchId: branch } } : {}),
       ...(f.kind ? { kind: f.kind } : {}),
       ...(f.customerId ? { customerId: f.customerId } : {}),
       ...(f.representativeId ? { representativeId: f.representativeId } : {}),
@@ -355,8 +363,21 @@ export class SalesService {
   async get(id: string, user: AuthUser) {
     const inv = await this.prisma.salesInvoice.findUnique({ where: { id }, include: INCLUDE });
     if (!inv) throw new NotFoundException('Invoice not found');
+    await this.assertInvoiceInBranch(this.prisma, inv.warehouseId, user);
     assertOwnRep(await repScope(this.prisma, user), inv.representativeId);
     return inv;
+  }
+
+  /** Branch users receive a 404 for another branch's invoice, including direct-ID reads and cancellations. */
+  private async assertInvoiceInBranch(
+    db: Pick<Prisma.TransactionClient, 'warehouse'>,
+    warehouseId: string,
+    user: AuthUser,
+  ): Promise<void> {
+    const branch = branchScope(user);
+    if (!branch) return;
+    const warehouse = await db.warehouse.findUnique({ where: { id: warehouseId }, select: { branchId: true } });
+    if (!warehouse || warehouse.branchId !== branch) throw new NotFoundException('Invoice not found');
   }
 
   // ---- internals ------------------------------------------------------
