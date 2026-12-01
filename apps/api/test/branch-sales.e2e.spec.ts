@@ -34,6 +34,8 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
   let invoiceB: string;
   let purchaseA: string;
   let purchaseB: string;
+  let purchaseOrderA: string;
+  let purchaseOrderB: string;
   let supplierId: string;
   const admin = () => ({ Authorization: `Bearer ${adminToken}` });
   const manager = () => ({ Authorization: `Bearer ${managerToken}` });
@@ -78,8 +80,11 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     managerToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
 
     const emailB = `mgrb-${s}@example.com`;
-    await http.post('/users').set(admin()).send({ email: emailB, fullName: 'Branch B Manager', password, roleCodes: ['ACCOUNTANT', 'HR'], branchId: branchB }).expect(201);
+    await http.post('/users').set(admin()).send({ email: emailB, fullName: 'Branch B Manager', password, roleCodes: ['ACCOUNTANT', 'HR', 'PURCHASING_MANAGER'], branchId: branchB }).expect(201);
     managerBToken = (await http.post('/auth/login').send({ email: emailB, password }).expect(200)).body.accessToken;
+
+    purchaseOrderA = (await http.post('/purchases/orders').set(manager()).send({ orderDate: today, supplierId, warehouseId: whA, lines: [{ productId, quantity: '10', unitPrice: '10' }] }).expect(201)).body.id;
+    purchaseOrderB = (await http.post('/purchases/orders').set(managerB()).send({ orderDate: today, supplierId, warehouseId: whB, lines: [{ productId, quantity: '10', unitPrice: '10' }] }).expect(201)).body.id;
 
     accountA = (await http.post('/financial-accounts').set(manager()).send({ code: `CA-${s}`, kind: 'CASHBOX', nameAr: 'خزنة أ', nameEn: 'Cash A', openingBalance: '1000' }).expect(201)).body.id;
     accountB = (await http.post('/financial-accounts').set(managerB()).send({ code: `CB-${s}`, kind: 'CASHBOX', nameAr: 'خزنة ب', nameEn: 'Cash B', openingBalance: '1000' }).expect(201)).body.id;
@@ -157,6 +162,16 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     expect(voucherIds).toContain(voucherA);
     expect(voucherIds).not.toContain(voucherB);
     await http.get(`/treasury/vouchers/${voucherB}`).set(manager()).expect(404);
+  });
+
+  it('purchase orders are isolated by their warehouse branch', async () => {
+    const orders = await http.get('/purchases/orders?pageSize=100').set(manager()).expect(200);
+    const ids = orders.body.items.map((x: { id: string }) => x.id);
+    expect(ids).toContain(purchaseOrderA);
+    expect(ids).not.toContain(purchaseOrderB);
+    await http.get(`/purchases/orders/${purchaseOrderB}`).set(manager()).expect(404);
+    await http.post('/purchases/orders').set(manager()).send({ orderDate: today, supplierId, warehouseId: whB, lines: [{ productId, quantity: '1', unitPrice: '10' }] }).expect(404);
+    await http.post(`/purchases/orders/${purchaseOrderB}/cancel`).set(manager()).send({ reason: 'cross-branch attempt' }).expect(404);
   });
 
   it('HR employees, attendance, leave, advances and dashboard are branch-isolated', async () => {
