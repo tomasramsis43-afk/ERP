@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
-import { AuthUser } from '../../common/decorators/auth.decorators';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -25,7 +25,7 @@ export class PurchaseOrdersService {
       this.prisma.warehouse.findUnique({ where: { id: dto.warehouseId } }),
       this.prisma.supplier.findUnique({ where: { id: dto.supplierId } }),
     ]);
-    if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+    if (!warehouse || !warehouse.isActive || (branchScope(user) && warehouse.branchId !== branchScope(user))) throw new NotFoundException('Warehouse not found or inactive');
     if (!supplier || !supplier.isActive) throw new BadRequestException('Supplier not found or inactive');
     const orderDate = toDate(dto.orderDate);
     const expectedDate = dto.expectedDate ? toDate(dto.expectedDate) : null;
@@ -49,7 +49,7 @@ export class PurchaseOrdersService {
       });
     });
     await this.audit.record({ userId: user.id, action: 'CREATE_PURCHASE_ORDER', entity: 'PurchaseOrder', entityId: order.id, newData: { number: order.number, subtotal: order.subtotal.toString() } });
-    return this.get(order.id);
+    return this.get(order.id, user);
   }
 
   async cancel(id: string, reason: string, user: AuthUser) {
@@ -57,11 +57,12 @@ export class PurchaseOrdersService {
       await this.lock(tx, id);
       const order = await tx.purchaseOrder.findUnique({ where: { id } });
       if (!order) throw new NotFoundException('Purchase order not found');
+      await this.assertOrderInBranch(tx, order.warehouseId, user);
       if (order.status !== 'OPEN') throw new ConflictException('Only an order with no receipts can be cancelled');
       await tx.purchaseOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelReason: reason } });
     });
     await this.audit.record({ userId: user.id, action: 'CANCEL_PURCHASE_ORDER', entity: 'PurchaseOrder', entityId: id, reason });
-    return this.get(id);
+    return this.get(id, user);
   }
 
   /** Row lock so two concurrent receipts cannot both pass the remaining-quantity check. */
@@ -97,17 +98,17 @@ export class PurchaseOrdersService {
     if (status !== order.status) await tx.purchaseOrder.update({ where: { id: orderId }, data: { status } });
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const order = await this.prisma.purchaseOrder.findUnique({
       where: { id },
       include: {
         supplier: { select: { code: true, nameAr: true } },
-        warehouse: { select: { code: true, nameAr: true, nameEn: true } },
+        warehouse: { select: { code: true, nameAr: true, nameEn: true, branchId: true } },
         lines: { include: { product: { select: { code: true, nameAr: true, nameEn: true } } } },
         invoices: { select: { id: true, number: true, invoiceDate: true, status: true, total: true }, orderBy: { number: 'asc' } },
       },
     });
-    if (!order) throw new NotFoundException('Purchase order not found');
+    if (!order || (branchScope(user) && order.warehouse.branchId !== branchScope(user))) throw new NotFoundException('Purchase order not found');
     const q = await this.quantities(this.prisma, id);
     return {
       ...order,
@@ -115,15 +116,17 @@ export class PurchaseOrdersService {
     };
   }
 
-  async list(p: PageParams, f: { supplierId?: string; status?: string }) {
+  async list(p: PageParams, f: { supplierId?: string; status?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where: Prisma.PurchaseOrderWhereInput = {
+      ...(branch ? { warehouse: { branchId: branch } } : {}),
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(['OPEN', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'].includes(f.status ?? '') ? { status: f.status as never } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.purchaseOrder.findMany({
         where,
-        include: { supplier: { select: { code: true, nameAr: true } }, warehouse: { select: { code: true, nameAr: true, nameEn: true } }, _count: { select: { lines: true } } },
+        include: { supplier: { select: { code: true, nameAr: true } }, warehouse: { select: { code: true, nameAr: true, nameEn: true, branchId: true } }, _count: { select: { lines: true } } },
         orderBy: { number: 'desc' },
         skip: p.skip,
         take: p.pageSize,
@@ -131,5 +134,12 @@ export class PurchaseOrdersService {
       this.prisma.purchaseOrder.count({ where }),
     ]);
     return { items, total, page: p.page, pageSize: p.pageSize };
+  }
+
+  private async assertOrderInBranch(db: Pick<Tx, 'warehouse'> | PrismaService, warehouseId: string, user: AuthUser): Promise<void> {
+    const branch = branchScope(user);
+    if (!branch) return;
+    const warehouse = await db.warehouse.findUnique({ where: { id: warehouseId }, select: { branchId: true } });
+    if (!warehouse || warehouse.branchId !== branch) throw new NotFoundException('Purchase order not found');
   }
 }
