@@ -18,14 +18,14 @@ export class PurchasesController {
 
   @Get('orders')
   @RequirePermissions('purchases:view')
-  listOrders(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('supplierId') supplierId?: string, @Query('status') status?: string) {
-    return this.orders.list(parsePage(page, pageSize), { supplierId, status });
+  listOrders(@CurrentUser() user: AuthUser, @Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('supplierId') supplierId?: string, @Query('status') status?: string) {
+    return this.orders.list(parsePage(page, pageSize), { supplierId, status }, user);
   }
 
   @Get('orders/:id')
   @RequirePermissions('purchases:view')
-  getOrder(@Param('id', ParseUUIDPipe) id: string) {
-    return this.orders.get(id);
+  getOrder(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.orders.get(id, user);
   }
 
   @Post('orders')
