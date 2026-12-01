@@ -69,6 +69,16 @@ export class ResourceScopeGuard implements CanActivate {
         return this.prisma.user.findUnique({ where: { id }, select: { id: true } });
       case 'Voucher':
         return this.prisma.voucher.findUnique({ where: { id }, select: { id: true } });
+      case 'SalesInvoice':
+        return this.prisma.salesInvoice.findUnique({ where: { id }, select: { id: true } });
+      case 'PurchaseInvoice':
+        return this.prisma.purchaseInvoice.findUnique({ where: { id }, select: { id: true } });
+      case 'StockMovement':
+        return this.prisma.stockMovement.findUnique({ where: { id }, select: { id: true } });
+      case 'StockTransfer':
+        return this.prisma.stockTransfer.findUnique({ where: { id }, select: { id: true } });
+      case 'ApprovalRequest':
+        return this.prisma.approvalRequest.findUnique({ where: { id }, select: { id: true } });
     }
   }
 }

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { PrismaService, upsertCreateArgs } from './prisma.service';
 
 /** Tenant scoping rewrites findUnique to findFirst; composite selectors must be flattened. */
@@ -44,20 +45,19 @@ describe('PrismaService tenant query rewriting', () => {
 describe('PrismaService branch scoping', () => {
   const service = new PrismaService();
 
-  it('confines documents to the warehouses of the actor branch', () => {
-    expect(service['branchWhere']('SalesInvoice', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
-    expect(service['branchWhere']('StockMovement', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
+  it('confines documents to their own branch (direct branchId)', () => {
+    expect(service['branchWhere']('SalesInvoice', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('PurchaseInvoice', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('StockMovement', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('Voucher', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('StockTransfer', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('ApprovalRequest', 'b1')).toEqual({ branchId: 'b1' });
+    expect(service['branchWhere']('AuditLog', 'b1')).toEqual({ branchId: 'b1' });
   });
 
   it('scopes warehouses and branches directly', () => {
     expect(service['branchWhere']('Warehouse', 'b1')).toEqual({ branchId: 'b1' });
     expect(service['branchWhere']('Branch', 'b1')).toEqual({ id: 'b1' });
-  });
-
-  it('matches either side of a stock transfer', () => {
-    expect(service['branchWhere']('StockTransfer', 'b1')).toEqual({
-      OR: [{ from: { branchId: 'b1' } }, { to: { branchId: 'b1' } }],
-    });
   });
 
   it('scopes treasury, ledger and HR records to the actor branch', () => {
@@ -70,9 +70,6 @@ describe('PrismaService branch scoping', () => {
   it('inherits the branch through parent relations', () => {
     expect(service['branchWhere']('JournalLine', 'b1')).toEqual({ entry: { branchId: 'b1' } });
     expect(service['branchWhere']('Cheque', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
-    expect(service['branchWhere']('Voucher', 'b1')).toEqual({
-      OR: [{ financialAccount: { branchId: 'b1' } }, { toFinancialAccount: { branchId: 'b1' } }],
-    });
     expect(service['branchWhere']('PayrollLine', 'b1')).toEqual({ run: { branchId: 'b1' } });
     expect(service['branchWhere']('Attendance', 'b1')).toEqual({ employee: { branchId: 'b1' } });
     expect(service['branchWhere']('CommissionEntry', 'b1')).toEqual({
@@ -115,5 +112,27 @@ describe('PrismaService branch scoping', () => {
     const ids = new Set<string>();
     service['collectWarehouseIds']('SalesInvoice', { warehouse: { connect: { id: 'w9' } } }, ids);
     expect([...ids]).toEqual(['w9']);
+  });
+
+  it('stamps the actor branch on newly branch-owned operational documents', () => {
+    for (const model of ['SalesInvoice', 'PurchaseInvoice', 'Voucher', 'StockMovement', 'StockTransfer', 'ApprovalRequest', 'AuditLog']) {
+      const row: Record<string, unknown> = {};
+      service['stampBranchCreate'](row, model, 'b1');
+      expect(row.branchId).toBe('b1');
+    }
+  });
+
+  it('rejects a write that assigns a record to another branch', async () => {
+    await expect(service['assertBranchWrites']('SalesInvoice', { branchId: 'b2' }, 'b1', 'o1')).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('allows a write that keeps the record in the actor branch', async () => {
+    await expect(service['assertBranchWrites']('SalesInvoice', { branchId: 'b1' }, 'b1', 'o1')).resolves.toBeUndefined();
+  });
+
+  it('allows a write with no explicit branchId (stamped from context)', async () => {
+    await expect(service['assertBranchWrites']('SalesInvoice', {}, 'b1', 'o1')).resolves.toBeUndefined();
   });
 });

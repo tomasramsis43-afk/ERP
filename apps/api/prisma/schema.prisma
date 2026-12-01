@@ -68,6 +68,13 @@ model Branch {
   journalEntries    JournalEntry[]
   payrollRuns       PayrollRun[]
   employees         Employee[]
+  salesInvoices     SalesInvoice[]
+  purchaseInvoices  PurchaseInvoice[]
+  vouchers          Voucher[]
+  stockMovements    StockMovement[]
+  stockTransfers    StockTransfer[]
+  approvalRequests  ApprovalRequest[]
+  auditLogs         AuditLog[]
   id        String   @id @default(uuid())
   code      String   @unique
   nameAr    String
@@ -163,7 +170,10 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([createdAt])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }
 
 // ---------------------------------------------------------------
@@ -723,7 +733,10 @@ model StockMovement {
   @@index([warehouseId, movementDate, productId])
   @@index([source, sourceId])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }
 
 enum TransferStatus {
@@ -762,7 +775,10 @@ model StockTransfer {
   approvedBy User?             @relation("StockTransferApprovedBy", fields: [approvedById], references: [id])
   lines     StockTransferLine[]
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
   @@index([status])
 }
 
@@ -1021,7 +1037,10 @@ model SalesInvoice {
   @@index([originalInvoiceId])
   @@index([etaUuid])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }
 
 model SalesInvoiceLine {
@@ -1093,7 +1112,10 @@ model PurchaseInvoice {
   @@index([invoiceDate])
   @@index([etaUuid])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }
 
 model PurchaseInvoiceLine {
@@ -1239,7 +1261,10 @@ model Voucher {
   @@index([organizationId, voucherDate])
   @@index([vehicleId, voucherDate])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }
 
 enum ChequeDirection {
@@ -2076,5 +2101,8 @@ model ApprovalRequest {
 
   @@index([status, requestedAt])
   organizationId String? @default(dbgenerated("default_org_id()"))
+  branchId       String?
+  branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
+  @@index([branchId])
 }

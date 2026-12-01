@@ -4,11 +4,16 @@ export const SCOPE_RESOURCE_KEY = 'scopeResource';
 
 /** Prisma models whose `:id` routes must be checked against the caller's tenant/branch scope. */
 export type ScopeResourceModel =
+  | 'ApprovalRequest'
   | 'Branch'
   | 'Employee'
   | 'FinancialAccount'
   | 'JournalEntry'
   | 'PayrollRun'
+  | 'PurchaseInvoice'
+  | 'SalesInvoice'
+  | 'StockMovement'
+  | 'StockTransfer'
   | 'User'
   | 'Voucher';
 
