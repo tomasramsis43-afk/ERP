@@ -87,7 +87,13 @@ export class AdvancesService {
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (existing) return existing;
+        if (existing) {
+          if (branch) {
+            const employee = await this.prisma.employee.findUnique({ where: { id: existing.employeeId }, select: { branchId: true } });
+            if (!employee || employee.branchId !== branch) throw new NotFoundException('Advance not found');
+          }
+          return existing;
+        }
       }
       throw e;
     }
