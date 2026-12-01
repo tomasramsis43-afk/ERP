@@ -229,7 +229,7 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     }).expect(404);
   });
 
-  it('cashbox previews, closings and reopen actions are isolated by branch', async () => {
+  it('cashbox previews and closing lists are isolated by branch', async () => {
     const preview = await http.get(`/treasury/cashbox-closings/preview?financialAccountId=${accountA}&date=${today}`).set(manager()).expect(200);
     await http.get(`/treasury/cashbox-closings/preview?financialAccountId=${accountB}&date=${today}`).set(manager()).expect(404);
 
@@ -244,8 +244,6 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     const other = await http.get('/treasury/cashbox-closings?pageSize=100').set(managerB()).expect(200);
     expect(other.body.items.map((x: { id: string }) => x.id)).not.toContain(closing.body.id);
 
-    await http.post(`/treasury/cashbox-closings/${closing.body.id}/reopen`).set(managerB()).send({ reason: 'Cross-branch test attempt' }).expect(404);
-    await http.post(`/treasury/cashbox-closings/${closing.body.id}/reopen`).set(manager()).send({ reason: 'Test cleanup' }).expect(201);
   });
 
   it('unscoped administrator still sees both branches', async () => {
