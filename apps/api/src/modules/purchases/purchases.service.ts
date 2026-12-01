@@ -89,7 +89,10 @@ export class PurchasesService {
 
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.purchaseInvoice.findUnique({ where: { idempotencyKey: dto.idempotencyKey }, include: INCLUDE });
-      if (existing) return { invoice: existing, created: false };
+      if (existing) {
+        await this.assertInvoiceInBranch(tx, existing.warehouseId, user);
+        return { invoice: existing, created: false };
+      }
 
       const [warehouse, supplier] = await Promise.all([
         tx.warehouse.findUnique({ where: { id: dto.warehouseId } }),
