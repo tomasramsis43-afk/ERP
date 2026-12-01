@@ -27,9 +27,11 @@ export class FinancialAccountsService {
   }
 
   /** Kinds (CASHBOX/BANK) of the given accounts, in the same order; unknown ids yield undefined. */
-  async kindsOf(ids: ReadonlyArray<string | undefined>): Promise<Array<string | undefined>> {
+  async kindsOf(ids: ReadonlyArray<string | undefined>, actor?: AuthUser): Promise<Array<string | undefined>> {
     const wanted = ids.filter((x): x is string => Boolean(x));
-    const rows = wanted.length ? await this.prisma.financialAccount.findMany({ where: { id: { in: wanted } }, select: { id: true, kind: true } }) : [];
+    const branch = actor ? branchScope(actor) : null;
+    const rows = wanted.length ? await this.prisma.financialAccount.findMany({ where: { id: { in: wanted }, ...(branch ? { branchId: branch } : {}) }, select: { id: true, kind: true } }) : [];
+    if (branch && rows.length !== new Set(wanted).size) throw new NotFoundException('Financial account not found');
     const byId = new Map(rows.map((r) => [r.id, r.kind as string]));
     return ids.map((id) => (id ? byId.get(id) : undefined));
   }
