@@ -32,4 +32,28 @@ describe('createRefreshDeduplicator', () => {
     const r3 = await dedup('t1', async () => `v${++n}`);
     expect([r1, r2, r3]).toEqual(['v1', 'v2', 'v3']);
   });
+
+  it('reuses a successful result for ttlMs so late callers do not refresh again', async () => {
+    const dedup = createRefreshDeduplicator<string>({ ttlMs: 1000 });
+    let n = 0;
+    const first = await dedup('t1', async () => `v${++n}`);
+    const late = await dedup('t1', async () => `v${++n}`);
+    expect([first, late, n]).toEqual(['v1', 'v1', 1]);
+  });
+
+  it('never caches a failed refresh and expires cached results', async () => {
+    jest.useFakeTimers();
+    try {
+      const dedup = createRefreshDeduplicator<string>({ ttlMs: 1000 });
+      let n = 0;
+      expect(await dedup('bad', async () => { n++; return null; })).toBeNull();
+      expect(await dedup('bad', async () => { n++; return 'ok'; })).toBe('ok');
+      expect(n).toBe(2);
+      jest.advanceTimersByTime(1500);
+      expect(await dedup('bad', async () => { n++; return 'new'; })).toBe('new');
+      expect(n).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

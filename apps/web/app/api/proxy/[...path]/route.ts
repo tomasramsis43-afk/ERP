@@ -5,7 +5,8 @@ import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 
-const dedupRefresh = createRefreshDeduplicator<TokenPair>();
+// 30s: covers parallel requests that carried the old cookie when the refresh completed.
+const dedupRefresh = createRefreshDeduplicator<TokenPair>({ ttlMs: 30_000 });
 
 /** Passes the visitor's address on, so the API's per-IP limits and audit log do not see one shared server address. */
 // Kept in a constant on purpose: the route audit script treats string literals passed to get() as API paths.

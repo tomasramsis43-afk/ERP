@@ -27,7 +27,8 @@ async function bootstrap(): Promise<void> {
   // Assign the request id before guards so even auth failures carry it in the error response.
   app.use((req: Request & { requestId?: string }, res: Response, next: NextFunction) => {
     const incoming = req.headers['x-request-id'];
-    req.requestId = typeof incoming === 'string' && incoming.trim() ? incoming.trim() : randomUUID();
+    // Only short, log-safe ids are echoed; anything else gets a fresh UUID.
+    req.requestId = typeof incoming === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(incoming.trim()) ? incoming.trim() : randomUUID();
     res.setHeader('x-request-id', req.requestId);
     next();
   });

@@ -36,6 +36,8 @@ export class AuthService {
   /** Failed-login state is persisted so restarts and multiple instances share it. */
   private static readonly MAX_ATTEMPTS = 5;
   private static readonly LOCKOUT_MS = 15 * 60 * 1000;
+  /** A refresh token revoked this recently is a parallel request that lost the rotation race, not theft. */
+  private static readonly REUSE_GRACE_MS = 10_000;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -106,6 +108,10 @@ export class AuthService {
     if (!stored) throw new UnauthorizedException('Invalid refresh token');
     // Reuse of a revoked token indicates theft: revoke the entire token family for that user.
     if (stored.revokedAt) {
+      // Inside the grace window only this request is rejected; the sessions the winner just issued stay valid.
+      if (Date.now() - stored.revokedAt.getTime() <= AuthService.REUSE_GRACE_MS) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
       await this.prisma.refreshToken.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: new Date() } });
       throw new UnauthorizedException('Refresh token reuse detected; all sessions revoked');
     }
