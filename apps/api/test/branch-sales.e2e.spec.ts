@@ -218,6 +218,25 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     await http.post('/treasury/cheques/incoming').set(managerB()).send({ idempotencyKey: chequeAKey, chequeNumber: 'CROSS-REPLAY', bankName: 'Test Bank', receivedDate: today, dueDate: today, amount: '10', customerId }).expect(404);
   });
 
+  it('prevents cross-branch cheque settlement, bounce, and bank selection', async () => {
+    await http.post(`/treasury/cheques/${chequeA}/settle`).set(managerB()).send({ date: today, financialAccountId: bankB }).expect(404);
+    await http.post(`/treasury/cheques/${chequeA}/bounce`).set(managerB()).send({ date: today, reason: 'cross-branch attempt' }).expect(404);
+
+    // A branch-A cheque cannot be settled into branch B's bank account.
+    await http.post(`/treasury/cheques/${chequeA}/settle`).set(manager()).send({ date: today, financialAccountId: bankB }).expect(404);
+
+    // Nor can a branch-A user issue a cheque against branch B's bank account.
+    await http.post('/treasury/cheques/outgoing').set(manager()).send({
+      idempotencyKey: `cross-bank-${randomUUID()}`,
+      chequeNumber: 'CROSS-BANK',
+      supplierId,
+      financialAccountId: bankB,
+      issueDate: today,
+      dueDate: today,
+      amount: '10',
+    }).expect(404);
+  });
+
   it('bank reconciliation views and actions are isolated by branch', async () => {
     await http.get(`/banks/${bankA}/unreconciled?pageSize=100`).set(manager()).expect(200);
     await http.get(`/banks/${bankB}/unreconciled?pageSize=100`).set(manager()).expect(404);
