@@ -99,7 +99,14 @@ const NAV: NavGroup[] = [
   {
     ar: 'الموارد البشرية',
     en: 'HR',
-    items: [{ href: '/hr', ar: 'الموظفون والمرتبات', en: 'Employees & payroll', icon: 'user', perm: 'hr:view' }],
+    items: [
+      { href: '/hr/employees', ar: 'الموظفون', en: 'Employees', icon: 'user', perm: 'hr:view' },
+      { href: '/hr/attendance', ar: 'الحضور والانصراف', en: 'Attendance', icon: 'clock', perm: 'hr:view' },
+      { href: '/hr/leaves', ar: 'الإجازات', en: 'Leave', icon: 'calendar', perm: 'hr:view' },
+      { href: '/hr/advances', ar: 'السلف', en: 'Advances', icon: 'coins', perm: 'hr:view' },
+      { href: '/hr/payroll', ar: 'المرتبات', en: 'Payroll', icon: 'wallet', perm: 'hr:view' },
+      { href: '/hr/end-of-service', ar: 'نهاية الخدمة والمخالصة', en: 'End of service', icon: 'file', perm: 'hr:view' },
+    ],
   },
   {
     ar: 'الإدارة',
@@ -140,6 +147,12 @@ const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/accounting/budgets', ar: 'الموازنات', en: 'Budgets' },
   { prefix: '/accounting/year-end', ar: 'الإقفال السنوي', en: 'Year-end closing' },
   { prefix: '/reports', ar: 'التقارير', en: 'Reports' },
+  { prefix: '/hr/employees', ar: 'الموظفون', en: 'Employees' },
+  { prefix: '/hr/attendance', ar: 'الحضور والانصراف', en: 'Attendance' },
+  { prefix: '/hr/leaves', ar: 'الإجازات', en: 'Leave' },
+  { prefix: '/hr/advances', ar: 'السلف', en: 'Advances' },
+  { prefix: '/hr/payroll', ar: 'المرتبات', en: 'Payroll' },
+  { prefix: '/hr/end-of-service', ar: 'نهاية الخدمة والمخالصة', en: 'End of service' },
   { prefix: '/hr', ar: 'الموارد البشرية', en: 'Human resources' },
   { prefix: '/admin', ar: 'الإدارة والصلاحيات', en: 'Administration' },
   { prefix: '/branches', ar: 'الفروع', en: 'Branches' },
