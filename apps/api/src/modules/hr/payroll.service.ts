@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, roundMoney } from '@erp/accounting-engine';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { currentTenant, withOrganizationScope } from '../../database/tenant-context';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
@@ -26,7 +27,9 @@ export class PayrollService {
    * Runs the month's payroll once: Dr Salaries (net of absence) / Cr Employee Advances (recovered) / Cr Accrued Liabilities (net pay).
    * Repaying advances and posting the journal happen in one transaction with the run itself.
    */
-  async run(period: string, actorId: string) {
+  async run(period: string, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    if (typeof actor !== 'string' && branchScope(actor)) throw new ForbiddenException('Payroll must be run at organization level');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException('period must be YYYY-MM');
     const tenant = currentTenant();
     if (tenant?.branchId) throw new ForbiddenException('Payroll must be run at organization level, not from a branch-restricted session');
@@ -151,7 +154,9 @@ export class PayrollService {
   }
 
   /** Pays the month's net salaries in one voucher; voucher and run status commit atomically. */
-  async pay(id: string, dto: PayPayrollDto, actorId: string) {
+  async pay(id: string, dto: PayPayrollDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    if (typeof actor !== 'string' && branchScope(actor)) throw new ForbiddenException('Payroll payments must be made at organization level');
     const tenant = currentTenant();
     if (tenant?.branchId) throw new ForbiddenException('Payroll payments must be made at organization level');
     if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before paying payroll');
@@ -210,9 +215,10 @@ export class PayrollService {
   }
 
   /** Egyptian end-of-service gratuity preview: one month per completed year, prorated for the rest. */
-  async previewEndOfService(employeeId: string, terminationDate: string) {
+  async previewEndOfService(employeeId: string, terminationDate: string, user: AuthUser) {
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
-    if (!employee) throw new NotFoundException('Employee not found');
+    const branch = branchScope(user);
+    if (!employee || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found');
     const result = endOfServiceGratuity({
       hireDate: employee.hireDate,
       terminationDate: toDate(terminationDate),
@@ -229,7 +235,9 @@ export class PayrollService {
   }
 
   /** Terminates an employee and posts the gratuity provision: Dr expense / Cr provision. */
-  async endOfService(employeeId: string, dto: { terminationDate: string; idempotencyKey: string }, actorId: string) {
+  async endOfService(employeeId: string, dto: { terminationDate: string; idempotencyKey: string }, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branch = typeof actor === 'string' ? null : branchScope(actor);
     const tenant = currentTenant();
     if (tenant?.bypass && !tenant.organizationId) throw new ForbiddenException('Select an organization before processing end of service');
     const organizationId = tenant?.organizationId ?? null;
@@ -240,7 +248,7 @@ export class PayrollService {
       // Serialize concurrent termination requests for the same employee.
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(0, hashtext(${employeeId}))`;
       const employee = await tx.employee.findUnique({ where: { id: employeeId } });
-      if (!employee) throw new NotFoundException('Employee not found');
+      if (!employee || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found');
       const payrollPeriod = dto.terminationDate.slice(0, 7);
       const employeeOrganizationId = employee.organizationId ?? organizationId;
       await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${employeeOrganizationId}, default_org_id()) || ':' || ${payrollPeriod}))`;
@@ -318,11 +326,13 @@ export class PayrollService {
     return { employee: result.employee, entry: result.entry, amount: result.amount };
   }
 
-  async list() {
+  async list(user: AuthUser) {
+    if (branchScope(user)) throw new ForbiddenException('Payroll reports are available at organization level only');
     return this.prisma.payrollRun.findMany({ orderBy: { period: 'desc' } });
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
+    if (branchScope(user)) throw new ForbiddenException('Payroll reports are available at organization level only');
     const run = await this.prisma.payrollRun.findUnique({ where: { id }, include: { lines: { include: { employee: { select: { code: true, nameAr: true, nameEn: true } } } } } });
     if (!run) throw new NotFoundException('Payroll run not found');
     return run;

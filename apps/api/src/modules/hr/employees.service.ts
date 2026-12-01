@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PageParams } from '../../common/utils/pagination';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { AuditService } from '../audit/audit.service';
@@ -13,23 +14,28 @@ export class EmployeesService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(dto: CreateEmployeeDto, actorId: string) {
+  async create(dto: CreateEmployeeDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branchId = typeof actor === 'string' ? undefined : branchScope(actor) ?? undefined;
     const isSociallyInsured = dto.isSociallyInsured ?? true;
     const exemptionReason = dto.socialInsuranceExemptionReason?.trim() || null;
     if (!isSociallyInsured && !exemptionReason) throw new BadRequestException('A reason is required when the employee is not socially insured');
     if (await this.prisma.employee.findUnique({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
     if (dto.userId) {
-      if (!(await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true } }))) throw new BadRequestException('User not found');
+      const linkedUser = await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { id: true, branchId: true } });
+      if (!linkedUser || (branchId && linkedUser.branchId !== branchId)) throw new NotFoundException('User not found');
       if (await this.prisma.employee.findUnique({ where: { userId: dto.userId } })) throw new ConflictException('User is already linked to an employee');
     }
-    const e = await this.prisma.employee.create({ data: { ...dto, hireDate: toDate(dto.hireDate), isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason } });
+    const e = await this.prisma.employee.create({ data: { ...dto, branchId, hireDate: toDate(dto.hireDate), isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason } });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Employee', entityId: e.id, newData: { code: e.code } });
     return e;
   }
 
-  async update(id: string, dto: UpdateEmployeeDto, actorId: string) {
+  async update(id: string, dto: UpdateEmployeeDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
     const existing = await this.prisma.employee.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Employee not found');
+    if (typeof actor !== 'string') this.assertBranch(existing, actor);
+    else if (!existing) throw new NotFoundException('Employee not found');
     const isSociallyInsured = dto.isSociallyInsured ?? existing.isSociallyInsured;
     const exemptionReason = dto.socialInsuranceExemptionReason !== undefined
       ? (dto.socialInsuranceExemptionReason?.trim() || null)
@@ -50,10 +56,12 @@ export class EmployeesService {
     return e;
   }
 
-  async list(p: PageParams, q?: string) {
-    const where: Prisma.EmployeeWhereInput = q
-      ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { nameAr: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] }
-      : {};
+  async list(p: PageParams, q: string | undefined, user: AuthUser) {
+    const branch = branchScope(user);
+    const where: Prisma.EmployeeWhereInput = {
+      ...(branch ? { branchId: branch } : {}),
+      ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { nameAr: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] } : {}),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.employee.findMany({ where, orderBy: { code: 'asc' }, skip: p.skip, take: p.pageSize }),
       this.prisma.employee.count({ where }),
@@ -61,14 +69,19 @@ export class EmployeesService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const e = await this.prisma.employee.findUnique({ where: { id } });
-    if (!e) throw new NotFoundException('Employee not found');
+    this.assertBranch(e, user);
     const advances = await this.prisma.employeeAdvance.aggregate({
       where: { employeeId: id, status: 'OPEN' },
       _sum: { amount: true, repaid: true },
     });
     const outstanding = Number(advances._sum.amount ?? 0) - Number(advances._sum.repaid ?? 0);
     return { ...e, outstandingAdvances: outstanding.toFixed(2) };
+  }
+
+  private assertBranch(employee: { branchId: string | null } | null, user: AuthUser): asserts employee is { branchId: string | null } {
+    const branch = branchScope(user);
+    if (!employee || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found');
   }
 }

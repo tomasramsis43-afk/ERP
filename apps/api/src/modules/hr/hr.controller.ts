@@ -38,123 +38,123 @@ export class HrController {
   // ---- dashboard ----
   @Get('dashboard')
   @RequirePermissions('hr:view')
-  hrDashboard() {
-    return this.dashboard.summary();
+  hrDashboard(@CurrentUser() u: AuthUser) {
+    return this.dashboard.summary(u);
   }
 
   // ---- employees ----
   @Get('employees')
   @RequirePermissions('hr:view')
-  listEmployees(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
-    return this.employees.list(parsePage(page, pageSize), q?.trim() || undefined);
+  listEmployees(@CurrentUser() u: AuthUser, @Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('q') q?: string) {
+    return this.employees.list(parsePage(page, pageSize), q?.trim() || undefined, u);
   }
 
   @Get('employees/:id')
   @ScopeResource('Employee')
   @RequirePermissions('hr:view')
-  getEmployee(@Param('id', ParseUUIDPipe) id: string) {
-    return this.employees.get(id);
+  getEmployee(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.employees.get(id, u);
   }
 
   @Post('employees')
   @RequirePermissions('hr:create')
   createEmployee(@Body() dto: CreateEmployeeDto, @CurrentUser() u: AuthUser) {
-    return this.employees.create(dto, u.id);
+    return this.employees.create(dto, u);
   }
 
   @Patch('employees/:id')
   @RequirePermissions('hr:update')
   updateEmployee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEmployeeDto, @CurrentUser() u: AuthUser) {
-    return this.employees.update(id, dto, u.id);
+    return this.employees.update(id, dto, u);
   }
 
   // ---- attendance ----
   @Post('attendance')
   @RequirePermissions('hr:update')
-  record(@Body() dto: RecordAttendanceDto) {
-    return this.attendance.record(dto);
+  record(@Body() dto: RecordAttendanceDto, @CurrentUser() u: AuthUser) {
+    return this.attendance.record(dto, u);
   }
 
   @Get('attendance')
   @RequirePermissions('hr:view')
-  month(@Query('period') period: string, @Query('employeeId') employeeId?: string) {
-    return this.attendance.month(employeeId, period);
+  month(@Query('period') period: string, @CurrentUser() u: AuthUser, @Query('employeeId') employeeId?: string) {
+    return this.attendance.month(employeeId, period, u);
   }
 
   // ---- leave ----
   @Get('leaves')
   @RequirePermissions('hr:view')
-  leaves(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('employeeId') employeeId?: string, @Query('status') status?: string) {
-    return this.leave.list(parsePage(page, pageSize), { employeeId, status });
+  leaves(@CurrentUser() u: AuthUser, @Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('employeeId') employeeId?: string, @Query('status') status?: string) {
+    return this.leave.list(parsePage(page, pageSize), { employeeId, status }, u);
   }
 
   @Get('employees/:id/leave-balance')
   @RequirePermissions('hr:view')
-  balance(@Param('id', ParseUUIDPipe) id: string, @Query('year') year?: string) {
-    return this.leave.balance(id, Number(year) || new Date().getUTCFullYear());
+  balance(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Query('year') year?: string) {
+    return this.leave.balance(id, Number(year) || new Date().getUTCFullYear(), u);
   }
 
   @Post('leaves')
   @RequirePermissions('hr:create')
   requestLeave(@Body() dto: RequestLeaveDto, @CurrentUser() u: AuthUser) {
-    return this.leave.request(dto, u.id);
+    return this.leave.request(dto, u);
   }
 
   @Post('leaves/:id/decide')
   @RequirePermissions('hr:approve')
   decide(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DecideLeaveDto, @CurrentUser() u: AuthUser) {
-    return this.leave.decide(id, dto.approve, u.id);
+    return this.leave.decide(id, dto.approve, u);
   }
 
   // ---- advances ----
   @Get('advances')
   @RequirePermissions('hr:view')
-  listAdvances(@Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('employeeId') employeeId?: string, @Query('status') status?: string) {
-    return this.advances.list(parsePage(page, pageSize), { employeeId, status });
+  listAdvances(@CurrentUser() u: AuthUser, @Query('page') page?: string, @Query('pageSize') pageSize?: string, @Query('employeeId') employeeId?: string, @Query('status') status?: string) {
+    return this.advances.list(parsePage(page, pageSize), { employeeId, status }, u);
   }
 
   @Post('advances')
   @RequirePermissions('hr:approve', 'treasury:create')
   createAdvance(@Body() dto: CreateAdvanceDto, @CurrentUser() u: AuthUser) {
-    return this.advances.create(dto, u.id);
+    return this.advances.create(dto, u);
   }
 
   // ---- payroll ----
   @Get('payroll')
   @RequirePermissions('hr:view')
-  runs() {
-    return this.payroll.list();
+  runs(@CurrentUser() u: AuthUser) {
+    return this.payroll.list(u);
   }
 
   @Get('payroll/:id')
   @ScopeResource('PayrollRun')
   @RequirePermissions('hr:view')
-  run(@Param('id', ParseUUIDPipe) id: string) {
-    return this.payroll.get(id);
+  run(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.payroll.get(id, u);
   }
 
   @Post('payroll')
   @RequirePermissions('hr:approve', 'accounting:create')
   runPayroll(@Body() dto: RunPayrollDto, @CurrentUser() u: AuthUser) {
-    return this.payroll.run(dto.period, u.id);
+    return this.payroll.run(dto.period, u);
   }
 
   @Post('payroll/:id/pay')
   @RequirePermissions('hr:approve', 'treasury:create')
   pay(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PayPayrollDto, @CurrentUser() u: AuthUser) {
-    return this.payroll.pay(id, dto, u.id);
+    return this.payroll.pay(id, dto, u);
   }
 
   // ---- Egyptian end-of-service ----
   @Post('employees/:id/end-of-service/preview')
   @RequirePermissions('hr:view')
-  previewEndOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServicePreviewDto) {
-    return this.payroll.previewEndOfService(id, dto.terminationDate);
+  previewEndOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServicePreviewDto, @CurrentUser() u: AuthUser) {
+    return this.payroll.previewEndOfService(id, dto.terminationDate, u);
   }
 
   @Post('employees/:id/end-of-service')
   @RequirePermissions('hr:approve', 'accounting:create')
   endOfService(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EndOfServiceDto, @CurrentUser() u: AuthUser) {
-    return this.payroll.endOfService(id, dto, u.id);
+    return this.payroll.endOfService(id, dto, u);
   }
 }

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { AuditService } from '../audit/audit.service';
@@ -19,7 +20,9 @@ export class AdvancesService {
   ) {}
 
   /** Pays and registers an employee advance atomically with its voucher and journal entry. */
-  async create(dto: CreateAdvanceDto, actorId: string) {
+  async create(dto: CreateAdvanceDto, actor: AuthUser | string) {
+    const actorId = typeof actor === 'string' ? actor : actor.id;
+    const branch = typeof actor === 'string' ? null : branchScope(actor);
     const amount = roundMoney(dto.amount);
     const monthly = roundMoney(dto.monthlyDeduction);
     if (amount.lte(0) || monthly.lte(0)) throw new BadRequestException('Amounts must be greater than zero');
@@ -34,10 +37,20 @@ export class AdvancesService {
     try {
       result = await this.prisma.$transaction(async (tx) => {
         const prior = await tx.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (prior) return { advance: prior, voucher: null, voucherCreated: false, created: false };
+        if (prior) {
+          if (branch) {
+            const priorEmployee = await tx.employee.findUnique({ where: { id: prior.employeeId }, select: { branchId: true } });
+            if (!priorEmployee || priorEmployee.branchId !== branch) throw new NotFoundException('Advance not found');
+          }
+          return { advance: prior, voucher: null, voucherCreated: false, created: false };
+        }
 
         const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
-        if (!employee || !employee.isActive) throw new NotFoundException('Employee not found or inactive');
+        if (!employee || !employee.isActive || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found or inactive');
+        if (branch) {
+          const account = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId }, select: { branchId: true } });
+          if (!account || account.branchId !== branch) throw new NotFoundException('Financial account not found');
+        }
         const acc = await this.accounts.resolve(['EMPLOYEE_ADVANCES'], tx);
         const voucherResult = await this.vouchers.createWithinTransaction(
           tx,
@@ -74,7 +87,13 @@ export class AdvancesService {
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.employeeAdvance.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (existing) return existing;
+        if (existing) {
+          if (branch) {
+            const employee = await this.prisma.employee.findUnique({ where: { id: existing.employeeId }, select: { branchId: true } });
+            if (!employee || employee.branchId !== branch) throw new NotFoundException('Advance not found');
+          }
+          return existing;
+        }
       }
       throw e;
     }
@@ -94,8 +113,10 @@ export class AdvancesService {
     return result.advance;
   }
 
-  async list(p: PageParams, f: { employeeId?: string; status?: string }) {
+  async list(p: PageParams, f: { employeeId?: string; status?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where = {
+      ...(branch ? { employee: { branchId: branch } } : {}),
       ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(f.status === 'OPEN' || f.status === 'SETTLED' ? { status: f.status } : {}),
     } satisfies Prisma.EmployeeAdvanceWhereInput;

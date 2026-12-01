@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
 
@@ -26,7 +27,9 @@ export interface HrDashboardSummary {
 export class HrDashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async summary(): Promise<HrDashboardSummary> {
+  async summary(user: AuthUser): Promise<HrDashboardSummary> {
+    const branch = branchScope(user);
+    const employeeWhere = branch ? { branchId: branch } : {};
     const asOf = new Date().toISOString().slice(0, 10);
     const period = asOf.slice(0, 7);
     const today = toDate(asOf);
@@ -34,22 +37,22 @@ export class HrDashboardService {
     const in30 = new Date(today.getTime() + 30 * 86_400_000);
 
     const [total, active, newThisMonth, onLeave, absent, pendingLeave, openAdvances, run, terminations] = await Promise.all([
-      this.prisma.employee.count(),
-      this.prisma.employee.count({ where: { isActive: true } }),
-      this.prisma.employee.count({ where: { hireDate: { gte: monthStart, lte: today } } }),
+      this.prisma.employee.count({ where: employeeWhere }),
+      this.prisma.employee.count({ where: { ...employeeWhere, isActive: true } }),
+      this.prisma.employee.count({ where: { ...employeeWhere, hireDate: { gte: monthStart, lte: today } } }),
       this.prisma.leaveRequest.findMany({
-        where: { status: 'APPROVED', fromDate: { lte: today }, toDate: { gte: today }, employee: { isActive: true } },
+        where: { status: 'APPROVED', fromDate: { lte: today }, toDate: { gte: today }, employee: { ...employeeWhere, isActive: true } },
         select: { employeeId: true },
         distinct: ['employeeId'],
       }),
-      this.prisma.attendance.count({ where: { date: today, status: 'ABSENT', employee: { isActive: true } } }),
-      this.prisma.leaveRequest.count({ where: { status: 'PENDING' } }),
-      this.prisma.employeeAdvance.count({ where: { status: 'OPEN' } }),
-      this.prisma.payrollRun.findFirst({
+      this.prisma.attendance.count({ where: { date: today, status: 'ABSENT', employee: { ...employeeWhere, isActive: true } } }),
+      this.prisma.leaveRequest.count({ where: { status: 'PENDING', employee: employeeWhere } }),
+      this.prisma.employeeAdvance.count({ where: { status: 'OPEN', employee: employeeWhere } }),
+      branch ? Promise.resolve(null) : this.prisma.payrollRun.findFirst({
         where: { period },
         select: { status: true, totalNet: true, _count: { select: { lines: true } } },
       }),
-      this.prisma.employee.count({ where: { isActive: true, terminationDate: { gte: today, lte: in30 } } }),
+      this.prisma.employee.count({ where: { ...employeeWhere, isActive: true, terminationDate: { gte: today, lte: in30 } } }),
     ]);
 
     const lines = run?._count.lines ?? 0;
