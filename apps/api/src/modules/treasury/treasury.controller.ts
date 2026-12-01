@@ -111,7 +111,7 @@ export class TreasuryController {
   @Post('treasury/vouchers')
   @RequirePermissions('treasury:create', 'treasury:post')
   async createVoucher(@Body() dto: CreateVoucherDto, @CurrentUser() u: AuthUser) {
-    assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId]), u.permissions);
+    assertCanPostToBanks(await this.accounts.kindsOf([dto.financialAccountId, dto.toFinancialAccountId], u), u.permissions);
     // Maker-checker: a payment or transfer at or above the threshold is held until a different approver releases it.
     if (voucherNeedsApproval(dto.type, dto.amount, await this.policy.voucherThreshold())) {
       return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u.id) };
