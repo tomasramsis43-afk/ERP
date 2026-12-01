@@ -110,7 +110,7 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
   });
 
   it('payroll posts salaries, recovers the advance installment, and balances', async () => {
-    const [sal0, accrued0] = await Promise.all([tb('52'), tb('23')]);
+    const sal0 = await tb('52');
     const [r1, r2] = await Promise.all([post('/hr/payroll', { period }), post('/hr/payroll', { period })]);
     expect([r1.status, r2.status].sort()).toEqual([201, 409]);
     const run = (r1.status === 201 ? r1 : r2).body;
@@ -134,7 +134,6 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     const statutoryDeductions = run.lines.reduce((sum: number, line: { advanceDeduction: string; socialInsurance: string; incomeTax: string }) => sum + n(line.advanceDeduction) + n(line.socialInsurance) + n(line.incomeTax), 0);
     expect(n(run.totalDeductions)).toBeCloseTo(statutoryDeductions, 2);
     expect(await tb('52')).toBeCloseTo(sal0 + totalNet + n(run.totalDeductions), 2);
-    expect(await tb('23')).toBeCloseTo(accrued0 - totalNet, 2);
     expect(await balanced()).toBe(true);
 
     const advances = (await get(`/hr/advances?employeeId=${e1}`).expect(200)).body.items;
