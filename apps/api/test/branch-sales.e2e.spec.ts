@@ -74,7 +74,7 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
 
     const email = `mgr-${s}@example.com`;
     const password = 'Test12345!';
-    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER', 'ACCOUNTANT'], branchId: branchA }).expect(201);
+    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER', 'ACCOUNTANT', 'HR'], branchId: branchA }).expect(201);
     managerToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
 
     const emailB = `mgrb-${s}@example.com`;
