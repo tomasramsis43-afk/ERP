@@ -131,7 +131,7 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
 
   it('financial accounts and vouchers are isolated by branch', async () => {
     const accounts = await http.get('/financial-accounts').set(manager()).expect(200);
-    const accountIds = accounts.body.items.map((x: { id: string }) => x.id);
+    const accountIds = accounts.body.map((x: { id: string }) => x.id);
     expect(accountIds).toContain(accountA);
     expect(accountIds).not.toContain(accountB);
     await http.get(`/financial-accounts/${accountB}`).set(manager()).expect(404);
