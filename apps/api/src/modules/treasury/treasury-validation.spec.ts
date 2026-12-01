@@ -52,7 +52,7 @@ describe('cheque validation and posting safety', () => {
     };
     const posting = { post: jest.fn(async (input: any) => { keys.push(input.idempotencyKey); return { entry: { id: 'entry-1' } }; }) };
     const accounts = { resolve: jest.fn().mockResolvedValue({ CHEQUES_UNDER_COLLECTION: 'gl-cuc', CHEQUES_PAYABLE: 'gl-cp', RECEIVABLES: 'gl-ar', PAYABLES: 'gl-ap' }) };
-    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) };
+    const prisma = { tenantId: jest.fn().mockResolvedValue('org-1'), $transaction: jest.fn(async (cb: any) => cb(tx)) };
     const svc = new ChequesService(prisma as any, { lock: jest.fn().mockResolvedValue({ id: 'b1', kind: 'BANK', glAccountId: 'gl-bank' }) } as any, posting as any, accounts as any, { record: jest.fn() } as any);
 
     await svc.settle('ch1', { date: '2026-02-02', financialAccountId: 'b1' } as any, 'user-1', null);
