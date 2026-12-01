@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { JournalLineInput, dec, reverseLines, roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -21,7 +22,9 @@ export class VouchersService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(dto: CreateVoucherDto, actorId: string) {
+  async create(dto: CreateVoucherDto, actor: AuthUser) {
+    const actorId = actor.id;
+    await this.assertAccountsInBranch([dto.financialAccountId, dto.toFinancialAccountId], actor);
     try {
       const result = await this.prisma.$transaction((tx) => this.createWithinTransaction(tx, dto, actorId));
       if (result.created) await this.recordCreationAudit(result.voucher, dto.type, actorId);
@@ -113,10 +116,12 @@ export class VouchersService {
     });
   }
 
-  async cancel(id: string, reason: string, actorId: string) {
+  async cancel(id: string, reason: string, actor: AuthUser) {
+    const actorId = actor.id;
+    const branch = branchScope(actor);
     const voucher = await this.prisma.$transaction(async (tx) => {
       const v = await tx.voucher.findUnique({ where: { id } });
-      if (!v) throw new NotFoundException('Voucher not found');
+      if (!v || (branch && v.branchId !== branch)) throw new NotFoundException('Voucher not found');
       if (v.status !== 'POSTED') throw new ConflictException('Voucher is already cancelled');
       await CashboxClosingService.assertDayOpen(
         tx,
@@ -169,8 +174,10 @@ export class VouchersService {
     return voucher;
   }
 
-  async list(p: PageParams, f: { type?: string; financialAccountId?: string; partyId?: string; representativeId?: string; status?: string; from?: string; to?: string }) {
+  async list(p: PageParams, f: { type?: string; financialAccountId?: string; partyId?: string; representativeId?: string; status?: string; from?: string; to?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where: Prisma.VoucherWhereInput = {
+      ...(branch ? { branchId: branch } : {}),
       ...(f.type === 'RECEIPT' || f.type === 'PAYMENT' || f.type === 'TRANSFER' ? { type: f.type } : {}),
       ...(f.financialAccountId ? { OR: [{ financialAccountId: f.financialAccountId }, { toFinancialAccountId: f.financialAccountId }] } : {}),
       ...(f.partyId ? { partyId: f.partyId } : {}),
@@ -187,10 +194,19 @@ export class VouchersService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const v = await this.prisma.voucher.findUnique({ where: { id } });
-    if (!v) throw new NotFoundException('Voucher not found');
+    const branch = branchScope(user);
+    if (!v || (branch && v.branchId !== branch)) throw new NotFoundException('Voucher not found');
     return v;
+  }
+
+  private async assertAccountsInBranch(ids: Array<string | undefined>, actor: AuthUser): Promise<void> {
+    const branch = branchScope(actor);
+    if (!branch) return;
+    const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+    const found = await this.prisma.financialAccount.findMany({ where: { id: { in: wanted }, branchId: branch }, select: { id: true } });
+    if (found.length !== wanted.length) throw new NotFoundException('Financial account not found');
   }
 
   validateShape(dto: CreateVoucherDto): void {
