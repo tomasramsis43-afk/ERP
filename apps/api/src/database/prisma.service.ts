@@ -240,6 +240,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     CommissionEntry: ['representative'],
     RepClosing: ['representative'],
     RepClosingLine: ['closing'],
+    RouteVisit: ['representative'],
     JournalLine: ['entry'],
     PayrollLine: ['run'],
     EmployeeAdvance: ['employee'],

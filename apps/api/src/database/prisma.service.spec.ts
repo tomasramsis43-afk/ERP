@@ -75,6 +75,9 @@ describe('PrismaService branch scoping', () => {
     expect(service['branchWhere']('Cheque', 'b1')).toEqual({ branchId: 'b1' });
     expect(service['branchWhere']('PayrollLine', 'b1')).toEqual({ run: { branchId: 'b1' } });
     expect(service['branchWhere']('Attendance', 'b1')).toEqual({ employee: { branchId: 'b1' } });
+    expect(service['branchWhere']('RouteVisit', 'b1')).toEqual({
+      representative: { financialAccount: { branchId: 'b1' } },
+    });
     expect(service['branchWhere']('CommissionEntry', 'b1')).toEqual({
       representative: { financialAccount: { branchId: 'b1' } },
     });

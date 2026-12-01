@@ -13,7 +13,7 @@ Single entry point for project status. Older point-in-time reports live in `docs
 
 ## Open
 1. Expo SDK upgrade plus a real-device test pass (camera, SQLite crash safety, Arabic PDF, RTL, sync).
-2. Dashboard/report queries that bypass the Prisma middleware were not re-checked for branch isolation; pre-0032 rows without a branch need manual assignment.
+2. Branch isolation: the dashboard and ledger/inventory raw-SQL queries were re-read (2026-12-01) and apply the branch predicate; route visits were found unscoped and now inherit the branch through their representative. Still unreviewed: other report services' use of org-wide master data and opening balances. Pre-0032 rows without a branch need manual assignment.
 3. ETA, WhatsApp, OCR and e-commerce integrations need real sandbox/platform approval.
 4. Placeholder app id `com.erpfield.app`; no push notifications.
 5. Rotate any GitHub token that was ever pasted into a chat or environment.
