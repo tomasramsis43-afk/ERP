@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
-import { PurchaseOrdersService } from './purchase-orders.service';
-import { SalesOrdersService } from '../../sales/sales-orders.service';
+import { PurchaseOrdersService } from '../purchases/purchase-orders.service';
+import { SalesOrdersService } from '../sales/sales-orders.service';
 
 describe('tenant and branch scoped order row locks', () => {
   it('locks only a purchase order whose warehouse belongs to the current tenant and branch', async () => {
