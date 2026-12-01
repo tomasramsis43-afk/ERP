@@ -296,21 +296,43 @@ function roleText(code: string, tr: (a: string, e: string) => string): string {
   return v ? tr(v[0], v[1]) : code;
 }
 
-interface SearchRow {
+interface PartyHit {
   id: string;
   code: string;
   nameAr: string;
   nameEn?: string | null;
 }
+interface InvoiceHit {
+  id: string;
+  number: number;
+  kind: string;
+  status: string;
+  customer?: { code: string; nameAr: string } | null;
+  supplier?: { code: string; nameAr: string } | null;
+}
+interface SearchResponse {
+  customers: PartyHit[];
+  suppliers: PartyHit[];
+  products: PartyHit[];
+  salesInvoices: InvoiceHit[];
+  purchaseInvoices: InvoiceHit[];
+}
+interface SearchRow {
+  id: string;
+  code: string;
+  label: string;
+  href: string;
+}
 
 function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { tr, lang } = useApp();
+  const router = useRouter();
   const [q, setQ] = useState('');
-  const debounced = useDebounced(q, 300);
+  const debounced = useDebounced(q, 300).trim();
   const inputRef = useRef<HTMLInputElement>(null);
-  const customers = useApi<{ items: SearchRow[] }>(open && debounced ? `customers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
-  const products = useApi<{ items: SearchRow[] }>(open && debounced ? `products?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
-  const suppliers = useApi<{ items: SearchRow[] }>(open && debounced ? `suppliers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
+  // One request: the API only searches the groups this user may view.
+  const ready = open && debounced.length >= 2;
+  const result = useApi<SearchResponse>(ready ? `search?q=${encodeURIComponent(debounced)}&limit=5` : null);
 
   useEffect(() => {
     if (open) {
@@ -328,12 +350,34 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
   }, [open, onClose]);
 
   if (!open) return null;
-  const groups: { title: string; rows: SearchRow[]; href: (r: SearchRow) => string }[] = [
-    { title: tr('العملاء', 'Customers'), rows: customers.data?.items ?? [], href: (r) => `/customers?id=${r.id}` },
-    { title: tr('الموردون', 'Suppliers'), rows: suppliers.data?.items ?? [], href: (r) => `/suppliers?id=${r.id}` },
-    { title: tr('الأصناف', 'Products'), rows: products.data?.items ?? [], href: (r) => `/products?id=${r.id}` },
+  const name = (r: PartyHit) => (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr);
+  const party = (r: PartyHit, base: string): SearchRow => ({ id: r.id, code: r.code, label: name(r), href: `${base}?id=${r.id}` });
+  const invoice = (r: InvoiceHit, base: string): SearchRow => {
+    const who = r.customer ?? r.supplier;
+    const kind = r.kind === 'RETURN' ? tr('مرتجع', 'Return') : '';
+    const cancelled = r.status === 'CANCELLED' ? tr('ملغاة', 'Cancelled') : '';
+    const extra = [kind, cancelled].filter(Boolean).join(' · ');
+    return { id: r.id, code: `#${r.number}`, label: [who?.nameAr, extra].filter(Boolean).join(' · ') || tr('فاتورة', 'Invoice'), href: `${base}?id=${r.id}` };
+  };
+  const d = result.data;
+  const groups: { title: string; rows: SearchRow[] }[] = [
+    { title: tr('العملاء', 'Customers'), rows: (d?.customers ?? []).map((r) => party(r, '/customers')) },
+    { title: tr('الموردون', 'Suppliers'), rows: (d?.suppliers ?? []).map((r) => party(r, '/suppliers')) },
+    { title: tr('الأصناف', 'Products'), rows: (d?.products ?? []).map((r) => party(r, '/products')) },
+    { title: tr('فواتير البيع', 'Sales invoices'), rows: (d?.salesInvoices ?? []).map((r) => invoice(r, '/sales')) },
+    { title: tr('فواتير الشراء', 'Purchase invoices'), rows: (d?.purchaseInvoices ?? []).map((r) => invoice(r, '/purchases')) },
   ];
   const none = groups.every((g) => g.rows.length === 0);
+
+  // A <Link> to the page you are already on only changes the query string, which the page reads once on mount,
+  // so in that case do a full navigation to make the deep link take effect.
+  function go(e: React.MouseEvent, href: string) {
+    onClose();
+    if (window.location.pathname === href.split('?')[0]) {
+      e.preventDefault();
+      window.location.assign(href);
+    }
+  }
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -345,14 +389,28 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
               ref={inputRef}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder={tr('ابحث عن عميل، مورد، أو صنف…', 'Search customers, suppliers, products…')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const first = groups.find((g) => g.rows.length)?.rows[0];
+                  if (first) {
+                    onClose();
+                    router.push(first.href);
+                  }
+                }
+              }}
+              placeholder={tr('عميل، مورد، صنف، باركود، أو رقم فاتورة…', 'Customer, supplier, product, barcode or invoice no…')}
+              aria-label={tr('بحث', 'Search')}
               style={{ border: 0, outline: 0, background: 'transparent', color: 'var(--text)', fontSize: 15, width: '100%' }}
             />
-            <button className="icon-btn" onClick={onClose}><Icon name="close" size={15} /></button>
+            <button className="icon-btn" onClick={onClose} aria-label={tr('إغلاق', 'Close')}><Icon name="close" size={15} /></button>
           </div>
           <div style={{ maxHeight: 420, overflowY: 'auto', padding: 8 }}>
-            {!debounced ? (
-              <div className="empty" style={{ padding: 28 }}>{tr('اكتب للبحث في كل بياناتك', 'Type to search across your data')}</div>
+            {debounced.length < 2 ? (
+              <div className="empty" style={{ padding: 28 }}>{tr('اكتب حرفين على الأقل للبحث', 'Type at least 2 characters to search')}</div>
+            ) : result.error ? (
+              <div className="empty" style={{ padding: 28 }}>{result.error}</div>
+            ) : result.loading && !d ? (
+              <div className="empty" style={{ padding: 28 }}>{tr('جارٍ البحث…', 'Searching…')}</div>
             ) : none ? (
               <div className="empty" style={{ padding: 28 }}>{tr('لا نتائج', 'No results')}</div>
             ) : (
@@ -361,9 +419,9 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
                   <div key={g.title}>
                     <div className="nav-group-title" style={{ color: 'var(--sub)', padding: '8px 10px 4px' }}>{g.title}</div>
                     {g.rows.map((r) => (
-                      <Link key={r.id} href={g.href(r)} className="nav-item" style={{ color: 'var(--text)' }} onClick={onClose}>
+                      <Link key={`${g.title}:${r.id}`} href={r.href} className="nav-item" style={{ color: 'var(--text)' }} onClick={(e) => go(e, r.href)}>
                         <span className="tree-code">{r.code}</span>
-                        <span>{lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr}</span>
+                        <span>{r.label}</span>
                         <Icon name="chevron-end" size={14} style={{ marginInlineStart: 'auto', opacity: .5 }} />
                       </Link>
                     ))}
