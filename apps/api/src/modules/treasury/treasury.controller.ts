@@ -46,40 +46,40 @@ export class TreasuryController {
 
   @Get('financial-accounts')
   @RequirePermissions('treasury:view')
-  listAccounts() {
-    return this.accounts.list();
+  listAccounts(@CurrentUser() u: AuthUser) {
+    return this.accounts.list(u);
   }
 
   @Get('financial-accounts/:id')
   @ScopeResource('FinancialAccount')
   @RequirePermissions('treasury:view')
-  getAccount(@Param('id', ParseUUIDPipe) id: string) {
-    return this.accounts.get(id);
+  getAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
+    return this.accounts.get(id, u);
   }
 
   @Get('financial-accounts/:id/statement')
   @RequirePermissions('treasury:view')
-  accountStatement(@Param('id', ParseUUIDPipe) id: string, @Query('from') from?: string, @Query('to') to?: string) {
-    return this.accounts.statement(id, { from, to });
+  accountStatement(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.accounts.statement(id, { from, to }, u);
   }
 
   @Post('financial-accounts')
   @RequirePermissions('treasury:create', 'treasury:post')
   createAccount(@Body() dto: CreateFinancialAccountDto, @CurrentUser() u: AuthUser) {
-    return this.accounts.create(dto, u.id);
+    return this.accounts.create(dto, u);
   }
 
   @Patch('financial-accounts/:id')
   @RequirePermissions('treasury:update')
   updateAccount(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFinancialAccountDto, @CurrentUser() u: AuthUser) {
-    return this.accounts.update(id, dto, u.id);
+    return this.accounts.update(id, dto, u);
   }
 
   /** Deletes a settled account with no movements; otherwise deactivates it. */
   @Delete('financial-accounts/:id')
   @RequirePermissions('treasury:delete')
   removeAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) {
-    return this.accounts.remove(id, u.id);
+    return this.accounts.remove(id, u);
   }
 
   // ---- vouchers --------------------------------------------------------
