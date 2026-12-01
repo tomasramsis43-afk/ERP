@@ -96,15 +96,16 @@ export class TreasuryController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.vouchers.list(parsePage(page, pageSize), { type, financialAccountId, partyId, representativeId, status, from, to });
+    return this.vouchers.list(parsePage(page, pageSize), { type, financialAccountId, partyId, representativeId, status, from, to }, user);
   }
 
   @Get('treasury/vouchers/:id')
   @ScopeResource('Voucher')
   @RequirePermissions('treasury:view')
-  getVoucher(@Param('id', ParseUUIDPipe) id: string) {
-    return this.vouchers.get(id);
+  getVoucher(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.vouchers.get(id, user);
   }
 
   @Post('treasury/vouchers')
@@ -115,13 +116,13 @@ export class TreasuryController {
     if (voucherNeedsApproval(dto.type, dto.amount, await this.policy.voucherThreshold())) {
       return { pendingApproval: true, request: await this.approvals.submitVoucher(dto, u.id) };
     }
-    return this.vouchers.create(dto, u.id);
+    return this.vouchers.create(dto, u);
   }
 
   @Post('treasury/vouchers/:id/cancel')
   @RequirePermissions('treasury:cancel', 'treasury:reverse')
   cancelVoucher(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelVoucherDto, @CurrentUser() u: AuthUser) {
-    return this.vouchers.cancel(id, dto.reason, u.id);
+    return this.vouchers.cancel(id, dto.reason, u);
   }
 
   // ---- approvals (maker-checker) ---------------------------------------
