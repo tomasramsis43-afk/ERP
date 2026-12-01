@@ -328,7 +328,6 @@ model JournalLine {
   @@index([entryId])
   @@index([accountId])
   @@index([partyType, partyId])
-  @@index([branchId])
   @@index([organizationId, partyType, partyId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
@@ -1027,8 +1026,6 @@ model SalesInvoice {
   customer  Customer?  @relation(fields: [customerId], references: [id])
   warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
   financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
-  branch           Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  branchId         String?
   salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
   creditOverride CreditOverride?
   lines     SalesInvoiceLine[]
@@ -1304,9 +1301,12 @@ model Cheque {
   createdAt          DateTime        @default(now())
 
   financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id])
+  branch           Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  branchId         String?
 
   @@index([direction, status, dueDate])
   @@index([partyType, partyId])
+  @@index([branchId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
 }
