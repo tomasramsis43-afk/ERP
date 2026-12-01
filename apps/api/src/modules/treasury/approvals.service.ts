@@ -54,7 +54,10 @@ export class ApprovalsService {
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const again = await this.prisma.approvalRequest.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (again) return again;
+        if (again) {
+          if (branch && again.branchId !== branch) throw new NotFoundException('Approval request not found');
+          return again;
+        }
       }
       throw e;
     }
