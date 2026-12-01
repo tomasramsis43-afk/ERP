@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, PurchaseDocKind } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, reverseLines, roundMoney } from '@erp/accounting-engine';
-import { AuthUser } from '../../common/decorators/auth.decorators';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PageParams } from '../../common/utils/pagination';
 import { VatService } from '../../common/utils/vat.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -96,6 +96,8 @@ export class PurchasesService {
         tx.supplier.findUnique({ where: { id: dto.supplierId } }),
       ]);
       if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+      const branch = branchScope(user);
+      if (branch && warehouse.branchId !== branch) throw new NotFoundException('Warehouse not found or inactive');
       if (!supplier || !supplier.isActive) throw new BadRequestException('Supplier not found or inactive');
 
       let cashGlOverride: string | undefined;
@@ -110,7 +112,7 @@ export class PurchasesService {
       const validWhIds = new Set([warehouse.id]);
       const extraWhIds = [...new Set(dto.lines.map((l) => l.warehouseId).filter((id): id is string => !!id && !validWhIds.has(id)))];
       if (extraWhIds.length > 0) {
-        const whs = await tx.warehouse.findMany({ where: { id: { in: extraWhIds }, isActive: true }, select: { id: true } });
+        const whs = await tx.warehouse.findMany({ where: { id: { in: extraWhIds }, isActive: true, ...(branch ? { branchId: branch } : {}) }, select: { id: true } });
         for (const w of whs) validWhIds.add(w.id);
         for (const id of extraWhIds) {
           if (!validWhIds.has(id)) throw new BadRequestException('Line warehouse not found or inactive');
@@ -271,6 +273,7 @@ export class PurchasesService {
     const invoice = await this.prisma.$transaction(async (tx) => {
       const inv = await tx.purchaseInvoice.findUnique({ where: { id } });
       if (!inv) throw new NotFoundException('Invoice not found');
+      await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
       if (inv.status !== 'POSTED') throw new ConflictException('Document is already cancelled');
       const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
       // Reversing a purchase takes the goods back out; this fails if they were already sold.
@@ -326,8 +329,10 @@ export class PurchasesService {
     return invoice;
   }
 
-  async list(p: PageParams, f: { kind?: PurchaseDocKind; supplierId?: string; status?: string; from?: string; to?: string }) {
+  async list(p: PageParams, f: { kind?: PurchaseDocKind; supplierId?: string; status?: string; from?: string; to?: string }, user: AuthUser) {
+    const branch = branchScope(user);
     const where: Prisma.PurchaseInvoiceWhereInput = {
+      ...(branch ? { warehouse: { branchId: branch } } : {}),
       ...(f.kind ? { kind: f.kind } : {}),
       ...(f.supplierId ? { supplierId: f.supplierId } : {}),
       ...(f.status === 'POSTED' || f.status === 'CANCELLED' ? { status: f.status } : {}),
@@ -348,10 +353,18 @@ export class PurchasesService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const inv = await this.prisma.purchaseInvoice.findUnique({ where: { id }, include: INCLUDE });
     if (!inv) throw new NotFoundException('Invoice not found');
+    await this.assertInvoiceInBranch(this.prisma, inv.warehouseId, user);
     return inv;
+  }
+
+  private async assertInvoiceInBranch(db: Pick<Prisma.TransactionClient, 'warehouse'> | PrismaService, warehouseId: string, user: AuthUser): Promise<void> {
+    const branch = branchScope(user);
+    if (!branch) return;
+    const warehouse = await db.warehouse.findUnique({ where: { id: warehouseId }, select: { branchId: true } });
+    if (!warehouse || warehouse.branchId !== branch) throw new NotFoundException('Invoice not found');
   }
 
   /** Locks a selected cashbox and enforces the same closed-day freeze used by vouchers. */
