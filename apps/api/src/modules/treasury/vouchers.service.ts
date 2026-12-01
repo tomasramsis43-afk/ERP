@@ -27,6 +27,8 @@ export class VouchersService {
     await this.assertAccountsInBranch([dto.financialAccountId, dto.toFinancialAccountId], actor);
     try {
       const result = await this.prisma.$transaction((tx) => this.createWithinTransaction(tx, dto, actorId));
+      const branch = branchScope(actor);
+      if (branch && result.voucher.branchId !== branch) throw new NotFoundException('Voucher not found');
       if (result.created) await this.recordCreationAudit(result.voucher, dto.type, actorId);
       return result.voucher;
     } catch (e) {
