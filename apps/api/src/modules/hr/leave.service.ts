@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PageParams } from '../../common/utils/pagination';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
@@ -149,7 +150,7 @@ export class LeaveService {
     return { items, total, page: p.page, pageSize: p.pageSize };
   }
 
-  private async assertEmployeeInBranch(db: Pick<PrismaService, 'employee'> | Pick<import('@prisma/client').Prisma.TransactionClient, 'employee'>, employeeId: string, actor: AuthUser | string): Promise<void> {
+  private async assertEmployeeInBranch(db: { employee: PrismaService['employee'] }, employeeId: string, actor: AuthUser | string): Promise<void> {
     if (typeof actor === 'string') return;
     const branch = branchScope(actor);
     if (!branch) return;
