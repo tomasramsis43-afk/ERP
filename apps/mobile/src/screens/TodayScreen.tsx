@@ -415,7 +415,7 @@ function makeStyles(c: ReturnType<typeof useTheme>['c'], font: ReturnType<typeof
     bar: { width: '100%', backgroundColor: c.soft, borderTopLeftRadius: 4, borderTopRightRadius: 4, minHeight: 3 },
     barLabel: { color: c.sub, fontSize: 8, fontFamily: font.regular, marginTop: 4 },
     alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
-    cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#10231d', borderRadius: 18, paddingVertical: 15, marginTop: 14 },
+    cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#131c2b', borderRadius: 18, paddingVertical: 15, marginTop: 14 },
     ctaText: { color: '#fff', fontSize: 16, fontFamily: font.extra },
     quick: { flexDirection: 'row', gap: 8, marginTop: 8 },
     quickItem: { flex: 1, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 15, paddingVertical: 11, alignItems: 'center', gap: 5 },
