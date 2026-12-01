@@ -144,9 +144,10 @@ export class FinancialAccountsService {
   async lock(tx: Tx, id: string) {
     // Raw SQL bypasses the tenant middleware, so scope the row lock explicitly.
     const orgId = await this.prisma.tenantId();
+    const branchId = this.prisma.branchId();
     const rows = orgId
-      ? await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`
-      : await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} FOR UPDATE`;
+      ? await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} AND "organizationId" = ${orgId} AND (${branchId}::text IS NULL OR "branchId" = ${branchId}) FOR UPDATE`
+      : await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} AND (${branchId}::text IS NULL OR "branchId" = ${branchId}) FOR UPDATE`;
     if (rows.length === 0) throw new NotFoundException('Financial account not found');
     // The raw row lock checks tenant ownership; the Prisma read applies branch scoping.
     // A row may exist in another branch, so do not let findUniqueOrThrow leak a Prisma 500.
