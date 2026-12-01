@@ -29,6 +29,7 @@ describe('cheque validation and posting safety', () => {
       cheques(prisma).receive(
         { idempotencyKey: 'key-12345678', chequeNumber: '1', bankName: 'Bank', receivedDate: '2026-02-01', dueDate: '2026-03-01', amount: '100.00', customerId: 'c1' } as any,
         'user-1',
+        null,
       ),
     ).rejects.toThrow(/inactive/);
     expect(tx.cheque.create).not.toHaveBeenCalled();
@@ -54,7 +55,7 @@ describe('cheque validation and posting safety', () => {
     const svc = new ChequesService(prisma as any, { lock: jest.fn().mockResolvedValue({ id: 'b1', kind: 'BANK', glAccountId: 'gl-bank' }) } as any, posting as any, accounts as any, { record: jest.fn() } as any);
 
     await svc.settle('ch1', { date: '2026-02-02', financialAccountId: 'b1' } as any, 'user-1', null);
-    await svc.bounce('ch1', { date: '2026-02-03', reason: 'Insufficient funds' } as any, 'user-1');
+    await svc.bounce('ch1', { date: '2026-02-03', reason: 'Insufficient funds' } as any, 'user-1', null);
 
     expect(keys).toEqual(['journal:cheque-settle:ch1', 'journal:cheque-bounce:ch1']);
   });
