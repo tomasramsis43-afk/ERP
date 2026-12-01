@@ -164,6 +164,7 @@ export class StockService {
     const movement = await tx.stockMovement.create({
       data: {
         type: input.type,
+        branchId: warehouse.branchId,
         warehouseId: input.warehouseId,
         productId: input.productId,
         quantity: (input.direction === 'IN' ? qty : qty.negated()).toFixed(4),

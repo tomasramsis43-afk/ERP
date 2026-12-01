@@ -66,6 +66,7 @@ export class InventoryService {
         data: {
           fromWarehouseId: from.id,
           toWarehouseId: to.id,
+          branchId: from.branchId,
           transferDate: date,
           note: dto.note,
           idempotencyKey: key,

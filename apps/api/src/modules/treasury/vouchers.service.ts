@@ -69,6 +69,7 @@ export class VouchersService {
     const voucher = await tx.voucher.create({
       data: {
         type: dto.type,
+        branchId: from.branchId,
         voucherDate: date,
         amount: amount.toFixed(2),
         financialAccountId: from.id,
