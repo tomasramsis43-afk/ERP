@@ -104,3 +104,7 @@ infrastructure                Dockerfiles, production compose, backup scripts
 docs                          architecture decisions, accounting rules, operations
 .github/workflows             CI
 ```
+
+## License
+
+Proprietary, all rights reserved. See [LICENSE](LICENSE).
