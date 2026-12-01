@@ -16,7 +16,8 @@ services:
       - key: DATABASE_URL
         sync: false # Neon connection string (direct, not pooled), ending with ?sslmode=require&connect_timeout=30 (a sleeping free Neon database needs a longer connect timeout)
       - key: DIRECT_URL
-        sync: false # optional: direct (non-pooled) Neon URL for migrations; if unset, migrate-deploy.js derives it by removing "-pooler" from DATABASE_URL      - key: JWT_ACCESS_SECRET
+        sync: false # optional: direct (non-pooled) Neon URL for migrations; if unset, migrate-deploy.js derives it by removing "-pooler" from DATABASE_URL
+      - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
@@ -24,6 +25,8 @@ services:
         sync: false # the first administrator's email
       - key: SEED_ADMIN_PASSWORD
         sync: false # a strong password; change it after the first login
+      - key: CORS_ORIGINS
+        sync: false # https://yourdomain.com,http://localhost:3000,http://127.0.0.1:3000
 
   - type: web
     name: erp-web

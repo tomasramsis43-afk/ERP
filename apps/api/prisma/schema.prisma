@@ -1580,6 +1580,10 @@ model Employee {
   terminationDate DateTime? @db.Date
   baseSalary Decimal  @db.Decimal(18, 2)
   allowance  Decimal  @default(0) @db.Decimal(18, 2)
+  isSociallyInsured Boolean @default(true)
+  /// Registered monthly insurable wage; when null, baseSalary is used.
+  insurableWage Decimal? @db.Decimal(18, 2)
+  socialInsuranceExemptionReason String?
   isActive   Boolean  @default(true)
   userId     String?  @unique
   createdAt  DateTime @default(now())
@@ -1655,8 +1659,8 @@ model EmployeeAdvance {
 
 model PayrollRun {
   id               String        @id @default(uuid())
-  /// "YYYY-MM"; one run per month.
-  period           String        @unique
+  /// "YYYY-MM"; one company-wide payroll run per organization per month.
+  period           String
   status           PayrollStatus @default(POSTED)
   totalGross       Decimal       @db.Decimal(18, 2)
   totalDeductions  Decimal       @db.Decimal(18, 2)
@@ -1672,7 +1676,8 @@ model PayrollRun {
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
-  organizationId String? @default(dbgenerated("default_org_id()"))
+  organizationId String @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, period])
   @@index([organizationId])
 }
 
@@ -1687,6 +1692,8 @@ model PayrollLine {
   advanceDeduction Decimal @db.Decimal(18, 2)
   socialInsurance  Decimal @default(0) @db.Decimal(18, 2)
   employerSocialInsurance Decimal @default(0) @db.Decimal(18, 2)
+  insurableWage Decimal @default(0) @db.Decimal(18, 2)
+  isSociallyInsured Boolean @default(true)
   incomeTax        Decimal @default(0) @db.Decimal(18, 2)
   netPay           Decimal @db.Decimal(18, 2)
 

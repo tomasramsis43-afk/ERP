@@ -159,4 +159,36 @@ d('human resources: employees, attendance, leave, advances and payroll (requires
     const detail = (await get(`/hr/payroll/${runId}`).expect(200)).body;
     expect(detail.paymentVoucherId).toBe(first1.body.paymentVoucherId);
   });
+
+  it('end-of-service blocks outstanding advances and concurrent retries reuse one journal entry', async () => {
+    const body = { terminationDate: today, idempotencyKey: `eos-${uid()}` };
+    await post(`/hr/employees/${e1}/end-of-service`, body).expect(409); // E1 still owes part of the advance.
+    const [a, b] = await Promise.all([
+      post(`/hr/employees/${e2}/end-of-service`, body),
+      post(`/hr/employees/${e2}/end-of-service`, body),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.body.entry.id).toBe(b.body.entry.id);
+    expect(a.body.employee.isActive).toBe(false);
+    expect(a.body.employee.terminationDate.slice(0, 10)).toBe(today);
+    await post(`/hr/employees/${e2}/end-of-service`, { ...body, idempotencyKey: `eos-${uid()}` }).expect(409);
+    expect(await balanced()).toBe(true);
+  });
+
+  it('requires a documented reason for insurance exemption and clears it when reinsured', async () => {
+    const code = `EX-${uid()}`;
+    await post('/hr/employees', {
+      code, nameAr: 'موظف معفى', hireDate: '2020-01-01', baseSalary: '3000', isSociallyInsured: false,
+    }).expect(400);
+    const created = await post('/hr/employees', {
+      code, nameAr: 'موظف معفى', hireDate: '2020-01-01', baseSalary: '3000',
+      isSociallyInsured: false, socialInsuranceExemptionReason: 'وثيقة إعفاء معتمدة',
+    }).expect(201);
+    expect(created.body.isSociallyInsured).toBe(false);
+    expect(created.body.socialInsuranceExemptionReason).toBe('وثيقة إعفاء معتمدة');
+    const updated = await http.patch(`/hr/employees/${created.body.id}`).set(bearer(admin)).send({ isSociallyInsured: true }).expect(200);
+    expect(updated.body.isSociallyInsured).toBe(true);
+    expect(updated.body.socialInsuranceExemptionReason).toBeNull();
+  });
+
 });
