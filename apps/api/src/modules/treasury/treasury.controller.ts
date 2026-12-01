@@ -162,6 +162,7 @@ export class TreasuryController {
   @Get('treasury/cheques')
   @RequirePermissions('treasury:view')
   listCheques(
+    @CurrentUser() u: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('direction') direction?: 'INCOMING' | 'OUTGOING',
