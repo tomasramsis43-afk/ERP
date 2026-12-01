@@ -44,8 +44,9 @@ export class ChequesService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         // Read the unique idempotency key without the automatic branch predicate. Otherwise a
         // replay from another branch is hidden by scoping and the subsequent INSERT leaks a P2002.
+        const organizationId = await this.prisma.tenantId();
         const matches = await this.prisma.$queryRaw<{ id: string; branchId: string | null }[]>`
-          SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${key} LIMIT 1
+          SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${key} AND "organizationId" = ${organizationId} LIMIT 1
         `;
         const match = matches[0];
         if (match) {
@@ -71,9 +72,10 @@ export class ChequesService {
     const amount = roundMoney(dto.amount);
     const received = toDate(dto.receivedDate);
     this.assertDueDate(dto.dueDate, dto.receivedDate);
+    const organizationId = await this.prisma.tenantId();
     const result = await this.prisma.$transaction(async (tx) => {
       const matches = await tx.$queryRaw<{ id: string; branchId: string | null }[]>`
-        SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${dto.idempotencyKey} LIMIT 1
+        SELECT "id", "branchId" FROM "Cheque" WHERE "idempotencyKey" = ${dto.idempotencyKey} AND "organizationId" = ${organizationId} LIMIT 1
       `;
       const match = matches[0];
       if (match) {
@@ -127,6 +129,7 @@ export class ChequesService {
     const amount = roundMoney(dto.amount);
     const issued = toDate(dto.issueDate);
     this.assertDueDate(dto.dueDate, dto.issueDate);
+    const organizationId = await this.prisma.tenantId();
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.cheque.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
       if (existing) {
