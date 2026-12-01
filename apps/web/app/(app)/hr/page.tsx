@@ -93,8 +93,9 @@ function AttendanceTab() {
     setBusy(true); setFerr(null);
     try {
       const payload: Record<string, unknown> = { employeeId: form.employeeId, date: form.date, status: form.status };
-      if (form.checkIn) payload.checkIn = form.checkIn;
-      if (form.checkOut) payload.checkOut = form.checkOut;
+      // datetime-local has no zone: convert to an absolute instant so the server stores what the user meant
+      if (form.checkIn) payload.checkIn = new Date(form.checkIn).toISOString();
+      if (form.checkOut) payload.checkOut = new Date(form.checkOut).toISOString();
       if (form.note) payload.note = form.note;
       await post('hr/attendance', payload);
       toast.success(tr('تم تسجيل الحضور', 'Attendance recorded'));
@@ -115,7 +116,7 @@ function AttendanceTab() {
               {(employees.data?.items ?? []).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.nameAr}</option>)}
             </Select>
           </Field>
-          <Field label={tr('التاريخ', 'Date')} required className="col-3"><Input type="date" dir="ltr" value={form.date} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+          <Field label={tr('التاريخ', 'Date')} required className="col-3"><Input type="date" dir="ltr" value={form.date} max={today()} required onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
           <Field label={tr('الحالة', 'Status')} required className="col-3">
             <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
               <option value="PRESENT">{tr('حاضر', 'Present')}</option>

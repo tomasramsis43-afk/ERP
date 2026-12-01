@@ -19,7 +19,7 @@ export default function BudgetsPage() {
   const { tr, lang } = useApp();
   const [year, setYear] = useState(new Date().getUTCFullYear());
   const [month, setMonth] = useState(new Date().getUTCMonth() + 1);
-  const accounts = useApi<{ items: { id: string; code: string; nameAr: string; nameEn: string }[] }>('accounting/accounts?pageSize=500');
+  const accounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string }[]>('accounting/accounts');
   const variance = useApi<{ rows: VarianceRow[]; totals: { budget: string; actual: string; variance: string } }>(`accounting/budgets/variance?year=${year}&month=${month}`);
 
   return (
@@ -43,7 +43,7 @@ export default function BudgetsPage() {
         fields={[
           { name: 'year', label: tr('السنة', 'Year'), type: 'number', required: true, col: 'col-3', defaultValue: String(year) },
           { name: 'month', label: tr('الشهر (0 = سنوي)', 'Month (0 = annual)'), type: 'number', required: true, col: 'col-3', defaultValue: String(month) },
-          { name: 'accountId', label: tr('الحساب', 'Account'), type: 'select', required: true, col: 'col-6', options: (accounts.data?.items ?? []).map((a) => ({ value: a.id, label: `${a.code} · ${lang === 'ar' ? a.nameAr : a.nameEn}` })) },
+          { name: 'accountId', label: tr('الحساب', 'Account'), type: 'select', required: true, col: 'col-6', options: (accounts.data ?? []).map((a) => ({ value: a.id, label: `${a.code} · ${lang === 'ar' ? a.nameAr : a.nameEn}` })) },
           { name: 'amount', label: tr('المبلغ', 'Amount'), type: 'money', required: true, col: 'col-6' },
           { name: 'note', label: tr('ملاحظات', 'Notes'), col: 'col-6' },
         ]}
