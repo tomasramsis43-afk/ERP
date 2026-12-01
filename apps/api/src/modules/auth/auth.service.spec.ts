@@ -116,6 +116,18 @@ describe('AuthService', () => {
     await expect(service.refresh('x'.repeat(30), {})).rejects.toThrow(UnauthorizedException);
   });
 
+  it('does not revoke every session when a token was revoked a moment ago (parallel refresh race)', async () => {
+    const { service, prisma } = build(null, { id: 't', userId: 'u1', revokedAt: new Date(Date.now() - 2000), expiresAt: new Date(Date.now() + 1e6) });
+    await expect(service.refresh('x'.repeat(30), {})).rejects.toThrow(UnauthorizedException);
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('revokes all sessions when a long-revoked refresh token is replayed', async () => {
+    const { service, prisma } = build(null, { id: 't', userId: 'u1', revokedAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 1e6) });
+    await expect(service.refresh('x'.repeat(30), {})).rejects.toThrow(UnauthorizedException);
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({ where: { userId: 'u1', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+  });
+
   describe('password reset', () => {
     const original = process.env.PASSWORD_RESET_EXPOSE_TOKEN;
 
