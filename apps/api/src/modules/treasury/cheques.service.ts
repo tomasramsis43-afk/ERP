@@ -169,7 +169,7 @@ export class ChequesService {
     return result.cheque;
   }
 
-  async settle(id: string, dto: SettleChequeDto, actorId: string) {
+  async settle(id: string, dto: SettleChequeDto, actorId: string, branchId: string | null) {
     const date = toDate(dto.date);
     const cheque = await this.prisma.$transaction(async (tx) => {
       const c = await this.claim(tx, id, branchId);
@@ -217,7 +217,7 @@ export class ChequesService {
     return cheque;
   }
 
-  async bounce(id: string, dto: BounceChequeDto, actorId: string) {
+  async bounce(id: string, dto: BounceChequeDto, actorId: string, branchId: string | null) {
     const date = toDate(dto.date);
     const cheque = await this.prisma.$transaction(async (tx) => {
       const c = await this.claim(tx, id);
@@ -253,10 +253,11 @@ export class ChequesService {
   }
 
   /** Atomically takes a PENDING cheque: of two racing settle/bounce calls only one can win. */
-  private async claim(tx: Prisma.TransactionClient, id: string) {
+  private async claim(tx: Prisma.TransactionClient, id: string, branchId: string | null) {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Cheque" WHERE "id" = ${id} FOR UPDATE`;
     if (rows.length === 0) throw new NotFoundException('Cheque not found');
     const c = await tx.cheque.findUniqueOrThrow({ where: { id } });
+    if (branchId && c.branchId !== branchId) throw new NotFoundException('Cheque not found');
     if (c.status !== 'PENDING') throw new ConflictException(`Cheque is already ${c.status.toLowerCase()}`);
     return c;
   }
