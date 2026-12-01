@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { PurchaseOrdersService } from '../purchases/purchase-orders.service';
 import { SalesOrdersService } from '../sales/sales-orders.service';
 
@@ -23,7 +22,7 @@ describe('tenant and branch scoped order row locks', () => {
     expect(values).toEqual(expect.arrayContaining(['po-1', 'org-1', 'branch-1']));
   });
 
-  it('does not lock an out-of-scope purchase order', async () => {
+  it('does not acquire a lock for an out-of-scope purchase order and leaves validation to the caller', async () => {
     const queryRaw = jest.fn().mockResolvedValue([]);
     const prisma = {
       tenantId: jest.fn().mockResolvedValue('org-1'),
@@ -31,7 +30,8 @@ describe('tenant and branch scoped order row locks', () => {
     };
     const service = new PurchaseOrdersService(prisma as any, {} as any, {} as any);
 
-    await expect(service.lock({ $queryRaw: queryRaw } as any, 'po-1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.lock({ $queryRaw: queryRaw } as any, 'po-1')).resolves.toBeUndefined();
+    expect(queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('locks only a sales order whose warehouse belongs to the current tenant and branch', async () => {
@@ -54,7 +54,7 @@ describe('tenant and branch scoped order row locks', () => {
     expect(values).toEqual(expect.arrayContaining(['so-1', 'org-1', 'branch-1']));
   });
 
-  it('does not lock an out-of-scope sales order', async () => {
+  it('does not acquire a lock for an out-of-scope sales order and leaves validation to the caller', async () => {
     const queryRaw = jest.fn().mockResolvedValue([]);
     const prisma = {
       tenantId: jest.fn().mockResolvedValue('org-1'),
@@ -62,6 +62,7 @@ describe('tenant and branch scoped order row locks', () => {
     };
     const service = new SalesOrdersService(prisma as any, {} as any, {} as any);
 
-    await expect(service.lock({ $queryRaw: queryRaw } as any, 'so-1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.lock({ $queryRaw: queryRaw } as any, 'so-1')).resolves.toBeUndefined();
+    expect(queryRaw).toHaveBeenCalledTimes(1);
   });
 });
