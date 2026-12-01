@@ -220,7 +220,7 @@ export class ChequesService {
   async bounce(id: string, dto: BounceChequeDto, actorId: string, branchId: string | null) {
     const date = toDate(dto.date);
     const cheque = await this.prisma.$transaction(async (tx) => {
-      const c = await this.claim(tx, id);
+      const c = await this.claim(tx, id, branchId);
       this.assertSettlementDate(date, c.receivedDate);
       const amount = roundMoney(c.amount.toString());
       const acc = await this.accounts.resolve(['CHEQUES_UNDER_COLLECTION', 'CHEQUES_PAYABLE', 'RECEIVABLES', 'PAYABLES'], tx);
