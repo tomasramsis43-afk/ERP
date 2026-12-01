@@ -147,6 +147,7 @@ export class PurchasesService {
       const invoice = await tx.purchaseInvoice.create({
         data: {
           kind,
+          branchId: warehouse.branchId,
           supplierId: supplier.id,
           warehouseId: warehouse.id,
           financialAccountId,
