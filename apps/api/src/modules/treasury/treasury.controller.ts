@@ -87,6 +87,7 @@ export class TreasuryController {
   @Get('treasury/vouchers')
   @RequirePermissions('treasury:view')
   listVouchers(
+    @CurrentUser() user: AuthUser,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('type') type?: string,
@@ -96,7 +97,6 @@ export class TreasuryController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
-    @CurrentUser() user: AuthUser,
   ) {
     return this.vouchers.list(parsePage(page, pageSize), { type, financialAccountId, partyId, representativeId, status, from, to }, user);
   }
