@@ -67,7 +67,11 @@ export class PurchaseOrdersService {
 
   /** Row lock so two concurrent receipts cannot both pass the remaining-quantity check. */
   async lock(tx: Tx, id: string) {
-    await tx.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${id} FOR UPDATE`;
+    // Raw SQL bypasses Prisma tenant/branch middleware. Orders inherit branch ownership
+    // from their warehouse, so lock only the row visible in the current context.
+    const organizationId = await this.prisma.tenantId();
+    const branchId = this.prisma.branchId();
+    await tx.$queryRaw<{ id: string }[]>`SELECT o."id" FROM "PurchaseOrder" o JOIN "Warehouse" w ON w."id" = o."warehouseId" WHERE o."id" = ${id} AND (${organizationId}::text IS NULL OR (o."organizationId" = ${organizationId} AND w."organizationId" = ${organizationId})) AND (${branchId}::text IS NULL OR w."branchId" = ${branchId}) FOR UPDATE OF o`;
   }
 
   /** Ordered / received / remaining per product (base units). Received comes only from POSTED purchase invoices. */
