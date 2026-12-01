@@ -15,6 +15,11 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
   let http: ReturnType<typeof request>;
   let adminToken: string;
   let managerToken: string;
+  let managerBToken: string;
+  let accountA: string;
+  let accountB: string;
+  let voucherA: string;
+  let voucherB: string;
   let whA: string;
   let whB: string;
   let productId: string;
@@ -26,6 +31,7 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
   let supplierId: string;
   const admin = () => ({ Authorization: `Bearer ${adminToken}` });
   const manager = () => ({ Authorization: `Bearer ${managerToken}` });
+  const managerB = () => ({ Authorization: `Bearer ${managerBToken}` });
   const sale = (warehouseId: string) => ({
     idempotencyKey: `bs-${randomUUID()}`,
     invoiceDate: today,
@@ -62,8 +68,17 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
 
     const email = `mgr-${s}@example.com`;
     const password = 'Test12345!';
-    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER'], branchId: branchA }).expect(201);
+    await http.post('/users').set(admin()).send({ email, fullName: 'Branch A Manager', password, roleCodes: ['SALES_MANAGER', 'PURCHASING_MANAGER', 'WAREHOUSE_KEEPER', 'ACCOUNTANT'], branchId: branchA }).expect(201);
     managerToken = (await http.post('/auth/login').send({ email, password }).expect(200)).body.accessToken;
+
+    const emailB = `mgrb-${s}@example.com`;
+    await http.post('/users').set(admin()).send({ email: emailB, fullName: 'Branch B Manager', password, roleCodes: ['ACCOUNTANT'], branchId: branchB }).expect(201);
+    managerBToken = (await http.post('/auth/login').send({ email: emailB, password }).expect(200)).body.accessToken;
+
+    accountA = (await http.post('/financial-accounts').set(manager()).send({ code: `CA-${s}`, kind: 'CASHBOX', nameAr: 'خزنة أ', nameEn: 'Cash A' }).expect(201)).body.id;
+    accountB = (await http.post('/financial-accounts').set(managerB()).send({ code: `CB-${s}`, kind: 'CASHBOX', nameAr: 'خزنة ب', nameEn: 'Cash B' }).expect(201)).body.id;
+    voucherA = (await http.post('/treasury/vouchers').set(manager()).send({ idempotencyKey: `va-${randomUUID()}`, date: today, description: 'Branch A receipt', type: 'RECEIPT', amount: '5', financialAccountId: accountA, partyType: 'CUSTOMER', partyId: customerId }).expect(201)).body.id;
+    voucherB = (await http.post('/treasury/vouchers').set(managerB()).send({ idempotencyKey: `vb-${randomUUID()}`, date: today, description: 'Branch B receipt', type: 'RECEIPT', amount: '5', financialAccountId: accountB, partyType: 'CUSTOMER', partyId: customerId }).expect(201)).body.id;
   });
 
   afterAll(async () => {
@@ -112,6 +127,22 @@ d('branch isolation for sales, purchases and inventory (requires seeded PostgreS
     const res = await http.get(`/inventory/movements?warehouseId=${whB}&pageSize=100`).set(manager()).expect(200);
     expect(res.body.items).toHaveLength(0);
     await http.post('/inventory/transfers').set(manager()).send({ date: today, fromWarehouseId: whA, toWarehouseId: whB, lines: [{ productId, quantity: '1' }] }).expect(400);
+  });
+
+  it('financial accounts and vouchers are isolated by branch', async () => {
+    const accounts = await http.get('/financial-accounts').set(manager()).expect(200);
+    const accountIds = accounts.body.items.map((x: { id: string }) => x.id);
+    expect(accountIds).toContain(accountA);
+    expect(accountIds).not.toContain(accountB);
+    await http.get(`/financial-accounts/${accountB}`).set(manager()).expect(404);
+    await http.get(`/financial-accounts/${accountB}/statement`).set(manager()).expect(404);
+
+    const vouchers = await http.get('/treasury/vouchers?pageSize=100').set(manager()).expect(200);
+    const voucherIds = vouchers.body.items.map((x: { id: string }) => x.id);
+    expect(voucherIds).toContain(voucherA);
+    expect(voucherIds).not.toContain(voucherB);
+    await http.get(`/treasury/vouchers/${voucherB}`).set(manager()).expect(404);
+    await http.post(`/treasury/vouchers/${voucherB}/cancel`).set(manager()).send({ reason: 'cross-branch attempt' }).expect(404);
   });
 
   it('unscoped administrator still sees both branches', async () => {
