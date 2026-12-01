@@ -147,8 +147,11 @@ export class FinancialAccountsService {
     const rows = orgId
       ? await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`
       : await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "FinancialAccount" WHERE "id" = ${id} FOR UPDATE`;
-    if (rows.length === 0) throw new BadRequestException('Financial account not found');
-    const fa = await tx.financialAccount.findUniqueOrThrow({ where: { id } });
+    if (rows.length === 0) throw new NotFoundException('Financial account not found');
+    // The raw row lock checks tenant ownership; the Prisma read applies branch scoping.
+    // A row may exist in another branch, so do not let findUniqueOrThrow leak a Prisma 500.
+    const fa = await tx.financialAccount.findUnique({ where: { id } });
+    if (!fa) throw new NotFoundException('Financial account not found');
     if (!fa.isActive) throw new BadRequestException(`Financial account ${fa.code} is inactive`);
     return fa;
   }
