@@ -7,7 +7,7 @@ Base currency: **EGP**. UI languages: **Arabic (RTL)** and **English**. VAT is o
 
 Current status and open items: [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md).
 
-Everything below is covered by automated tests that run in CI on every push (PostgreSQL 16, real database, no mocks for the data layer).
+Server-side areas below are covered by automated tests that run in CI on every push (PostgreSQL 16, real database, no mocks for the data layer). Mobile and web UI are covered by unit tests and type-checks only; see the notes in the State column.
 
 | Area | Scope | State |
 |---|---|---|
@@ -20,20 +20,23 @@ Everything below is covered by automated tests that run in CI on every push (Pos
 | Reports | Income statement, balance sheet, cash flow, aging, dashboard, Excel export, English PDF export | Done, tested |
 | HR | Employees, attendance, leave, advances, payroll posted to the ledger | Done, tested |
 | Offline sync | Idempotent push/pull API, server-side enforcement, replay safety | Done, tested |
-| Mobile (Expo) | Offline outbox in SQLite, snapshot, sync engine, sale/collection screens, Arabic/English | Logic tested (16 unit tests); **screens are type-checked but have not been run on a device** |
-| Web (Next.js) | Login (httpOnly cookies), dashboard, lists, reports with export, Arabic/English, light/dark | Builds and type-checks; helpers unit-tested; **not exercised in a browser** |
+| Mobile (Expo) | Offline outbox in SQLite, snapshot, sync engine, Today dashboard, sale / return / collection / expense / stocktake / day-close screens, route and visits, barcode scanner, receipts, PIN lock, Arabic/English | 143 unit tests + type-check pass; **not yet run on a physical device** |
+| Web (Next.js) | Login (httpOnly cookies), dashboard, sales and purchase invoices (create, cancel by reversal, print), sales/purchase orders, POS, inventory and stock counts, accounting screens, HR, admin/users, reports with export, Arabic/English, light/dark | Builds, type-checks, 14 unit tests; web-to-API audit (`npm run audit:web-api`) finds 0 unmatched routes; **document dialogs not yet exercised end-to-end in a browser** |
+| Multi-tenancy and branches | Organization isolation, branch-scoped visibility, approval requests, discount and credit-limit approvals, period-close audit, login lockout | Done, tested (tenant isolation and IDOR suites); dashboard/report queries that bypass the Prisma middleware not re-checked |
+| Integrations | ETA e-invoicing, WhatsApp, OCR, e-commerce webhooks, customer portal | Code paths with mocked tests; **no live sandbox or platform approval yet** |
+| Desktop | Electron Windows client for the web console | Built by a CI workflow |
 | Operations | Dockerfiles, production compose, backup/restore/verify scripts, baseline migration, drift check | Docker builds, backup round trip and schema drift are checked in CI |
 
 ### Known limitations
 - Arabic PDF export uses bundled Cairo fonts plus text shaping/RTL (English PDF also works); Excel export remains available.
-- The web app is a read/report-oriented admin console: creating and editing documents (invoices, vouchers, etc.) is done through the API (OpenAPI docs at `/api/docs`) for now.
+- Web document creation (invoices, orders, POS) exists but has not had a full browser test pass. Collections are a read-only FIFO preview over the party ledger and cannot be pinned to a chosen invoice. Full list: `docs/KNOWN_LIMITATIONS.md`.
 - The mobile app has no push notifications (the API has no FCM/APNs or device-token endpoint). It does have barcode scanning and offline PDF/text receipt sharing; it still needs a real-device test pass before field use.
 - Mobile pull is a full snapshot (no incremental sync); fine for a route's customers and a catalogue, not for very large catalogues.
 - Redis is used for shared rate-limit counters when `REDIS_URL` is set; an in-memory fallback keeps a single instance serving during a Redis outage.
 - Only PostgreSQL is required. ETA, WhatsApp, Google Vision OCR and e-commerce webhooks are optional; their configuration can be checked at `GET /api/v1/health/integrations` (requires `settings:view`). Live sandbox approval and platform credentials are still needed before real submissions.
 
 ## Stack
-TypeScript, NestJS 10, PostgreSQL 16, Prisma 5, decimal.js, Redis, Next.js 14, Expo 52 (React Native). See `docs/architecture/`.
+TypeScript, NestJS 11, PostgreSQL 16, Prisma 5, decimal.js, Redis, Next.js 16 / React 19, Expo 52 (React Native), Electron (desktop). See `docs/architecture/`.
 
 ## Quick start (development)
 Requirements: Node 20+ (22 recommended), Docker.
@@ -94,6 +97,7 @@ API end-to-end suites need a seeded PostgreSQL (`DATABASE_URL`, `SEED_ADMIN_EMAI
 apps/api                      NestJS API (one folder per module: controller, service, dto)
 apps/web                      Next.js admin web app
 apps/mobile                   Expo representative app (offline first)
+desktop                       Electron Windows client for the web console
 packages/accounting-engine    decimal money + journal validation/reversal
 packages/shared-types         permission codes and roles
 infrastructure                Dockerfiles, production compose, backup scripts
