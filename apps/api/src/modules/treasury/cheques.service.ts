@@ -220,7 +220,7 @@ export class ChequesService {
   async bounce(id: string, dto: BounceChequeDto, actorId: string, branchId: string | null) {
     const date = toDate(dto.date);
     const cheque = await this.prisma.$transaction(async (tx) => {
-      const c = await this.claim(tx, id);
+      const c = await this.claim(tx, id, branchId);
       this.assertSettlementDate(date, c.receivedDate);
       const amount = roundMoney(c.amount.toString());
       const acc = await this.accounts.resolve(['CHEQUES_UNDER_COLLECTION', 'CHEQUES_PAYABLE', 'RECEIVABLES', 'PAYABLES'], tx);
@@ -262,8 +262,9 @@ export class ChequesService {
     return c;
   }
 
-  async list(p: PageParams, f: { direction?: ChequeDirection; status?: string; partyId?: string; dueFrom?: string; dueTo?: string }) {
+  async list(p: PageParams, f: { direction?: ChequeDirection; status?: string; partyId?: string; dueFrom?: string; dueTo?: string }, branchId: string | null) {
     const where: Prisma.ChequeWhereInput = {
+      ...(branchId ? { branchId } : {}),
       ...(f.direction ? { direction: f.direction } : {}),
       ...(f.status === 'PENDING' || f.status === 'SETTLED' || f.status === 'BOUNCED' ? { status: f.status } : {}),
       ...(f.partyId ? { partyId: f.partyId } : {}),
