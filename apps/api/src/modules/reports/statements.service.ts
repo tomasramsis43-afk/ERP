@@ -45,10 +45,11 @@ export class StatementsService {
       }),
     ]);
     const byId = new Map(sums.map((s) => [s.accountId, s._sum]));
+    const openingIds = withOpening ? await this.prisma.openingAccountIds() : null;
     return accounts.map((a) => {
       const s = byId.get(a.id);
       let net = dec(s?.debit?.toString() ?? '0').minus(dec(s?.credit?.toString() ?? '0'));
-      if (withOpening) net = net.plus(dec(a.openingDebit.toString())).minus(dec(a.openingCredit.toString()));
+      if (withOpening && (!openingIds || openingIds.has(a.id))) net = net.plus(dec(a.openingDebit.toString())).minus(dec(a.openingCredit.toString()));
       return { account: a, net };
     });
   }

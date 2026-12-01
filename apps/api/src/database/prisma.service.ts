@@ -401,6 +401,17 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     return ctx?.organizationId ?? (await this.defaultOrgId());
   }
 
+  /**
+   * Account ids whose organization-level opening balance (Account.openingDebit/openingCredit) a request may see.
+   * Null means no restriction. A branch user only sees the openings of their own branch's cashbox and bank accounts;
+   * shared accounts would otherwise show the whole organization's opening plus this branch's movements only.
+   */
+  async openingAccountIds(): Promise<Set<string> | null> {
+    if (!this.branchId()) return null;
+    const accounts = await this.financialAccount.findMany({ select: { glAccountId: true } });
+    return new Set(accounts.map((a) => a.glAccountId));
+  }
+
   /** Branch id for raw SQL queries that cannot go through the middleware. Null means every branch. */
   branchId(): string | null {
     const ctx = tenantStorage.getStore();

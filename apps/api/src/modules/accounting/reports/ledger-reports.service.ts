@@ -46,6 +46,7 @@ export class LedgerReportsService {
     ]);
     const byAccount = new Map(sums.map((s) => [s.accountId, s._sum]));
 
+    const openingIds = await this.prisma.openingAccountIds();
     const rows: TrialBalanceRow[] = [];
     let totalDebit = new Decimal(0);
     let totalCredit = new Decimal(0);
@@ -53,7 +54,7 @@ export class LedgerReportsService {
       const s = byAccount.get(a.id);
       const movementDebit = dec(s?.debit?.toString() ?? '0');
       const movementCredit = dec(s?.credit?.toString() ?? '0');
-      const opening = dec(a.openingDebit.toString()).minus(dec(a.openingCredit.toString()));
+      const opening = openingIds && !openingIds.has(a.id) ? dec('0') : dec(a.openingDebit.toString()).minus(dec(a.openingCredit.toString()));
       const closing = opening.plus(movementDebit).minus(movementCredit);
       if (opening.isZero() && movementDebit.isZero() && movementCredit.isZero()) continue;
 
@@ -88,7 +89,8 @@ export class LedgerReportsService {
     const account = await this.prisma.account.findUnique({ where: { id: accountId } });
     if (!account) throw new NotFoundException('Account not found');
 
-    const opening = account.openingDebit.minus(account.openingCredit);
+    const openingIds = await this.prisma.openingAccountIds();
+    const opening = openingIds && !openingIds.has(account.id) ? new Prisma.Decimal(0) : account.openingDebit.minus(account.openingCredit);
     const to = p.to ? toDate(p.to) : toDate('9999-12-31');
     const from = p.from ? toDate(p.from) : toDate('0001-01-01');
     const offset = (p.page - 1) * p.pageSize;

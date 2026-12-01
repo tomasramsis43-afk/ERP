@@ -13,9 +13,9 @@ Single entry point for project status. Older point-in-time reports live in `docs
 
 ## Open
 1. Expo SDK upgrade plus a real-device test pass (camera, SQLite crash safety, Arabic PDF, RTL, sync).
-2. Branch isolation: the dashboard and ledger/inventory raw-SQL queries were re-read (2026-12-01) and apply the branch predicate; route visits were found unscoped and now inherit the branch through their representative. Open design decision: `Account.openingDebit/openingCredit` are organization-wide, so a branch-scoped user's trial balance, ledger, income statement and balance sheet add the whole organization's opening balance to branch-only movements (see `KNOWN_LIMITATIONS.md`). Pre-0032 rows without a branch need manual assignment.
+2. Branch isolation: the dashboard and ledger/inventory raw-SQL queries were re-read (2026-12-01) and apply the branch predicate; route visits were found unscoped and now inherit the branch through their representative. Branch users no longer see the organization-wide opening balance on shared accounts (see `KNOWN_LIMITATIONS.md`). Pre-0032 rows without a branch need manual assignment.
 3. ETA, WhatsApp, OCR and e-commerce integrations need real sandbox/platform approval.
-4. Placeholder app id `com.erpfield.app`; no push notifications.
+4. No push notifications (app id is now `com.tomasramsis.erp`).
 5. Rotate any GitHub token that was ever pasted into a chat or environment.
 
 Details: `STATUS_AND_GAPS.md`, `KNOWN_LIMITATIONS.md`.

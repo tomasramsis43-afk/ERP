@@ -8,7 +8,7 @@
     "supportsRtl": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.erpfield.app",
+      "bundleIdentifier": "com.tomasramsis.erp",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
@@ -17,7 +17,7 @@
       }
     },
     "android": {
-      "package": "com.erpfield.app",
+      "package": "com.tomasramsis.erp",
       "versionCode": 1
     },
     "runtimeVersion": {
