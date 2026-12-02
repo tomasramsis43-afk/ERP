@@ -19,7 +19,7 @@ These are inventory observations, not a claim that every feature has been indepe
 
 ## Validation status for this cleanup
 
-Local application build and test commands were not run directly during this maintenance session. GitHub Actions CI is running against the cleanup branch; the latest observed run is workflow run 507 for commit `62dc536c2869c06188c3ad47e440ae90688b9e41` and is still in progress. Earlier branch-head CI runs completed successfully, but the latest run is the one that must be checked before merge. No database migration or production deployment was performed.
+Local application commands were not run directly during this maintenance session. GitHub Actions CI run **507** completed successfully on commit `62dc536c2869c06188c3ad47e440ae90688b9e41`. It passed dependency installation, shared-package builds, Prisma generation/migrations/seed, typecheck, workspace lint scripts, web/API consistency audit, automated tests, API smoke checks, backup/restore verification, baseline migration generation, and API/web Docker image builds. Later commits after this verified code snapshot contain documentation-only changes. A separate CI run is checking the final documentation snapshot. No production database migration or deployment was performed.
 
 **Tooling note:** workspace `lint` scripts currently invoke `tsc --noEmit`, duplicating the typecheck rather than running a dedicated ESLint/style-lint pass. The root `.editorconfig` provides basic whitespace/line-ending consistency; it is not an auto-formatter.
 
