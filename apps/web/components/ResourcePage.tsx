@@ -52,6 +52,8 @@ export interface ResourcePageProps<T> {
   createDefaults?: Record<string, unknown>;
   /** Opens the create form when the page loads (used by the global "new" menu). */
   autoCreate?: boolean;
+  /** Seeds the list search from a global-search result. */
+  initialQuery?: string | null;
   /** Opens the matching row's detail when it appears in the first loaded page. */
   initialDetailId?: string | null;
   emptyTitle?: string;
@@ -85,6 +87,7 @@ export function ResourcePage<T extends { id: string }>({
   toolbarExtra,
   createDefaults,
   autoCreate,
+  initialQuery,
   initialDetailId,
   emptyTitle,
   emptySub,
@@ -105,6 +108,14 @@ export function ResourcePage<T extends { id: string }>({
   const [editing, setEditing] = useState<T | null>(null);
   const [creating, setCreating] = useState(Boolean(autoCreate));
   const [detail, setDetail] = useState<T | null>(null);
+
+  useEffect(() => {
+    if (autoCreate) setCreating(true);
+  }, [autoCreate]);
+
+  useEffect(() => {
+    if (initialQuery !== null && initialQuery !== undefined) setDraft(initialQuery);
+  }, [initialQuery]);
 
   useEffect(() => {
     setQ(debounced.trim());
