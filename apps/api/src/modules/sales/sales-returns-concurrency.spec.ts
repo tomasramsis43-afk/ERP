@@ -31,7 +31,7 @@ describe('sales return serialization', () => {
     } as any)).resolves.toMatchObject({ id: 'sale-1', lines: [] });
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    expect(String(queryRaw.mock.calls[0][0].sql)).toContain('FOR UPDATE');
+    expect(String(queryRaw.mock.calls[0][0].join(''))).toContain('FOR UPDATE');
     expect(queryRaw.mock.invocationCallOrder[0]).toBeGreaterThan(findUnique.mock.invocationCallOrder[0]);
     expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(findUnique.mock.invocationCallOrder[1]);
     expect(findUnique).toHaveBeenCalledTimes(2);
