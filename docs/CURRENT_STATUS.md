@@ -277,3 +277,6 @@ A further disposal retry edge case was closed: after an asset disposal journal i
 
 
 During the post-failure test review, the new journal-posting lock test was corrected to return both locked account rows (rather than a single placeholder row), matching the two-account journal under test. This prevents the regression test itself from failing before it can verify the period-then-account lock order. The latest code and documentation remain on PR #101; GitHub has not emitted a workflow run for the latest head, so all new changes still require CI confirmation.
+
+
+Fiscal-period reopening now has direct regression coverage for the full lock/re-read/check/update order and for refusing to reopen while an unreversed year-end closing entry remains. These tests complement the existing create/close period concurrency tests. CI has not yet run against the latest branch head.
