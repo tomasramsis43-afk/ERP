@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Decimal, JournalLineInput, dec } from '@erp/accounting-engine';
+import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../../common/decorators/auth.decorators';
 import { PrismaService } from '../../../database/prisma.service';
 import { AuditService } from '../../audit/audit.service';
@@ -38,10 +39,10 @@ export class YearEndService {
   }
 
   /** Per revenue/expense account: debit − credit inside the period, ignoring earlier closing entries. */
-  private async balances(start: Date, end: Date) {
+  private async balances(start: Date, end: Date, client: Prisma.TransactionClient | PrismaService = this.prisma) {
     const [accounts, sums] = await Promise.all([
-      this.prisma.account.findMany({ where: { isPostable: true, type: { in: ['REVENUE', 'EXPENSE'] } }, orderBy: { code: 'asc' } }),
-      this.prisma.journalLine.groupBy({
+      client.account.findMany({ where: { isPostable: true, type: { in: ['REVENUE', 'EXPENSE'] } }, orderBy: { code: 'asc' } }),
+      client.journalLine.groupBy({
         by: ['accountId'],
         where: {
           account: { type: { in: ['REVENUE', 'EXPENSE'] } },
@@ -73,29 +74,39 @@ export class YearEndService {
   }
 
   async close(periodId: string, user: AuthUser) {
-    const period = await this.loadPeriod(periodId);
-    if (period.status !== 'OPEN') throw new BadRequestException('Close the entries while the fiscal period is still open, then close the period');
     const keys = this.keys(periodId);
-    if ((await this.prisma.journalEntry.count({ where: { idempotencyKey: keys.first } })) > 0) {
-      throw new ConflictException('This fiscal period already has closing entries');
-    }
-
-    const rows = await this.balances(period.startDate, period.endDate);
-    if (rows.length === 0) throw new BadRequestException('There is nothing to close in this period');
-    const acc = await this.accounts.resolve(['PROFIT_LOSS', 'RETAINED_EARNINGS']);
-    const label = period.name;
-
     const result = await this.prisma.$transaction(async (tx) => {
-      // Entry 1: zero each revenue/expense account against Profit and Loss.
+      const initial = await tx.fiscalPeriod.findUnique({ where: { id: periodId } });
+      if (!initial) throw new NotFoundException('Fiscal period not found');
+
+      // Lock before reading balances. Every journal posting locks this same row,
+      // so no posting can slip between the closing balance snapshot and entries.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FiscalPeriod"
+        WHERE "id" = ${periodId} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Fiscal period not found');
+      const period = await tx.fiscalPeriod.findUnique({ where: { id: periodId } });
+      if (!period) throw new NotFoundException('Fiscal period not found');
+      if (period.status !== 'OPEN') throw new BadRequestException('Close the entries while the fiscal period is still open, then close the period');
+
+      if ((await tx.journalEntry.count({ where: { idempotencyKey: keys.first } })) > 0) {
+        throw new ConflictException('This fiscal period already has closing entries');
+      }
+
+      // Read account balances only after holding the period lock, in this transaction.
+      const rows = await this.balances(period.startDate, period.endDate, tx);
+      if (rows.length === 0) throw new BadRequestException('There is nothing to close in this period');
+      const acc = await this.accounts.resolve(['PROFIT_LOSS', 'RETAINED_EARNINGS'], tx);
+      const label = period.name;
+
       const lines1: JournalLineInput[] = [];
-      let net = new Decimal(0); // debit − credit of all closed accounts
+      let net = new Decimal(0);
       for (const r of rows) {
         net = net.plus(r.net);
         lines1.push(r.net.gt(0)
           ? { accountId: r.account.id, debit: '0', credit: r.net.toFixed(2), description: 'Year-end close' }
           : { accountId: r.account.id, debit: r.net.abs().toFixed(2), credit: '0', description: 'Year-end close' });
       }
-      // net > 0 means expenses exceeded revenue (a loss): P&L is debited; otherwise credited.
       if (!net.isZero()) {
         lines1.push(net.gt(0)
           ? { accountId: acc.PROFIT_LOSS, debit: net.toFixed(2), credit: '0' }
@@ -106,7 +117,6 @@ export class YearEndService {
         tx,
       );
 
-      // Entry 2: move the result from Profit and Loss to Retained Earnings.
       let second = null;
       if (!net.isZero()) {
         const amount = net.abs().toFixed(2);
