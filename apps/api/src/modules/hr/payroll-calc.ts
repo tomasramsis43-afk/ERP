@@ -4,6 +4,11 @@ const DAY = 86_400_000;
 /** Salaries are prorated on a fixed 30-day month. */
 export const DAYS_IN_PAY_MONTH = 30;
 
+/** Advances paid after the payroll month must not be deducted from that earlier period. */
+export function advanceEligibilityFilter(monthEnd: Date): { advanceDate: { lte: Date } } {
+  return { advanceDate: { lte: monthEnd } };
+}
+
 export interface OpenAdvance {
   id: string;
   remaining: string;
