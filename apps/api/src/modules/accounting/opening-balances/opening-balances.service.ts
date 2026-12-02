@@ -26,7 +26,7 @@ export class OpeningBalancesService {
     const date = toDate(dto.date);
     const key = `opening-balances:${dto.idempotencyKey}`;
 
-    let result: Awaited<ReturnType<PrismaService['$transaction']>>;
+    let result: { entry: Prisma.JournalEntryGetPayload<{ include: { lines: true } }>; created: boolean };
     try {
       result = await this.prisma.$transaction(async (tx) => {
       const acc = await this.accounts.resolve(['RECEIVABLES', 'PAYABLES', 'OPENING_EQUITY'], tx);
