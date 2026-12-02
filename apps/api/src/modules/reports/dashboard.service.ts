@@ -86,7 +86,7 @@ export class DashboardService {
         this.prisma.$queryRaw<{ value: string }[]>`
           SELECT COALESCE(SUM(b."quantity" * p."avgCost"), 0)::text AS value
           FROM "StockBalance" b JOIN "Product" p ON p."id" = b."productId"
-          WHERE TRUE ${stockTenant} ${stockBranch}`,
+          WHERE TRUE ${stockTenant} ${productTenant} ${stockBranch}`,
         this.prisma.$queryRaw<{ count: bigint }[]>`
           SELECT COUNT(*) AS count FROM (
             SELECT p."id" FROM "Product" p
