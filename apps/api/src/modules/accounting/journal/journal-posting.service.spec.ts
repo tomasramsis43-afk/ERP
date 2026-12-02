@@ -17,7 +17,7 @@ describe('JournalPostingService account locking', () => {
       journalEntry: {
         create: jest.fn(async () => { events.push('create-entry'); return { id: 'entry-1', lines: [] }; }),
       },
-      $queryRaw: jest.fn(async () => { events.push('lock-row'); return [{ id: 'locked' }]; }),
+      $queryRaw: jest.fn(async (query: TemplateStringsArray) => { events.push('lock-row'); return query[0].includes('"Account"') ? [{ id: 'account-a' }, { id: 'account-b' }] : [{ id: 'period-1' }]; }),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
     const service = new JournalPostingService(prisma, {} as any);
