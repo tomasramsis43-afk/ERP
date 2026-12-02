@@ -1,15 +1,34 @@
 # Known limitations
 
-- Not verified on a real device: camera scanner, SQLite transactions under crash, PDF Arabic shaping, RTL layout, sync.
-- Pull is a full snapshot; large catalogues are slow to sync. No OS-level background sync.
-- Push notifications not implemented (needs credentials and a token endpoint).
-- Redis throttling exists on main but was not audited here.
-- Local van stock is an estimate between syncs; the server decides.
-- See `STATUS_AND_GAPS.md` (main's current list) for server-side gaps; it supersedes the README for this.
-- VAT and the remaining reports were not audited. Accounting integrity (randomised debit = credit, period locks, double posting), IDOR across organizations and roles, web-to-API route/DTO consistency (`scripts/audit-web-api.mjs`, also run in CI) and query performance at 100k journal lines (`apps/api/prisma/perf`) were checked; the e2e specs need a seeded PostgreSQL and a generated Prisma client to run.
-- Application id is `com.tomasramsis.erp` (changed 2026-12-01 while no builds were installed on real devices; changing it later breaks in-place updates).
-- Branch isolation: sales, purchases and stock documents are scoped through their warehouse; treasury (cashboxes, vouchers, cheques, closings), journal entries, payroll and HR carry or inherit a `branchId` (migration 0032) and the ledger report filters by it. Rows created before 0032 whose owner could not be derived have no branch and are visible only to users without a branch; assign them a branch by hand. Dashboard and other report queries that bypass the Prisma middleware were not re-checked.
-- Open dependency vulnerabilities need major upgrades (NestJS 11, Next.js, Expo); see `docs/DEPENDENCY_AUDIT.md`.
-- Collection distribution is a read-only FIFO preview over the party ledger (same rule as aging); it is not stored per invoice, so a collection cannot be pinned to a chosen invoice.
-- Opening balances and branches: `Account.openingDebit/openingCredit` belong to the organization. For a branch-scoped user the trial balance, account ledger and balance sheet now include an opening balance only for the GL accounts of that branch's cashboxes and banks (`PrismaService.openingAccountIds`, fixed 2026-12-01); shared accounts show branch movements only, so a branch user's balance sheet will not balance on its own. Organization-wide users are unchanged.
-- Route visits now inherit their branch from the representative (fixed 2026-12-01); fixed assets, budgets and e-commerce orders remain organization-wide by design (`docs/BRANCH-ISOLATION-CLASSIFICATION.md`).
+This file lists limitations that still need validation or implementation. The maintained project-wide status and verification snapshot is [CURRENT_STATUS.md](CURRENT_STATUS.md).
+
+## Mobile application
+
+- The mobile app still needs a physical-device verification pass covering camera/barcode scanning, SQLite crash safety, Arabic PDF rendering, RTL layout, and offline synchronization.
+- Pull synchronization currently uses a full snapshot rather than incremental changes; very large catalogues may take longer to sync.
+- OS-level push notifications are not implemented; this requires a device-token endpoint and FCM/APNs configuration.
+- Local vehicle/van stock can be an estimate between sync operations; the server remains authoritative.
+
+## Web and financial workflows
+
+- Web document creation flows (invoices, orders, and POS) need a complete browser end-to-end pass.
+- Collection allocation is a read-only FIFO preview over the party ledger; users cannot pin a collection to a selected invoice.
+- VAT behavior and less frequently used report variants need dedicated regression coverage before being treated as fully verified.
+
+## Data and branch migration considerations
+
+- Records created before migration 0032 that could not be assigned a branch require manual review and assignment. Do not bulk-assign them without a verified ownership rule.
+- Organization opening balances are not automatically partitioned across branches. Branch-scoped statements must be interpreted with this limitation in mind; shared accounts can show branch movements without a matching branch-specific opening balance.
+- Continue to verify branch scoping on raw SQL/report queries as new queries are introduced, even where the current reviewed dashboard and ledger/inventory queries apply branch predicates.
+
+## External integrations
+
+- ETA e-invoicing, WhatsApp, OCR, and e-commerce integrations require real sandbox access, platform approval, and credentials before live operation can be claimed.
+- Mocked integration tests do not establish that a live external connection is ready.
+
+## Test environment
+
+- API integration and end-to-end tests require a generated Prisma client and a disposable PostgreSQL database.
+- A passing typecheck or build does not replace browser testing, physical-device testing, security review, or financial reconciliation tests.
+
+Update this document only when a limitation is verified as resolved or a new limitation is reproduced. Record the check and date in [CURRENT_STATUS.md](CURRENT_STATUS.md); do not keep separate, conflicting status summaries.
