@@ -73,8 +73,9 @@ export class AccountsService {
         if (await tx.journalLine.count({ where: { accountId: id } })) {
           throw new ConflictException('Opening balances cannot change once the account has postings');
         }
-        if (dto.openingDebit !== undefined && dto.openingCredit !== undefined &&
-            Number(dto.openingDebit) > 0 && Number(dto.openingCredit) > 0) {
+        const openingDebit = Number(dto.openingDebit ?? existing.openingDebit.toString());
+        const openingCredit = Number(dto.openingCredit ?? existing.openingCredit.toString());
+        if (openingDebit > 0 && openingCredit > 0) {
           throw new BadRequestException('Opening balance must be either debit or credit');
         }
       }
