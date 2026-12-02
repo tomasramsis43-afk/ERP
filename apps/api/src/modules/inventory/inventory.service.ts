@@ -310,7 +310,7 @@ export class InventoryService {
         SELECT b."warehouseId", b."productId" FROM "StockBalance" b
         JOIN "Product" p ON p."id" = b."productId"
         WHERE p."isActive" AND p."reorderLevel" > 0 AND b."quantity" <= p."reorderLevel"
-          ${tenantId ? Prisma.sql`AND b."organizationId" = ${tenantId}` : Prisma.empty}
+          ${tenantId ? Prisma.sql`AND b."organizationId" = ${tenantId} AND p."organizationId" = ${tenantId}` : Prisma.empty}
           ${branchId ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${branchId})` : Prisma.empty}
           ${f.warehouseId ? Prisma.sql`AND b."warehouseId" = ${f.warehouseId}` : Prisma.empty}
         ORDER BY b."quantity" ASC LIMIT ${p.pageSize} OFFSET ${p.skip}`;
