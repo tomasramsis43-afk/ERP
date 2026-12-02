@@ -55,6 +55,7 @@ This document is the map for navigating the monorepo. It describes the current l
 ## Naming and placement conventions
 
 - Follow the existing domain folder before creating a new top-level module.
+- Follow the root `.editorconfig` for UTF-8, LF line endings, final newlines, and indentation; preserve Markdown hard line breaks.
 - API files follow established suffixes such as `.controller.ts`, `.service.ts`, `.dto.ts`, and `.spec.ts`.
 - Keep tests beside the source when practical; end-to-end tests belong in the established API test structure.
 - Use descriptive, domain-oriented names. Avoid generic names such as `utils2`, `helpers-new`, or `misc`.
