@@ -1,4 +1,4 @@
-# Mizan ERP — Color System
+# Application Color System
 
 > Canonical values live in `apps/web/app/globals.css`. This document explains intent.
 
