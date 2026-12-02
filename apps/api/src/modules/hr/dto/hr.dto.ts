@@ -218,4 +218,27 @@ export class ProcessPunchesDto {
 
   @IsISO8601({ strict: true })
   to!: string;
+
+  @IsOptional() @IsBoolean()
+  markAbsent?: boolean;
+}
+
+export class HireApplicantDto {
+  @Matches(/^[A-Za-z0-9_-]{1,20}$/)
+  code!: string;
+
+  @IsISO8601({ strict: true })
+  hireDate!: string;
+
+  @Matches(MONEY)
+  baseSalary!: string;
+
+  @IsOptional() @IsString() @MaxLength(80)
+  jobTitle?: string;
+
+  @IsOptional() @IsUUID()
+  departmentId?: string;
+
+  @IsOptional() @IsUUID()
+  shiftId?: string;
 }

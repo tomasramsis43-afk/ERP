@@ -5,6 +5,8 @@ import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { AuditService } from '../audit/audit.service';
+import { CreateEmployeeDto, HireApplicantDto } from './dto/hr.dto';
+import { EmployeesService } from './employees.service';
 
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -127,7 +129,7 @@ export const HR_RESOURCES: Record<string, ResourceSpec> = {
     search: ['nameAr', 'phone', 'email'],
     filters: ['vacancyId', 'status'],
     orderBy: [{ appliedAt: 'desc' }],
-    include: { vacancy: { select: { title: true } } },
+    include: { vacancy: { select: { title: true, departmentId: true } } },
   },
   reviews: {
     model: 'performanceReview',
@@ -234,6 +236,7 @@ export class HrRecordsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly employees: EmployeesService,
   ) {}
 
   private spec(resource: string): ResourceSpec {
@@ -409,5 +412,35 @@ export class HrRecordsService {
     });
     await this.audit.record({ userId: user.id, action: approve ? 'APPROVE' : 'REJECT', entity: 'Promotion', entityId: id, newData: { status: result.status } });
     return result;
+  }
+
+  // ---- applicants: hiring creates the employee file and closes the application ----
+
+  async hireApplicant(id: string, dto: HireApplicantDto, user: AuthUser) {
+    const applicant = await this.prisma.applicant.findUnique({ where: { id }, include: { vacancy: { select: { title: true, departmentId: true } } } });
+    if (!applicant) throw new NotFoundException('Applicant not found');
+    if (applicant.status === 'HIRED') throw new ConflictException('Applicant is already hired');
+    if (applicant.status === 'REJECTED') throw new ConflictException('Applicant was rejected');
+
+    const employee = await this.employees.create(
+      {
+        code: dto.code,
+        nameAr: applicant.nameAr,
+        phone: applicant.phone ?? undefined,
+        hireDate: dto.hireDate,
+        baseSalary: dto.baseSalary,
+        jobTitle: dto.jobTitle ?? applicant.vacancy.title,
+        departmentId: dto.departmentId ?? applicant.vacancy.departmentId ?? undefined,
+        shiftId: dto.shiftId,
+      } as CreateEmployeeDto,
+      user,
+    );
+    const note = `Employee ${employee.code}`;
+    const updated = await this.prisma.applicant.update({
+      where: { id },
+      data: { status: 'HIRED', notes: applicant.notes ? `${applicant.notes}\n${note}` : note },
+    });
+    await this.audit.record({ userId: user.id, action: 'HIRE', entity: 'Applicant', entityId: id, newData: { employeeId: employee.id, code: employee.code } });
+    return { applicant: updated, employee };
   }
 }

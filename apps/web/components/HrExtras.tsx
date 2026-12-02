@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useApp, useToast } from '@/components/Providers';
-import { Badge, BadgeTone, Button, Card, CardHead, DataTable, DateText, EmptyState, ErrorNote, Field, IconButton, Input, Loading, Modal, Money, PageHeader, Pagination, Select, SummaryStrip, Textarea } from '@/components/ui';
+import { Badge, BadgeTone, Button, Card, Check, CardHead, DataTable, DateText, EmptyState, ErrorNote, Field, IconButton, Input, Loading, Modal, Money, PageHeader, Pagination, Select, SummaryStrip, Textarea } from '@/components/ui';
 import { ResourcePage } from '@/components/ResourcePage';
 import { CompanyProfile, printReportDocument } from '@/components/PrintTemplates';
 import { can, useApi, useMe, usePaged } from '@/lib/hooks';
@@ -114,7 +114,7 @@ export function parsePunchLines(text: string): { employeeCode: string; punchedAt
 }
 
 interface ImportResult { received: number; imported: number; duplicates: number; invalid: number; unknownCodes: string[]; unknownRows: number }
-interface ProcessResult { days: number; processed: number; late: number; skipped: number; skippedDetails: { code: string; date: string; reason: string }[] }
+interface ProcessResult { days: number; processed: number; late: number; absent: number; skipped: number; skippedDetails: { code: string; date: string; reason: string }[] }
 
 export function FingerprintPage() {
   const { tr } = useApp();
@@ -127,6 +127,7 @@ export function FingerprintPage() {
 
   const [from, setFrom] = useState(`${today().slice(0, 7)}-01`);
   const [to, setTo] = useState(today());
+  const [markAbsent, setMarkAbsent] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processResult, setProcessResult] = useState<ProcessResult | null>(null);
   const [processError, setProcessError] = useState<string | null>(null);
@@ -175,7 +176,7 @@ export function FingerprintPage() {
     setProcessing(true);
     setProcessError(null);
     try {
-      const r = await post<ProcessResult>('hr/punches/process', { from, to });
+      const r = await post<ProcessResult>('hr/punches/process', { from, to, markAbsent });
       setProcessResult(r);
       toast.success(tr(`تم تحديث حضور ${r.processed} يوم`, `${r.processed} attendance days updated`));
     } catch (err) {
@@ -226,7 +227,10 @@ export function FingerprintPage() {
         <div className="form-grid" style={{ padding: 16 }}>
           <Field label={tr('من', 'From')} className="col-3"><Input type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label={tr('إلى', 'To')} className="col-3"><Input type="date" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-          <div className="col-3" style={{ display: 'flex', alignItems: 'end' }}>
+          <div className="col-4" style={{ display: 'flex', alignItems: 'end' }}>
+            <Check checked={markAbsent} onChange={setMarkAbsent} label={tr('تسجيل الغياب لمن لا توجد له بصمة', 'Mark absent when there is no punch')} />
+          </div>
+          <div className="col-2" style={{ display: 'flex', alignItems: 'end' }}>
             <Button loading={processing} icon="refresh" onClick={runProcess}>{tr('تحويل', 'Convert')}</Button>
           </div>
           <ErrorNote error={processError} />
@@ -238,6 +242,7 @@ export function FingerprintPage() {
                 { label: tr('أيام بها بصمات', 'Days with punches'), value: processResult.days },
                 { label: tr('تم تحديثها', 'Updated'), value: processResult.processed },
                 { label: tr('متأخر', 'Late'), value: processResult.late },
+                { label: tr('غياب مسجل', 'Marked absent'), value: processResult.absent },
                 { label: tr('تم تخطيها', 'Skipped'), value: processResult.skipped },
               ]}
             />
@@ -445,8 +450,85 @@ export function VacanciesPage() {
 
 const APPLICANT_TONE: Record<string, BadgeTone> = { NEW: 'info', INTERVIEW: 'warn', OFFER: 'primary', HIRED: 'ok', REJECTED: 'danger' };
 
+function useShiftOptions(): Option[] {
+  const { data } = useApi<{ items: { id: string; nameAr: string; startTime: string; endTime: string }[] }>('hr/records/shifts?pageSize=100');
+  return useMemo(() => (data?.items ?? []).map((x) => ({ value: x.id, label: `${x.nameAr} (${x.startTime}-${x.endTime})` })), [data]);
+}
+
+function HireModal({ applicant, onClose, onDone }: { applicant: any; onClose: () => void; onDone: () => void }) {
+  const { tr } = useApp();
+  const toast = useToast();
+  const departments = useDepartmentOptions();
+  const shifts = useShiftOptions();
+  const [form, setForm] = useState({
+    code: '',
+    hireDate: today(),
+    baseSalary: '',
+    jobTitle: applicant.vacancy?.title ?? '',
+    departmentId: applicant.vacancy?.departmentId ?? '',
+    shiftId: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const payload: Record<string, unknown> = { code: form.code, hireDate: form.hireDate, baseSalary: form.baseSalary };
+      if (form.jobTitle) payload.jobTitle = form.jobTitle;
+      if (form.departmentId) payload.departmentId = form.departmentId;
+      if (form.shiftId) payload.shiftId = form.shiftId;
+      await post(`hr/applicants/${applicant.id}/hire`, payload);
+      toast.success(tr('تم تعيين المتقدم وإنشاء ملف الموظف', 'Applicant hired and employee file created'));
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${tr('تعيين', 'Hire')} ${applicant.nameAr}`}
+      footer={
+        <>
+          <Button variant="ghost" type="button" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
+          <Button type="submit" form="hire-form" loading={busy} icon="save">{tr('تعيين', 'Hire')}</Button>
+        </>
+      }
+    >
+      <form id="hire-form" onSubmit={submit} className="form-grid">
+        <Field label={tr('كود الموظف', 'Employee code')} required className="col-4"><Input dir="ltr" value={form.code} required onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
+        <Field label={tr('تاريخ التعيين', 'Hire date')} required className="col-4"><Input type="date" dir="ltr" value={form.hireDate} required onChange={(e) => setForm({ ...form, hireDate: e.target.value })} /></Field>
+        <Field label={tr('الراتب الأساسي', 'Base salary')} required className="col-4"><Input type="number" dir="ltr" min="0" step="0.01" value={form.baseSalary} required onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} /></Field>
+        <Field label={tr('المسمى الوظيفي', 'Job title')} className="col-4"><Input value={form.jobTitle} onChange={(e) => setForm({ ...form, jobTitle: e.target.value })} /></Field>
+        <Field label={tr('القسم', 'Department')} className="col-4">
+          <Select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
+            <option value="">—</option>
+            {departments.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <Field label={tr('الوردية', 'Shift')} className="col-4">
+          <Select value={form.shiftId} onChange={(e) => setForm({ ...form, shiftId: e.target.value })}>
+            <option value="">—</option>
+            {shifts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <ErrorNote error={error} />
+      </form>
+    </Modal>
+  );
+}
+
 export function ApplicantsPage() {
   const { tr } = useApp();
+  const [hiring, setHiring] = useState<any | null>(null);
+  const [version, setVersion] = useState(0);
   const vacancies = useApi<{ items: { id: string; title: string }[] }>('hr/records/vacancies?pageSize=100');
   const vacancyOptions = useMemo(() => (vacancies.data?.items ?? []).map((v) => ({ value: v.id, label: v.title })), [vacancies.data]);
   const statusOptions: Option[] = [
@@ -458,10 +540,15 @@ export function ApplicantsPage() {
   ];
   const statusLabel = (s: string) => statusOptions.find((o) => o.value === s)?.label ?? s;
   return (
+    <>
     <ResourcePage<any>
+      key={version}
       title={tr('المتقدمون', 'Applicants')}
       endpoint="hr/records/applicants"
       canDelete
+      rowActions={(r) =>
+        r.status === 'HIRED' || r.status === 'REJECTED' ? null : <IconButton icon="check-circle" title={tr('تعيين', 'Hire')} onClick={() => setHiring(r)} />
+      }
       filters={[
         { key: 'vacancyId', label: tr('الوظيفة', 'Vacancy'), options: vacancyOptions },
         { key: 'status', label: tr('الحالة', 'Status'), options: statusOptions },
@@ -483,6 +570,8 @@ export function ApplicantsPage() {
       ]}
       createLabel={tr('متقدم جديد', 'New applicant')}
     />
+    {hiring ? <HireModal applicant={hiring} onClose={() => setHiring(null)} onDone={() => { setHiring(null); setVersion((v) => v + 1); }} /> : null}
+    </>
   );
 }
 
