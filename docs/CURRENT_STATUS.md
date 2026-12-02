@@ -168,3 +168,17 @@ Both paths now lock the tenant-visible document row and re-read its status befor
 ## Idempotency retry branch-isolation guards — 2026-12-02
 
 A follow-up security review found that purchase-invoice and voucher idempotency-race recovery paths could return the winning record immediately after a unique-key conflict without repeating the explicit branch authorization check used by the normal creation path. Both retry paths now enforce the caller's branch scope before returning the existing record. Regression tests cover cross-branch collisions for purchase invoices and vouchers.
+
+
+## Latest accounting concurrency review — 2026-12-02
+
+A focused review of fiscal-period lifecycle and fixed-asset posting identified race conditions that were not covered by the earlier checks. The maintenance branch now contains the following safeguards and regression tests:
+
+- Journal posting locks the organization-owned fiscal-period row and re-reads its status inside the posting transaction. A posting can no longer rely on an earlier OPEN read while a period-close transaction is in progress.
+- Fiscal-period closure takes the same row lock before checking for drafts and changing the period status, serializing closure against journal posting.
+- Fiscal-period creation takes an organization-scoped transaction advisory lock before checking date overlap and inserting the period, preventing concurrent requests from creating overlapping periods.
+- Fixed-asset depreciation locks and re-reads the asset before calculating accumulated depreciation. Different monthly depreciation requests for the same asset can no longer calculate from the same stale accumulated total.
+- Fixed-asset disposal uses the same asset row lock as depreciation, preventing disposal from racing a depreciation posting.
+- Added focused unit tests for fiscal-period lock ordering/status re-checks, organization-scoped period creation/closure, and asset depreciation/disposal locking.
+
+These changes are committed on the maintenance branch and are **pending CI verification**. The tests have been added to the repository but have not been reported as executed successfully. No Prisma schema or migration was changed. The PR remains unmerged and no production deployment was performed.
