@@ -182,3 +182,17 @@ A focused review of fiscal-period lifecycle and fixed-asset posting identified r
 - Added focused unit tests for fiscal-period lock ordering/status re-checks, organization-scoped period creation/closure, and asset depreciation/disposal locking.
 
 These changes are committed on the maintenance branch and are **pending CI verification**. The tests have been added to the repository but have not been reported as executed successfully. No Prisma schema or migration was changed. The PR remains unmerged and no production deployment was performed.
+
+
+## Additional year-end closing and period reopening safeguards — 2026-12-02
+
+A further review found that year-end closing calculated revenue/expense balances before acquiring the fiscal-period lock. A concurrent journal posting could therefore complete after the balance snapshot but before the closing entries, leaving that posting out of the close.
+
+The maintenance branch now:
+- Locks the fiscal-period row before checking its status, idempotency key, or reading balances for year-end close.
+- Re-reads the period status after acquiring the lock.
+- Reads revenue/expense account balances through the same transaction while holding the lock, then creates both closing entries before releasing it.
+- Serializes fiscal-period reopening with journal posting and closing by taking the same fiscal-period row lock, re-reading status, checking standing year-end entries, and reopening inside one transaction.
+- Adds regression tests for year-end close lock ordering, refusal when the row lock cannot be acquired, and fiscal-period reopening lock ordering.
+
+These changes are committed on the maintenance branch and remain **pending CI verification**. Tests have been added but have not been reported as executed successfully. No schema or migration changes were made.
