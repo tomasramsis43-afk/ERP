@@ -75,7 +75,7 @@ export class JournalService {
       }
 
       // Keep the same lock order as automatic posting and year-end close: period first, then accounts.
-      await this.posting.assertPeriodOpen(tx, entry.entryDate);
+      await this.posting.assertPeriodOpen(tx, entry.entryDate, entry.organizationId);
 
       // Draft posting must share the same account locks as automatic posting;
       // otherwise an account could be deactivated while this draft is being approved.

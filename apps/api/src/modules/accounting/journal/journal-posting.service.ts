@@ -62,9 +62,11 @@ export class JournalPostingService {
     }
   }
 
-  async assertPeriodOpen(client: Tx, date: Date): Promise<string> {
+  async assertPeriodOpen(client: Tx, date: Date, organizationId?: string | null): Promise<string> {
+    // Fiscal periods are per organization (unique on organizationId + dates), so the lookup must be
+    // scoped to the posting organization; otherwise another tenant's period could be picked.
     const period = await client.fiscalPeriod.findFirst({
-      where: { startDate: { lte: date }, endDate: { gte: date } },
+      where: { startDate: { lte: date }, endDate: { gte: date }, ...(organizationId ? { organizationId } : {}) },
     });
     if (!period) throw new BadRequestException('No fiscal period covers this date');
 
@@ -131,21 +133,23 @@ export class JournalPostingService {
       throw e;
     }
 
-    // Acquire the fiscal-period lock before account locks. Year-end close uses
-    // this same order (period -> accounts), preventing a posting/close deadlock.
-    const periodId = await this.assertPeriodOpen(client, input.entryDate);
-
+    // Plain (non-locking) read to learn the posting organization, so the period lookup below is
+    // tenant-scoped. No row locks are taken here, so the period -> accounts lock order is unchanged.
     const accountIds = [...new Set(validated.lines.map((l) => l.accountId))];
     let accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
     if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
-
-    // Lock every account in deterministic order. Account maintenance uses the same
-    // lock before changing opening balances or active/postable state, so a posting
-    // cannot race an opening-balance edit or use an account being deactivated.
     const organizationId = accounts[0]?.organizationId ?? null;
     if (accounts.some((account) => (account.organizationId ?? null) !== organizationId)) {
       throw new BadRequestException('Journal lines must use accounts from one organization');
     }
+
+    // Acquire the fiscal-period lock before account locks. Year-end close uses
+    // this same order (period -> accounts), preventing a posting/close deadlock.
+    const periodId = await this.assertPeriodOpen(client, input.entryDate, organizationId);
+
+    // Lock every account in deterministic order. Account maintenance uses the same
+    // lock before changing opening balances or active/postable state, so a posting
+    // cannot race an opening-balance edit or use an account being deactivated.
     const lockedAccounts = await client.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
       WHERE "id" IN (${Prisma.join(accountIds)}) AND "organizationId" IS NOT DISTINCT FROM ${organizationId}
       ORDER BY "id" FOR UPDATE`;
