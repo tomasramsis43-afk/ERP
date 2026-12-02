@@ -141,3 +141,10 @@ A review of sales returns found a race condition: two returns against the same o
 The return path now obtains a row-level lock on the tenant/branch-visible original sale and re-reads its status before checking returned quantities. Sale cancellation takes the same lock and re-reads the invoice before checking linked returns and reversing stock. This serializes return-vs-return and return-vs-cancellation operations for the same original sale.
 
 Added `apps/api/src/modules/sales/sales-returns-concurrency.spec.ts` to verify the lock/re-read sequence and rejection when the original sale is cancelled while a return waits. CI has not run on this change; no schema or migration was changed.
+
+
+## Stock-count concurrency guards — 2026-12-02
+
+Further inventory review found that the "one open stock count per warehouse" check ran outside a transaction, so two concurrent creators could both pass it. Count creation now runs in a transaction and locks the warehouse row before checking for an existing DRAFT count and taking the system-quantity snapshot.
+
+Editing count lines now locks the stock-count row and re-reads its status before writing lines, serializing edits against approval/cancellation. Added `stock-counts.service.spec.ts` to verify the warehouse lock precedes the open-count check and that a pre-existing draft blocks creation. CI has not run on this change; no schema or migration was changed.
