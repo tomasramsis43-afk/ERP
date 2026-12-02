@@ -196,3 +196,12 @@ The maintenance branch now:
 - Adds regression tests for year-end close lock ordering, refusal when the row lock cannot be acquired, and fiscal-period reopening lock ordering.
 
 These changes are committed on the maintenance branch and remain **pending CI verification**. Tests have been added but have not been reported as executed successfully. No schema or migration changes were made.
+
+
+## Additional journal-draft approval concurrency safeguard — 2026-12-02
+
+Review of manual journal posting found that two approvers could both read the same DRAFT entry and both pass the status check before either transaction updated it. The entry would not be duplicated, but the second request could incorrectly report success and overwrite the posting actor/time.
+
+The maintenance branch now locks the organization-owned JournalEntry row, re-reads the draft inside the transaction, validates the current lines, checks that the fiscal period is open, and only then changes the status to POSTED. A competing approver now receives a conflict after the first transaction commits. Regression tests cover successful lock ordering and the already-posted rejection path.
+
+This change is pending CI verification; the test has been added but has not been reported as executed successfully.
