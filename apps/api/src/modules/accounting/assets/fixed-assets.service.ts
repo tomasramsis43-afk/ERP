@@ -105,6 +105,14 @@ export class FixedAssetsService {
     // Every read that decides the amount must happen inside the same transaction,
     // otherwise concurrent periods can overwrite each other's accumulated depreciation.
     const result = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.fixedAsset.findUnique({ where: { id } });
+      if (!initial) throw new NotFoundException('Fixed asset not found');
+      // All depreciation periods and disposal share this lock. Reading before it
+      // would let two different months calculate from the same accumulated total.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FixedAsset"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Fixed asset not found');
       const asset = await tx.fixedAsset.findUnique({ where: { id } });
       if (!asset) throw new NotFoundException('Fixed asset not found');
       if (asset.status !== 'ACTIVE') throw new BadRequestException('Asset is disposed');
@@ -148,11 +156,21 @@ export class FixedAssetsService {
   }
 
   async dispose(id: string, dto: DisposeAssetDto, actorId: string) {
-    const asset = await this.get(id);
-    if (asset.status === 'DISPOSED') throw new BadRequestException('Asset is already disposed');
-    const updated = await this.prisma.fixedAsset.update({
-      where: { id },
-      data: { status: 'DISPOSED', disposalDate: toDate(dto.disposalDate) },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.fixedAsset.findUnique({ where: { id } });
+      if (!initial) throw new NotFoundException('Fixed asset not found');
+      // Match the depreciation lock so disposal cannot race a period posting.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FixedAsset"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Fixed asset not found');
+      const asset = await tx.fixedAsset.findUnique({ where: { id } });
+      if (!asset) throw new NotFoundException('Fixed asset not found');
+      if (asset.status === 'DISPOSED') throw new BadRequestException('Asset is already disposed');
+      return tx.fixedAsset.update({
+        where: { id },
+        data: { status: 'DISPOSED', disposalDate: toDate(dto.disposalDate) },
+      });
     });
     await this.audit.record({ userId: actorId, action: 'DISPOSE_ASSET', entity: 'FixedAsset', entityId: id });
     return updated;
