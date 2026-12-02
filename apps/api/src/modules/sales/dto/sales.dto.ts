@@ -78,6 +78,13 @@ export class CreateSalesInvoiceDto {
   @IsOptional() @IsUUID()
   financialAccountId?: string;
 
+  /**
+   * CREDIT sales only: the part collected now (goes to the cashbox / rep custody); the rest stays on the customer's account.
+   * Ignored for CASH (always paid in full) and for returns.
+   */
+  @IsOptional() @Matches(MONEY)
+  paidAmount?: string;
+
   /** Explicit per-invoice VAT toggle; when omitted, falls back to system vat.enabled. */
   @IsOptional() @IsBoolean()
   applyVat?: boolean;

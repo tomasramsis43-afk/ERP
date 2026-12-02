@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { isReferencedError } from '../../common/utils/delete-guard';
@@ -183,12 +183,20 @@ export class FinancialAccountsService {
     return fa;
   }
 
+  /** A representative's cash custody is system-managed: only a manager (representatives:approve) may edit or remove it. */
+  private async assertCustodyAllowed(id: string, actor: AuthUser | string): Promise<void> {
+    if (typeof actor === 'string' || actor.permissions.includes('representatives:approve')) return;
+    const custody = await this.prisma.representative.findUnique({ where: { financialAccountId: id }, select: { id: true } });
+    if (custody) throw new ForbiddenException('A representative custody account can only be changed by a manager (representatives:approve)');
+  }
+
   /** Edits the display data (never the GL link) and keeps the GL account name in sync. */
   async update(id: string, dto: UpdateFinancialAccountDto, actor: AuthUser | string) {
     const actorId = typeof actor === 'string' ? actor : actor.id;
     const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
     if (typeof actor !== 'string') this.assertBranch(existing, actor);
     else if (!existing) throw new NotFoundException('Financial account not found');
+    await this.assertCustodyAllowed(id, actor);
     const fa = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.financialAccount.update({
         where: { id },
@@ -228,6 +236,7 @@ export class FinancialAccountsService {
     const existing = await this.prisma.financialAccount.findUnique({ where: { id } });
     if (typeof actor !== 'string') this.assertBranch(existing, actor);
     else if (!existing) throw new NotFoundException('Financial account not found');
+    await this.assertCustodyAllowed(id, actor);
     const balance = await this.glBalance(existing.glAccountId);
     if (!balance.isZero()) throw new ConflictException('Settle the account balance before deleting it');
     try {

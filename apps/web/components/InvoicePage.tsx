@@ -62,6 +62,7 @@ interface Invoice {
   discountTotal: string;
   vatTotal: string;
   total: string;
+  paidAmount?: string;
   shippingCost?: string;
   note: string | null;
   cancelReason?: string | null;
@@ -74,6 +75,16 @@ interface Invoice {
   etaUuid?: string | null;
   etaStatus?: string | null;
   etaSubmittedAt?: string;
+}
+
+type Collection = 'PAID' | 'PARTIAL' | 'UNPAID';
+
+/** Collection state at posting time: cash is paid in full; credit is paid by the up-front part. */
+function collectionOf(inv: { paymentKind: 'CASH' | 'CREDIT'; total: string; paidAmount?: string }): Collection {
+  const total = Number(inv.total);
+  const paid = inv.paymentKind === 'CASH' ? total : Number(inv.paidAmount ?? 0);
+  if (paid >= total - 0.004) return 'PAID';
+  return paid > 0 ? 'PARTIAL' : 'UNPAID';
 }
 
 interface FinAccOption { id: string; code: string; kind: 'CASHBOX' | 'BANK'; nameAr: string; nameEn: string; isActive: boolean }
@@ -204,6 +215,18 @@ export function InvoicePage({ side }: { side: Side }) {
                   header: tr('السداد', 'Payment'),
                   render: (r) => (r.paymentKind === 'CASH' ? <Badge tone="ok">{tr('نقدي', 'Cash')}</Badge> : <Badge tone="warn">{tr('آجل', 'Credit')}</Badge>),
                 },
+                ...(isSales && tab === 'main'
+                  ? [
+                      {
+                        key: 'collection',
+                        header: tr('التحصيل', 'Collection'),
+                        render: (r: Invoice) => {
+                          const c = collectionOf(r);
+                          return c === 'PAID' ? <Badge tone="ok">{tr('مدفوعة بالكامل', 'Paid')}</Badge> : c === 'PARTIAL' ? <Badge tone="warn">{tr('مدفوعة جزئياً', 'Partly paid')}</Badge> : <Badge tone="danger">{tr('غير مدفوعة', 'Unpaid')}</Badge>;
+                        },
+                      },
+                    ]
+                  : []),
                 { key: 'total', header: tr('الإجمالي', 'Total'), align: 'end', render: (r) => <Money value={r.total} bold /> },
                 {
                   key: 'status',
@@ -305,6 +328,9 @@ function InvoiceForm({
   const [warehouseId, setWarehouseId] = useState('');
   const [paymentKind, setPaymentKind] = useState<'CASH' | 'CREDIT'>('CASH');
   const [financialAccountId, setFinancialAccountId] = useState('');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [customerPos, setCustomerPos] = useState<{ balance: string; creditLimit: string } | null>(null);
+  const [stock, setStock] = useState<Record<string, Record<string, number>>>({});
   const [applyVat, setApplyVat] = useState(false);
   const [priceList, setPriceList] = useState<'RETAIL' | 'WHOLESALE'>('RETAIL');
   const [representativeId, setRepresentativeId] = useState('');
@@ -335,6 +361,9 @@ function InvoiceForm({
     setPaymentKind('CASH');
     const firstCash = activeCashAccounts.find((a) => a.kind === 'CASHBOX')?.id ?? activeCashAccounts[0]?.id ?? '';
     setFinancialAccountId(firstCash);
+    setPaidAmount('');
+    setCustomerPos(null);
+    setStock({});
     setApplyVat(Boolean(companyProfile.data?.vatEnabled));
     setPriceList('RETAIL');
     setRepresentativeId('');
@@ -388,6 +417,46 @@ function InvoiceForm({
     };
   }, [representativeId]);
 
+  // Customer balance and credit limit, shown under the customer.
+  useEffect(() => {
+    if (!open || !isSales || isReturn || !partyId) {
+      setCustomerPos(null);
+      return;
+    }
+    let stale = false;
+    get<{ balance: string; creditLimit: string }>(`sales/customer-position/${partyId}`)
+      .then((r) => {
+        if (!stale) setCustomerPos(r);
+      })
+      .catch(() => {
+        if (!stale) setCustomerPos(null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open, isSales, isReturn, partyId]);
+
+  // Available stock per warehouse used by the lines, shown next to each product.
+  const usedWarehouseKey = useMemo(
+    () => [...new Set([warehouseId, ...lines.map((l) => l.warehouseId)].filter(Boolean))].sort().join(','),
+    [warehouseId, lines],
+  );
+  useEffect(() => {
+    if (!open || !isSales || isReturn || !usedWarehouseKey) return;
+    let stale = false;
+    for (const wid of usedWarehouseKey.split(',')) {
+      get<{ productId: string; quantity: string }[]>(`sales/stock-availability?warehouseId=${wid}`)
+        .then((rows) => {
+          if (stale) return;
+          setStock((prev) => ({ ...prev, [wid]: Object.fromEntries(rows.map((r) => [r.productId, Number(r.quantity)])) }));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      stale = true;
+    };
+  }, [open, isSales, isReturn, usedWarehouseKey]);
+
   const factorOf = (line: DraftLine): number => {
     if (!line.product) return 1;
     if (!line.unitId || line.unitId === line.product.baseUnitId) return 1;
@@ -413,6 +482,12 @@ function InvoiceForm({
     const vat = applyVat ? Number((net * vatRate).toFixed(2)) : 0;
     return { subtotal, discount, net, vat, total: net + vat };
   }, [lines, priceList, isSales, applyVat, vatRate]); // eslint-disable-line
+
+  const upfrontApplies = isSales && !isReturn && paymentKind === 'CREDIT';
+  const paidNum = upfrontApplies ? Math.max(0, Number(paidAmount || 0)) : 0;
+  const remainingNum = upfrontApplies ? Math.max(0, totals.total - paidNum) : 0;
+  const overLimit = Boolean(customerPos && upfrontApplies && Number(customerPos.balance) + remainingNum > Number(customerPos.creditLimit));
+  const needsCashbox = (paymentKind === 'CASH' || paidNum > 0) && !representativeId;
 
   function handleHeaderWarehouseChange(newWhId: string) {
     const oldWhId = warehouseId;
@@ -442,7 +517,8 @@ function InvoiceForm({
       const valid = lines.filter((l) => l.product && Number(l.qty) > 0);
       if (valid.length === 0) throw new Error(tr('أضف صنفًا واحدًا على الأقل', 'Add at least one product'));
       if (!warehouseId) throw new Error(tr('اختر المخزن', 'Choose a warehouse'));
-      if (paymentKind === 'CASH' && !representativeId && !financialAccountId && activeCashAccounts.length > 0) {
+      if (upfrontApplies && paidNum > totals.total + 0.004) throw new Error(tr('المبلغ المدفوع أكبر من إجمالي الفاتورة', 'Paid amount exceeds the invoice total'));
+      if (needsCashbox && !financialAccountId && activeCashAccounts.length > 0) {
         throw new Error(tr('اختر الخزنة للنقدي', 'Choose a cashbox for cash payment'));
       }
       if (!isSales && !partyId) throw new Error(tr('اختر المورد', 'Choose a supplier'));
@@ -452,7 +528,8 @@ function InvoiceForm({
         paymentKind,
         warehouseId,
         applyVat,
-        ...(paymentKind === 'CASH' && !representativeId && financialAccountId ? { financialAccountId } : {}),
+        ...(needsCashbox && financialAccountId ? { financialAccountId } : {}),
+        ...(upfrontApplies && paidNum > 0 ? { paidAmount: paidNum.toFixed(2) } : {}),
         note: note || undefined,
         ...(isSales && !isReturn && paymentKind === 'CREDIT' && creditOverrideReason.trim() ? { creditOverrideReason: creditOverrideReason.trim() } : {}),
         ...(isSales && negativeStockReason.trim() ? { negativeStockReason: negativeStockReason.trim() } : {}),
@@ -550,6 +627,12 @@ function InvoiceForm({
                 <option key={p.id} value={p.id}>{p.code} · {p.nameAr}</option>
               ))}
             </Select>
+            {customerPos ? (
+              <div className="hint" style={{ marginTop: 4, color: overLimit ? 'var(--danger)' : undefined }}>
+                {tr('المديونية الحالية', 'Current balance')}: <Money value={customerPos.balance} /> · {tr('الحد الائتماني', 'Credit limit')}: <Money value={customerPos.creditLimit} />
+                {overLimit ? ` · ${tr('الفاتورة تتجاوز الحد', 'This invoice exceeds the limit')}` : ''}
+              </div>
+            ) : null}
           </Field>
           <Field label={tr('المخزن الافتراضي', 'Default warehouse')} required className="col-4">
             <Select value={warehouseId} onChange={(e) => handleHeaderWarehouseChange(e.target.value)} required>
@@ -567,7 +650,18 @@ function InvoiceForm({
             </Select>
           </Field>
 
-          {paymentKind === 'CASH' && !representativeId ? (
+          {upfrontApplies ? (
+            <>
+              <Field label={tr('المبلغ المدفوع الآن', 'Paid now')} className="col-3">
+                <Input type="number" min="0" step="0.01" dir="ltr" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder="0.00" />
+              </Field>
+              <Field label={tr('المتبقي آجل', 'Remaining on credit')} className="col-3">
+                <Input dir="ltr" readOnly value={remainingNum.toFixed(2)} />
+              </Field>
+            </>
+          ) : null}
+
+          {needsCashbox ? (
             <Field label={tr('الخزنة / الحساب المالي', 'Cashbox / Account')} required className="col-3">
               <Select value={financialAccountId} onChange={(e) => setFinancialAccountId(e.target.value)} required>
                 <option value="">—</option>
@@ -679,6 +773,17 @@ function InvoiceForm({
                       value={line.product}
                       onPick={(p) => pickProduct(line.key, p)}
                     />
+                    {isSales && !isReturn && line.product ? (() => {
+                      const byWh = stock[line.warehouseId || warehouseId];
+                      if (!byWh) return null;
+                      const available = byWh[line.product.id] ?? 0;
+                      const short = Number(line.qty || 0) * factorOf(line) > available;
+                      return (
+                        <div className="hint" style={{ marginTop: 4, color: short ? 'var(--danger)' : undefined }}>
+                          {tr('المتاح في المخزن', 'In stock')}: <Qty value={String(available)} />{short ? ` · ${tr('الكمية أكبر من المتاح', 'Quantity exceeds stock')}` : ''}
+                        </div>
+                      );
+                    })() : null}
                   </td>
                   <td>
                     <Select
@@ -782,6 +887,7 @@ function InvoiceForm({
             { label: tr('الضريبة', 'VAT'), value: <Money value={totals.vat.toFixed(2)} /> },
             ...(!isSales && shippingCost ? [{ label: tr('الشحن', 'Shipping'), value: <Money value={shippingCost} /> }] : []),
             { label: tr('الإجمالي النهائي', 'Grand Total'), value: <Money value={totals.total.toFixed(2)} bold /> },
+            ...(upfrontApplies ? [{ label: tr('المدفوع الآن', 'Paid now'), value: <Money value={paidNum.toFixed(2)} /> }, { label: tr('على العميل', 'On customer account'), value: <Money value={remainingNum.toFixed(2)} bold /> }] : []),
           ]}
         />
 
@@ -889,6 +995,8 @@ function InvoiceDetailModal({ side, id, onClose, onChanged }: { side: Side; id: 
               { label: tr('التاريخ', 'Date'), value: <DateText value={data.createdAt ?? data.invoiceDate} time={Boolean(data.createdAt)} /> },
               { label: isSales ? tr('العميل', 'Customer') : tr('المورد', 'Supplier'), value: party ? `${party.code} · ${party.nameAr}` : '—' },
               { label: tr('السداد', 'Payment'), value: data.paymentKind === 'CASH' ? tr('نقدي', 'Cash') : tr('آجل', 'Credit') },
+              ...(isSales && data.kind === 'SALE' ? [{ label: tr('حالة التحصيل', 'Collection'), value: (() => { const c = collectionOf(data); return c === 'PAID' ? <Badge tone="ok">{tr('مدفوعة بالكامل', 'Paid')}</Badge> : c === 'PARTIAL' ? <Badge tone="warn">{tr('مدفوعة جزئياً', 'Partly paid')}</Badge> : <Badge tone="danger">{tr('غير مدفوعة', 'Unpaid')}</Badge>; })() }] : []),
+              ...(isSales && data.kind === 'SALE' && data.paymentKind === 'CREDIT' ? [{ label: tr('المدفوع وقت الفاتورة', 'Paid at posting'), value: <Money value={data.paidAmount ?? '0'} /> }, { label: tr('المتبقي آجل', 'Left on credit'), value: <Money value={(Number(data.total) - Number(data.paidAmount ?? 0)).toFixed(2)} /> }] : []),
               ...(data.financialAccount ? [{ label: tr('الخزنة', 'Cashbox'), value: `${data.financialAccount.code} · ${lang === 'ar' ? data.financialAccount.nameAr : data.financialAccount.nameEn ?? data.financialAccount.nameAr}` }] : []),
               { label: tr('الحالة', 'Status'), value: data.status === 'POSTED' ? <Badge tone="ok">{tr('مرحّل', 'Posted')}</Badge> : <Badge tone="danger">{tr('ملغي', 'Cancelled')}</Badge> },
                ...(data.etaUuid ? [{ label: tr('ETA', 'Tax Authority'), value: <Badge tone="info">{data.etaStatus ?? 'SUBMITTED'}</Badge> }] : []),

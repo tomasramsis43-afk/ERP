@@ -109,7 +109,8 @@ export class SalesService {
       let cashGlOverride = custodyGl;
       let financialAccountId: string | undefined;
       let cashAccount: { id: string; code: string; kind: string; glAccountId: string } | undefined;
-      if (!custodyGl && dto.paymentKind === 'CASH' && dto.financialAccountId) {
+      const upfront = kind === 'SALE' && dto.paymentKind === 'CREDIT' && dec(dto.paidAmount ?? '0').gt(0);
+      if (!custodyGl && (dto.paymentKind === 'CASH' || upfront) && dto.financialAccountId) {
         cashAccount = await this.guardCashAccount(tx, dto.financialAccountId, date);
         cashGlOverride = cashAccount.glAccountId;
         financialAccountId = cashAccount.id;
@@ -134,15 +135,20 @@ export class SalesService {
       // A cash return pays money out of the cashbox, unlike a cash sale.
       if (kind === 'RETURN' && cashAccount) await this.finance.assertCanPay(tx, cashAccount, roundMoney(total));
 
+      // The part collected now never reaches the customer's account; only the rest counts against the credit limit.
+      const paid = kind === 'SALE' && dto.paymentKind === 'CREDIT' ? roundMoney(dec(dto.paidAmount ?? '0')) : dto.paymentKind === 'CASH' ? roundMoney(total) : new Decimal(0);
+      if (paid.gt(roundMoney(total))) throw new BadRequestException('Paid amount cannot exceed the document total');
+      const creditPortion = dto.paymentKind === 'CREDIT' ? roundMoney(total).minus(paid) : new Decimal(0);
+
       let creditOverride: { balance: Decimal; limit: string } | null = null;
-      if (kind === 'SALE' && dto.paymentKind === 'CREDIT' && customer) {
+      if (kind === 'SALE' && dto.paymentKind === 'CREDIT' && customer && creditPortion.gt(0)) {
         // Serialize concurrent credit sales for the same customer so the running balance check
         // cannot be bypassed by two invoices posted at the same instant.
         await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${customer.id} FOR UPDATE`;
         const balance = await this.parties.balance('CUSTOMER', customer.id, tx);
         const limit = customer.creditLimit.toString();
-        if (balance.plus(total).gt(limit)) {
-          const msg = `Credit limit exceeded: balance ${balance.toFixed(2)} + ${total.toFixed(2)} > limit ${limit}`;
+        if (balance.plus(creditPortion).gt(limit)) {
+          const msg = `Credit limit exceeded: balance ${balance.toFixed(2)} + ${creditPortion.toFixed(2)} > limit ${limit}`;
           if (!user.permissions.includes('sales:override_credit_limit')) throw new BadRequestException(msg);
           if (!dto.creditOverrideReason?.trim()) {
             throw new BadRequestException(`${msg}. Overriding the limit needs a recorded reason (creditOverrideReason)`);
@@ -165,6 +171,7 @@ export class SalesService {
           discountTotal: roundMoney(discountTotal).toFixed(2),
           vatTotal: vatTotal.toFixed(2),
           total: roundMoney(total).toFixed(2),
+          paidAmount: paid.toFixed(2),
           originalInvoiceId: original?.id,
           condition: kind === 'RETURN' ? dto.condition ?? 'GOOD' : 'GOOD',
           idempotencyKey: dto.idempotencyKey,
@@ -209,7 +216,7 @@ export class SalesService {
             invoiceId: invoice.id,
             customerId: customer!.id,
             balanceBefore: roundMoney(creditOverride.balance).toFixed(2),
-            invoiceTotal: roundMoney(total).toFixed(2),
+            invoiceTotal: creditPortion.toFixed(2),
             creditLimit: creditOverride.limit,
             reason: dto.creditOverrideReason!.trim(),
             approvedById: user.id,
@@ -225,6 +232,7 @@ export class SalesService {
         net: roundMoney(net),
         vat: vatTotal,
         total: roundMoney(total),
+        paid,
         mainCost,
         vehicleCost,
       }, customer?.id, user.id);
@@ -358,6 +366,21 @@ export class SalesService {
       this.prisma.salesInvoice.count({ where }),
     ]);
     return { items, total, page: p.page, pageSize: p.pageSize };
+  }
+
+  async stockAvailability(warehouseId: string, user: AuthUser) {
+    const warehouse = await this.prisma.warehouse.findUnique({ where: { id: warehouseId }, select: { branchId: true } });
+    const branch = branchScope(user);
+    if (!warehouse || (branch && warehouse.branchId !== branch)) throw new NotFoundException('Warehouse not found');
+    const rows = await this.prisma.stockBalance.findMany({ where: { warehouseId, quantity: { gt: 0 } }, select: { productId: true, quantity: true } });
+    return rows.map((r) => ({ productId: r.productId, quantity: r.quantity.toString() }));
+  }
+
+  async customerPosition(customerId: string) {
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { creditLimit: true } });
+    if (!customer) throw new NotFoundException('Customer not found');
+    const balance = await this.parties.balance('CUSTOMER', customerId);
+    return { balance: balance.toFixed(2), creditLimit: customer.creditLimit.toString() };
   }
 
   async get(id: string, user: AuthUser) {
@@ -626,7 +649,7 @@ export class SalesService {
     date: Date,
     dto: CreateSalesReturnDto,
     cashGlOverride: string | undefined,
-    amounts: { net: Decimal; vat: Decimal; total: Decimal; mainCost: Decimal; vehicleCost: Decimal },
+    amounts: { net: Decimal; vat: Decimal; total: Decimal; paid: Decimal; mainCost: Decimal; vehicleCost: Decimal },
     customerId: string | undefined,
     actorId: string,
   ) {
@@ -641,7 +664,14 @@ export class SalesService {
     const lines: JournalLineInput[] = [];
 
     if (kind === 'SALE') {
-      lines.push({ accountId: settle, debit: amounts.total, credit: 0, ...party });
+      if (dto.paymentKind === 'CREDIT' && amounts.paid.gt(0)) {
+        // Part collected now: cashbox / rep custody. The rest is the customer's debt, in the same entry.
+        lines.push({ accountId: cashGlOverride ?? acc.CASH, debit: amounts.paid, credit: 0 });
+        const remaining = amounts.total.minus(amounts.paid);
+        if (remaining.gt(0)) lines.push({ accountId: acc.RECEIVABLES, debit: remaining, credit: 0, ...party });
+      } else {
+        lines.push({ accountId: settle, debit: amounts.total, credit: 0, ...party });
+      }
       lines.push({ accountId: acc.SALES, debit: 0, credit: amounts.net });
       if (amounts.vat.gt(0)) lines.push({ accountId: acc.VAT_PAYABLE, debit: 0, credit: amounts.vat });
       if (totalCost.gt(0)) {
