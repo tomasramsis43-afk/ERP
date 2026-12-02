@@ -33,6 +33,7 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
       id: 'a1',
       organizationId: 'org1',
       status: 'ACTIVE',
+      purchaseDate: new Date('2025-01-01T00:00:00.000Z'),
       cost: { toString: () => '1200.00' },
       salvageValue: { toString: () => '0.00' },
       accumulatedDepreciation: { toString: () => '0.00' },
@@ -62,7 +63,7 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
 
   it('uses the same asset row lock before disposing an asset', async () => {
     const events: string[] = [];
-    const asset = { id: 'a1', code: 'FA-1', organizationId: 'org1', status: 'ACTIVE', purchaseDate: new Date('2025-01-01T00:00:00.000Z'), cost: { toString: () => '100.00' }, accumulatedDepreciation: { toString: () => '20.00' }, assetAccountId: 'asset-account', accumulatedDepreciationAccountId: 'accum-account' };
+    const asset = { id: 'a1', code: 'FA-1', organizationId: 'org1', status: 'ACTIVE', purchaseDate: new Date('2025-01-01T00:00:00.000Z'), cost: { toString: () => '100.00' }, salvageValue: { toString: () => '0.00' }, accumulatedDepreciation: { toString: () => '20.00' }, assetAccountId: 'asset-account', accumulatedDepreciationAccountId: 'accum-account' };
     const tx = {
       fixedAsset: {
         findUnique: jest.fn(async () => { events.push('read-asset'); return asset; }),
@@ -91,6 +92,7 @@ describe('FixedAssetsService.dispose accounting', () => {
       status: 'ACTIVE',
       purchaseDate: new Date('2025-01-01T00:00:00.000Z'),
       cost: { toString: () => '1200.00' },
+      salvageValue: { toString: () => '0.00' },
       accumulatedDepreciation: { toString: () => '300.00' },
       assetAccountId: 'asset-account',
       accumulatedDepreciationAccountId: 'accum-account',
@@ -165,6 +167,7 @@ describe('FixedAssetsService.dispose accounting', () => {
       disposalDate: new Date('2026-06-30T00:00:00.000Z'),
       disposalProceeds: { toString: () => '0.00' },
       cost: { toString: () => '1200.00' },
+      salvageValue: { toString: () => '0.00' },
       accumulatedDepreciation: { toString: () => '300.00' },
     };
     const tx = {
