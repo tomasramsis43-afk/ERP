@@ -156,3 +156,10 @@ Goods receipt/issue creation previously checked an idempotency key before the tr
 
 
 The stock-count regression suite also verifies that editing an existing count locks its row and checks the DRAFT status again before line updates.
+
+
+## Purchase and treasury cancellation concurrency — 2026-12-02
+
+The next transaction review found that purchase-invoice cancellation and voucher cancellation both checked POSTED status before performing reversals, but neither serialized competing cancellation requests. Two requests could therefore both begin reversal work from the same pre-cancellation state.
+
+Both paths now lock the tenant-visible document row and re-read its status before stock/journal reversal. A second request that waits for the first transaction now sees CANCELLED and exits without repeating the reversal. Added regression tests for both cancellation paths, asserting the row lock occurs before the refreshed status read and no reversal starts for an already-cancelled document. CI has not run on these changes.
