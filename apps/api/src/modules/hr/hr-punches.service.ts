@@ -165,7 +165,9 @@ export class HrPunchesService {
   private async weekendDays(): Promise<number[]> {
     const setting = await this.prisma.setting.findFirst({ where: { key: 'hr.weekendDays' } });
     const value = setting?.value;
-    return Array.isArray(value) && value.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ? (value as number[]) : DEFAULT_WEEKEND;
+    if (!Array.isArray(value)) return DEFAULT_WEEKEND;
+    const days = value.filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6);
+    return days.length === value.length ? days : DEFAULT_WEEKEND;
   }
 
   /** Active employees with no attendance record on a past working day are marked absent. Leave days already have a record. */
