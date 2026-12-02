@@ -48,7 +48,8 @@ describe('JournalPostingService account locking', () => {
           { id: 'account-b', organizationId: 'org-2', code: '2000', isActive: true, isPostable: true },
         ]),
       },
-      $queryRaw: jest.fn(),
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'period-1', organizationId: 'org-1', status: 'OPEN' }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'period-1' }]),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
     const service = new JournalPostingService(prisma, {} as any);
@@ -62,6 +63,6 @@ describe('JournalPostingService account locking', () => {
         { accountId: 'account-b', debit: '0.00', credit: '100.00' },
       ],
     })).rejects.toThrow('Journal lines must use accounts from one organization');
-    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 });
