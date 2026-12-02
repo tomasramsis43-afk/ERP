@@ -274,3 +274,6 @@ The latest available CI run at the time of review stopped during API type-check/
 
 
 A further disposal retry edge case was closed: after an asset disposal journal is reversed and the asset is reopened, replaying the old disposal idempotency key can no longer reuse the already-reversed journal to dispose the asset again without a fresh posting. The service now rejects a previously consumed key when the asset is active; the UI creates a new key for a new disposal attempt. A regression test covers this path. Pending CI verification.
+
+
+During the post-failure test review, the new journal-posting lock test was corrected to return both locked account rows (rather than a single placeholder row), matching the two-account journal under test. This prevents the regression test itself from failing before it can verify the period-then-account lock order. The latest code and documentation remain on PR #101; GitHub has not emitted a workflow run for the latest head, so all new changes still require CI confirmation.
