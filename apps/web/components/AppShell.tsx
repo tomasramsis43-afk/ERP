@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, IconName } from './Icon';
 import { useApp } from './Providers';
+import { Breadcrumbs, SearchInput } from './system';
 import { useApi, useDebounced, useMe, can } from '@/lib/hooks';
 import { initials } from '@/lib/format';
 
@@ -208,6 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [navQ, setNavQ] = useState('');
 
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -227,6 +229,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || (!!me && can(me, i.perm))) })).filter((g) => g.items.length > 0),
     [me],
   );
+
+  const filteredNav = useMemo(() => {
+    const q = navQ.trim().toLowerCase();
+    if (!q) return visibleNav;
+    return visibleNav
+      .map((g) => {
+        const groupMatch = `${g.ar} ${g.en}`.toLowerCase().includes(q);
+        const items = groupMatch ? g.items : g.items.filter((i) => `${i.ar} ${i.en}`.toLowerCase().includes(q));
+        return { ...g, items };
+      })
+      .filter((g) => g.items.length > 0);
+  }, [visibleNav, navQ]);
 
   const isNavItemActive = (item: NavItem) =>
     item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives'
@@ -249,6 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">{tr('تخطي إلى المحتوى', 'Skip to content')}</a>
       <div className={`side-overlay${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar${open ? ' open' : ''}${collapsed ? ' collapsed' : ''}`}>
         <div className="side-brand">
@@ -264,8 +279,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <div className="side-scroll">
-          {visibleNav.map((group) => {
-            const expanded = collapsed || expandedGroups.includes(group.ar);
+          {!collapsed ? (
+            <div className="nav-search">
+              <SearchInput value={navQ} onChange={setNavQ} placeholder={tr('ابحث في القائمة…', 'Filter menu…')} />
+            </div>
+          ) : null}
+          {filteredNav.length === 0 ? (
+            <div className="nav-empty">{tr('لا نتائج', 'No matches')}</div>
+          ) : null}
+          {filteredNav.map((group) => {
+            const expanded = collapsed || !!navQ.trim() || expandedGroups.includes(group.ar);
             return (
               <div className="nav-group" key={group.ar}>
                 <button type="button" className="nav-group-title" onClick={() => setExpandedGroups((current) => current.includes(group.ar) ? current.filter((name) => name !== group.ar) : [...current, group.ar])} aria-expanded={expanded} title={tr(group.ar, group.en)}>
@@ -307,7 +330,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <div>
             <div className="topbar-title">{title ? tr(title.ar, title.en) : tr('نظام الإدارة', 'Business Suite')}</div>
-            <div className="crumb">{tr('الرئيسية', 'Home')} / {title ? tr(title.ar, title.en) : ''}</div>
+            <Breadcrumbs
+              items={[
+                { label: tr('الرئيسية', 'Home'), href: '/dashboard' },
+                ...(activeGroup && (!title || activeGroup.ar !== title.ar)
+                  ? [{ label: tr(activeGroup.ar, activeGroup.en) }]
+                  : []),
+                ...(title ? [{ label: tr(title.ar, title.en) }] : []),
+              ]}
+            />
           </div>
           <div className="topbar-spacer" />
           <button className="search-global" onClick={() => setSearchOpen(true)} style={{ cursor: 'pointer' }}>
@@ -343,17 +374,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             ) : null}
           </div>
-          <button className="icon-btn" onClick={toggleLang} title={tr('English', 'العربية')}>
+          <button className="icon-btn" onClick={toggleLang} title={tr('English', 'العربية')} aria-label={tr('تبديل اللغة', 'Switch language')}>
             <Icon name="globe" size={17} />
           </button>
-          <button className="icon-btn" onClick={cycleTheme} title={tr('المظهر', 'Theme')}>
+          <button className="icon-btn" onClick={cycleTheme} title={tr('المظهر', 'Theme')} aria-label={tr('تبديل المظهر', 'Switch theme')}>
             <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={17} />
           </button>
-          <button className="icon-btn" onClick={logout} title={tr('خروج', 'Sign out')}>
+          <button className="icon-btn" onClick={logout} title={tr('خروج', 'Sign out')} aria-label={tr('تسجيل الخروج', 'Sign out')}>
             <Icon name="logout" size={17} />
           </button>
         </header>
-        <main className="content">{children}</main>
+        <main className="content" id="main-content">{children}</main>
       </div>
 
       <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} canSearchEmployees={!!me && can(me, 'hr:view')} />

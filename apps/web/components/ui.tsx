@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { formatDate, formatMoney, formatQty } from '@/lib/format';
 import { Icon, IconName } from './Icon';
 
@@ -86,6 +86,7 @@ export function Field({
   hint,
   error,
   className = 'col-4',
+  id,
   children,
 }: {
   label?: React.ReactNode;
@@ -93,18 +94,39 @@ export function Field({
   hint?: React.ReactNode;
   error?: string | null;
   className?: string;
+  id?: string;
   children: React.ReactNode;
 }) {
+  const autoId = useId();
+  const controlId = id ?? autoId;
+  const hintId = `${controlId}-hint`;
+  const errId = `${controlId}-err`;
+
+  // Link label + hint/error to the control when a single element is supplied.
+  let control: React.ReactNode = children;
+  let linkedId = controlId;
+  if (React.isValidElement(children)) {
+    const el = children as React.ReactElement<Record<string, unknown>>;
+    const existingId = typeof el.props.id === 'string' ? el.props.id : controlId;
+    linkedId = existingId;
+    control = React.cloneElement(el, {
+      id: existingId,
+      'aria-invalid': error ? true : undefined,
+      'aria-describedby': error ? errId : hint ? hintId : undefined,
+      'aria-required': required ? true : undefined,
+    });
+  }
+
   return (
     <div className={`field ${className}`}>
       {label ? (
-        <label>
+        <label htmlFor={linkedId}>
           {label}
-          {required ? <span className="req">*</span> : null}
+          {required ? <span className="req" aria-hidden="true">*</span> : null}
         </label>
       ) : null}
-      {children}
-      {error ? <div className="err-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+      {control}
+      {error ? <div className="err-text" id={errId} role="alert">{error}</div> : hint ? <div className="hint" id={hintId}>{hint}</div> : null}
     </div>
   );
 }
@@ -149,27 +171,64 @@ export function Modal({
   footer?: React.ReactNode;
   size?: 'lg' | 'xl';
 }) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    restoreRef.current = document.activeElement as HTMLElement | null;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+
+    const focusables = () => {
+      const panel = panelRef.current;
+      if (!panel) return [] as HTMLElement[];
+      return Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
     };
+
+    const timer = window.setTimeout(() => focusables()[0]?.focus(), 0);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearTimeout(timer);
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
+      restoreRef.current?.focus?.();
     };
   }, [open, onClose]);
 
   if (!open) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${size ?? ''}`} role="dialog" aria-modal="true">
+      <div ref={panelRef} className={`modal ${size ?? ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-head">
           <div>
-            <div className="modal-title">{title}</div>
+            <div className="modal-title" id={titleId}>{title}</div>
             {subtitle ? <div className="modal-sub">{subtitle}</div> : null}
           </div>
           <button className="icon-btn modal-close" onClick={onClose} aria-label="إغلاق">
@@ -254,12 +313,23 @@ export function DataTable<T>({
   );
 }
 
-export function EmptyState({ title = 'لا توجد بيانات', sub }: { title?: string; sub?: string }) {
+export function EmptyState({
+  title = 'لا توجد بيانات',
+  sub,
+  icon = 'file',
+  action,
+}: {
+  title?: React.ReactNode;
+  sub?: React.ReactNode;
+  icon?: IconName;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="empty">
-      <Icon name="file" size={40} />
+      <Icon name={icon} size={40} />
       <div className="empty-title">{title}</div>
       {sub ? <div className="empty-sub">{sub}</div> : null}
+      {action ? <div className="empty-action">{action}</div> : null}
     </div>
   );
 }
@@ -389,10 +459,35 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    if (buttons.length === 0) return;
+    const current = buttons.findIndex((b) => b === document.activeElement);
+    const rtl = (document.documentElement.getAttribute('dir') ?? 'rtl') === 'rtl';
+    let next = current;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = buttons.length - 1;
+    else {
+      const forward = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+      next = forward ? (current + 1) % buttons.length : (current - 1 + buttons.length) % buttons.length;
+    }
+    e.preventDefault();
+    buttons[next]?.focus();
+    onChange(tabs[next].id);
+  };
+
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs" role="tablist" onKeyDown={onKeyDown}>
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={value === t.id} className={`tab${value === t.id ? ' active' : ''}`} onClick={() => onChange(t.id)}>
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={value === t.id}
+          tabIndex={value === t.id ? 0 : -1}
+          className={`tab${value === t.id ? ' active' : ''}`}
+          onClick={() => onChange(t.id)}
+        >
           {t.label}
           {t.badge ? <span className="badge" style={{ marginInlineStart: 6 }}>{t.badge}</span> : null}
         </button>

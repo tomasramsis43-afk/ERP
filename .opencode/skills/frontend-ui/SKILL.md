@@ -8,8 +8,9 @@ Use this skill when creating or modifying pages, components, forms, tables, navi
 
 ## Actual implementation (from code)
 
-- **Framework:** Next.js 14.2.18, React 18.3.1, App Router.
-- **RTL/Arabic:** `apps/web/app/layout.tsx` uses `<html lang="ar" dir="rtl">`. Theme color `#0f766e`. Page metadata contains Arabic (some mojibake/encoding issues seen in title/description — needs UTF-8 review).
+- **Framework:** Next.js 16.4.6, React 19.3.1, App Router.
+- **RTL/Arabic:** `apps/web/app/layout.tsx` uses `<html lang="ar" dir="rtl">`. Theme color `#2f6bff`. Page metadata contains Arabic.
+> **Note:** This skill predates the Mizan design system. For visual/UI decisions prefer the 20 design skills in `.opencode/skills/README.md`; treat this file as domain context only.
 - **Pages:** `app/(app)/` contains module folders: accounting, admin, ai, branches, catalog, commission-rules, customers, dashboard, ecommerce, hr, inventory, portal, pos, products, purchases, reports, representatives, routes, sales, suppliers, treasury, vehicles, warehouses. Plus `app/login/page.tsx`, `app/reset-password/page.tsx`.
 - **API routes:** `app/api/auth/login`, `app/api/auth/logout`, `app/api/auth/reset-password`, `app/api/proxy/[...path]` (proxy to backend API).
 - **Components:** `apps/web/components/` (Providers, PwaRegister, etc.).
