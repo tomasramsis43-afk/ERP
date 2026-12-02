@@ -153,3 +153,6 @@ Editing count lines now locks the stock-count row and re-reads its status before
 ## Goods document idempotency race — 2026-12-02
 
 Goods receipt/issue creation previously checked an idempotency key before the transaction but did not recover if two concurrent requests both passed that check and one lost the unique-key race. The losing request now reloads and returns the winning document (with its lines) and does not emit a duplicate creation audit event. Added regression tests for both receipts and issues.
+
+
+The stock-count regression suite also verifies that editing an existing count locks its row and checks the DRAFT status again before line updates.
