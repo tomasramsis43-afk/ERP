@@ -26,32 +26,37 @@ export class StockCountsService {
   ) {}
 
   async create(dto: CreateStockCountDto, actorId: string) {
-    const warehouse = await this.prisma.warehouse.findUnique({ where: { id: dto.warehouseId } });
-    if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
-    const open = await this.prisma.stockCount.findFirst({ where: { warehouseId: dto.warehouseId, status: 'DRAFT' } });
-    if (open) throw new ConflictException(`Warehouse already has an open count (#${open.number})`);
+    const created = await this.prisma.$transaction(async (tx) => {
+      const visibleWarehouse = await tx.warehouse.findUnique({ where: { id: dto.warehouseId } });
+      if (!visibleWarehouse || !visibleWarehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+      // Serialize count creation per warehouse; the open-count check must not race another creator.
+      await tx.$queryRaw`SELECT "id" FROM "Warehouse" WHERE "id" = ${visibleWarehouse.id} FOR UPDATE`;
+      const warehouse = await tx.warehouse.findUnique({ where: { id: visibleWarehouse.id } });
+      if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
+      const open = await tx.stockCount.findFirst({ where: { warehouseId: warehouse.id, status: 'DRAFT' } });
+      if (open) throw new ConflictException(`Warehouse already has an open count (#${open.number})`);
 
-    const balances = await this.prisma.stockBalance.findMany({
-      where: { warehouseId: dto.warehouseId, ...(dto.productIds ? { productId: { in: dto.productIds } } : {}) },
+      const balances = await tx.stockBalance.findMany({
+        where: { warehouseId: warehouse.id, ...(dto.productIds ? { productId: { in: dto.productIds } } : {}) },
+      });
+      const bal = new Map(balances.map((b) => [b.productId, b.quantity.toString()]));
+      let productIds = dto.productIds ? [...new Set(dto.productIds)] : balances.map((b) => b.productId);
+      if (dto.productIds) {
+        const found = await tx.product.count({ where: { id: { in: productIds } } });
+        if (found !== productIds.length) throw new BadRequestException('One or more products do not exist');
+      }
+      productIds = productIds.sort();
+      return tx.stockCount.create({
+        data: {
+          warehouseId: warehouse.id,
+          countDate: toDate(dto.countDate),
+          note: dto.note,
+          createdById: actorId,
+          lines: { create: productIds.map((productId) => ({ productId, systemQty: bal.get(productId) ?? '0' })) },
+        },
+      });
     });
-    const bal = new Map(balances.map((b) => [b.productId, b.quantity.toString()]));
-    let productIds = dto.productIds ? [...new Set(dto.productIds)] : balances.map((b) => b.productId);
-    if (dto.productIds) {
-      const found = await this.prisma.product.count({ where: { id: { in: productIds } } });
-      if (found !== productIds.length) throw new BadRequestException('One or more products do not exist');
-    }
-    productIds = productIds.sort();
-
-    const created = await this.prisma.stockCount.create({
-      data: {
-        warehouseId: dto.warehouseId,
-        countDate: toDate(dto.countDate),
-        note: dto.note,
-        createdById: actorId,
-        lines: { create: productIds.map((productId) => ({ productId, systemQty: bal.get(productId) ?? '0' })) },
-      },
-    });
-    await this.audit.record({ userId: actorId, action: 'CREATE_STOCK_COUNT', entity: 'StockCount', entityId: created.id, newData: { number: created.number, lines: productIds.length } });
+    await this.audit.record({ userId: actorId, action: 'CREATE_STOCK_COUNT', entity: 'StockCount', entityId: created.id, newData: { number: created.number, lines: created.lines?.length ?? 0 } });
     return this.get(created.id);
   }
 
@@ -65,6 +70,8 @@ export class StockCountsService {
     if (products !== ids.length) throw new BadRequestException('One or more products do not exist');
 
     await this.prisma.$transaction(async (tx) => {
+      // Approval/cancellation also changes this row; hold its lock while editing the lines.
+      await tx.$queryRaw`SELECT "id" FROM "StockCount" WHERE "id" = ${id} FOR UPDATE`;
       const status = await tx.stockCount.findUniqueOrThrow({ where: { id }, select: { status: true } });
       if (status.status !== 'DRAFT') throw new ConflictException('Only an open count can be edited');
       for (const l of dto.lines) {
