@@ -1,3 +1,4 @@
+import { dec } from '@erp/accounting-engine';
 import { StockService } from './stock.service';
 
 describe('StockService tenant-safe stock aggregates', () => {
@@ -27,7 +28,7 @@ describe('StockService tenant-safe stock aggregates', () => {
     const tx = makeTx();
     const service = new StockService();
 
-    await (service as any).updateAverageCost(tx, 'product-a', '10', '2', '12');
+    await (service as any).updateAverageCost(tx, 'product-a', dec('10'), dec('2'), dec('12'));
 
     expectOrganizationScopedQuery(tx.$queryRaw.mock.calls[0][0]);
     expect(tx.product.update).toHaveBeenCalledTimes(1);
