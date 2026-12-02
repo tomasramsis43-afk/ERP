@@ -122,7 +122,7 @@ export default function ReportsPage() {
   const topTradeRows = [...(trade.data?.rows ?? [])].sort((a, b) => num(b[tradeMetric]) - num(a[tradeMetric])).slice(0, 8);
   const maxTrade = Math.max(1, ...topTradeRows.map((r) => num(r[tradeMetric])));
 
-  const exportUrl = (name: string) => `reports/export/${name}?format=${exportFmt}&lang=${exportFmt === 'pdf' ? 'en' : exportLang}&${name.includes('balance') || name.includes('aging') ? `asOf=${asOf}` : `from=${from}&to=${to}`}`;
+  const exportUrl = (name: string) => `reports/export/${name}?format=${exportFmt}&lang=${exportLang}&${name.includes('balance') || name.includes('aging') ? `asOf=${asOf}` : `from=${from}&to=${to}`}`;
 
   const nameOf = (r: Row) => (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr);
   const money = (v: unknown) => formatMoney(String(v ?? '0'), lang);
@@ -194,6 +194,29 @@ export default function ReportsPage() {
         ],
         columns: [{ header: tr('المصدر', 'Source') }, { header: tr('وارد', 'Inflow'), align: 'end' }, { header: tr('صادر', 'Outflow'), align: 'end' }, { header: tr('الصافي', 'Net'), align: 'end' }],
         rows: d.lines.map((r) => [r.source, money(r.inflow), money(r.outflow), money(r.net)]),
+      },
+      printCompany,
+      lang,
+    );
+  }
+
+  function printVatDeclaration() {
+    if (!vat.data) return;
+    const d = vat.data;
+    printReportDocument(
+      {
+        title: tr('إقرار ضريبة القيمة المضافة', 'VAT declaration'),
+        subtitle: `${d.from} → ${d.to}`,
+        summary: [{ label: tr('صافي الضريبة', 'Net VAT'), value: money(d.netVat) }],
+        columns: [
+          { header: tr('البند', 'Item') },
+          { header: tr('المبلغ', 'Amount'), align: 'end' },
+        ],
+        rows: [
+          [tr('ضريبة المخرجات', 'Output VAT'), money(d.outputVat)],
+          [tr('ضريبة المدخلات', 'Input VAT'), money(d.inputVat)],
+          [tr('صافي الضريبة', 'Net VAT'), money(d.netVat)],
+        ],
       },
       printCompany,
       lang,
@@ -613,7 +636,7 @@ export default function ReportsPage() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} dir="ltr" />
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 150 }} dir="ltr" />
-          <Button variant="ghost" icon="printer" onClick={tab === 'income' ? printIncomeStatement : printCashFlow} disabled={tab === 'income' ? !income.data : !cashflow.data}>
+          <Button variant="ghost" icon="printer" onClick={tab === 'income' ? printIncomeStatement : tab === 'vat' ? printVatDeclaration : printCashFlow} disabled={tab === 'income' ? !income.data : tab === 'vat' ? !vat.data : !cashflow.data}>
             {tr('طباعة', 'Print')}
           </Button>
         </div>
@@ -1021,7 +1044,7 @@ export default function ReportsPage() {
               </Select>
             </Field>
             <Field label={tr('اللغة', 'Language')} className="col-3">
-              <Select value={exportFmt === 'pdf' ? 'en' : exportLang} disabled={exportFmt === 'pdf'} onChange={(e) => setExportLang(e.target.value as 'ar' | 'en')}>
+              <Select value={exportLang} onChange={(e) => setExportLang(e.target.value as 'ar' | 'en')}>
                 <option value="ar">العربية</option>
                 <option value="en">English</option>
               </Select>
