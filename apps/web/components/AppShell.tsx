@@ -204,6 +204,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
 
@@ -226,6 +228,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [me],
   );
 
+  const isNavItemActive = (item: NavItem) =>
+    item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives'
+      ? path === item.href
+      : path.startsWith(item.href);
+  const activeGroup = visibleNav.find((group) => group.items.some(isNavItemActive));
+  useEffect(() => {
+    if (activeGroup && !expandedGroups.includes(activeGroup.ar)) {
+      setExpandedGroups((current) => current.includes(activeGroup.ar) ? current : [...current, activeGroup.ar]);
+    }
+  }, [activeGroup?.ar]);
+
   const title = TITLES.filter((t) => path.startsWith(t.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
   const roleLabel = me?.roles?.[0] ? roleText(me.roles[0], tr) : '';
 
@@ -237,31 +250,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       <div className={`side-overlay${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
-      <aside className={`sidebar${open ? ' open' : ''}`}>
+      <aside className={`sidebar${open ? ' open' : ''}${collapsed ? ' collapsed' : ''}`}>
         <div className="side-brand">
           <div className="brand-mark">
             <Icon name="chart" size={21} />
           </div>
           <div>
-            <div className="brand-text">{tr('نظام الإدارة', 'Business Suite')}</div>
-            <div className="brand-sub">ERP · {tr('توزيع وتجارة', 'Distribution')}</div>
+            <div className="brand-text">{tr('ميزان ERP', 'MIZAN ERP')}</div>
+            <div className="brand-sub">{tr('إدارة الأعمال والتوزيع', 'BUSINESS MANAGEMENT')}</div>
           </div>
+          <button type="button" className="icon-btn sidebar-collapse" onClick={() => setCollapsed((value) => !value)} title={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')} aria-label={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')}>
+            <Icon name={collapsed ? 'chevron-end' : 'chevron-start'} size={15} />
+          </button>
         </div>
         <div className="side-scroll">
-          {visibleNav.map((group) => (
-            <div className="nav-group" key={group.ar}>
-              <div className="nav-group-title">{tr(group.ar, group.en)}</div>
-              {group.items.map((item) => {
-                const active = item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives' ? path === item.href : path.startsWith(item.href);
-                return (
-                  <Link key={item.href} href={item.href} className={`nav-item${active ? ' active' : ''}`}>
-                    <Icon name={item.icon} />
-                    <span>{tr(item.ar, item.en)}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {visibleNav.map((group) => {
+            const expanded = collapsed || expandedGroups.includes(group.ar);
+            return (
+              <div className="nav-group" key={group.ar}>
+                <button type="button" className="nav-group-title" onClick={() => setExpandedGroups((current) => current.includes(group.ar) ? current.filter((name) => name !== group.ar) : [...current, group.ar])} aria-expanded={expanded} title={tr(group.ar, group.en)}>
+                  <span>{tr(group.ar, group.en)}</span>
+                  {!collapsed ? <Icon name={expanded ? 'chevron-down' : 'chevron-end'} size={13} /> : null}
+                </button>
+                {expanded ? (
+                  <div className="nav-group-items">
+                    {group.items.map((item) => {
+                      const active = isNavItemActive(item);
+                      return (
+                        <Link key={item.href} href={item.href} className={`nav-item${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined} title={collapsed ? tr(item.ar, item.en) : undefined}>
+                          <Icon name={item.icon} />
+                          <span>{tr(item.ar, item.en)}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
         <div className="side-foot">
           <div className="user-chip">
