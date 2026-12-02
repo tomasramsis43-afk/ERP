@@ -237,7 +237,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (activeGroup && !expandedGroups.includes(activeGroup.ar)) {
       setExpandedGroups((current) => current.includes(activeGroup.ar) ? current : [...current, activeGroup.ar]);
     }
-  }, [activeGroup?.ar]);
+  }, [activeGroup?.ar, path]);
 
   const title = TITLES.filter((t) => path.startsWith(t.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
   const roleLabel = me?.roles?.[0] ? roleText(me.roles[0], tr) : '';
@@ -428,7 +428,7 @@ function QuickSearch({ open, onClose, canSearchEmployees }: { open: boolean; onC
               ref={inputRef}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder={tr('ابحث عن عميل، مورد، أو صنف…', 'Search customers, suppliers, products…')}
+              placeholder={tr('ابحث عن عميل، مورد، صنف، أو موظف…', 'Search customers, suppliers, products, or employees…')}
               style={{ border: 0, outline: 0, background: 'transparent', color: 'var(--text)', fontSize: 15, width: '100%' }}
             />
             <button className="icon-btn" onClick={onClose}><Icon name="close" size={15} /></button>
