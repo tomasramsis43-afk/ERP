@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
+import { useSearchParams } from 'next/navigation';
 
 export interface Paged<T> {
   items: T[];
@@ -96,14 +97,10 @@ export function can(me: Me | null, code: string): boolean {
   return me.permissions.includes(code);
 }
 
-/** Reads a query-string value on the client (no Suspense boundary needed). */
+/** Reads a query-string value and updates when App Router navigation changes the URL. */
 export function useUrlParam(name: string): string | null {
-  const [value, setValue] = useState<string | null>(null);
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setValue(params.get(name));
-  }, [name]);
-  return value;
+  const searchParams = useSearchParams();
+  return searchParams.get(name);
 }
 
 /** Debounces a fast-changing value (search boxes). */

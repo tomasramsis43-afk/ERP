@@ -204,6 +204,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
 
@@ -226,6 +228,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [me],
   );
 
+  const isNavItemActive = (item: NavItem) =>
+    item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives'
+      ? path === item.href
+      : path.startsWith(item.href);
+  const activeGroup = visibleNav.find((group) => group.items.some(isNavItemActive));
+  useEffect(() => {
+    if (activeGroup && !expandedGroups.includes(activeGroup.ar)) {
+      setExpandedGroups((current) => current.includes(activeGroup.ar) ? current : [...current, activeGroup.ar]);
+    }
+  }, [activeGroup?.ar, path]);
+
   const title = TITLES.filter((t) => path.startsWith(t.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
   const roleLabel = me?.roles?.[0] ? roleText(me.roles[0], tr) : '';
 
@@ -237,31 +250,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       <div className={`side-overlay${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
-      <aside className={`sidebar${open ? ' open' : ''}`}>
+      <aside className={`sidebar${open ? ' open' : ''}${collapsed ? ' collapsed' : ''}`}>
         <div className="side-brand">
           <div className="brand-mark">
             <Icon name="chart" size={21} />
           </div>
           <div>
-            <div className="brand-text">{tr('نظام الإدارة', 'Business Suite')}</div>
-            <div className="brand-sub">ERP · {tr('توزيع وتجارة', 'Distribution')}</div>
+            <div className="brand-text">{tr('ميزان ERP', 'MIZAN ERP')}</div>
+            <div className="brand-sub">{tr('إدارة الأعمال والتوزيع', 'BUSINESS MANAGEMENT')}</div>
           </div>
+          <button type="button" className="icon-btn sidebar-collapse" onClick={() => setCollapsed((value) => !value)} title={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')} aria-label={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')}>
+            <Icon name={collapsed ? 'chevron-end' : 'chevron-start'} size={15} />
+          </button>
         </div>
         <div className="side-scroll">
-          {visibleNav.map((group) => (
-            <div className="nav-group" key={group.ar}>
-              <div className="nav-group-title">{tr(group.ar, group.en)}</div>
-              {group.items.map((item) => {
-                const active = item.exact || item.href === '/dashboard' || item.href === '/reports' || item.href === '/representatives' ? path === item.href : path.startsWith(item.href);
-                return (
-                  <Link key={item.href} href={item.href} className={`nav-item${active ? ' active' : ''}`}>
-                    <Icon name={item.icon} />
-                    <span>{tr(item.ar, item.en)}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {visibleNav.map((group) => {
+            const expanded = collapsed || expandedGroups.includes(group.ar);
+            return (
+              <div className="nav-group" key={group.ar}>
+                <button type="button" className="nav-group-title" onClick={() => setExpandedGroups((current) => current.includes(group.ar) ? current.filter((name) => name !== group.ar) : [...current, group.ar])} aria-expanded={expanded} title={tr(group.ar, group.en)}>
+                  <span>{tr(group.ar, group.en)}</span>
+                  {!collapsed ? <Icon name={expanded ? 'chevron-down' : 'chevron-end'} size={13} /> : null}
+                </button>
+                {expanded ? (
+                  <div className="nav-group-items">
+                    {group.items.map((item) => {
+                      const active = isNavItemActive(item);
+                      return (
+                        <Link key={item.href} href={item.href} className={`nav-item${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined} title={collapsed ? tr(item.ar, item.en) : undefined}>
+                          <Icon name={item.icon} />
+                          <span>{tr(item.ar, item.en)}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
         <div className="side-foot">
           <div className="user-chip">
@@ -307,6 +333,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ['/treasury?tab=vouchers&new=1', 'سند قبض / صرف', 'Receipt / payment', 'receipt'],
                   ['/accounting/journal?new=1', 'قيد يومية', 'Journal entry', 'clipboard'],
                   ['/customers?new=1', 'عميل جديد', 'New customer', 'users'],
+                  ...(me && can(me, 'hr:create') ? [['/hr/employees?new=1', 'موظف جديد', 'New employee', 'user']] : []),
                 ].map(([href, ar, en, ic]) => (
                   <Link key={href} href={href} className="nav-item" style={{ color: 'var(--text)', padding: '8px 10px' }} onClick={() => setQuickOpen(false)}>
                     <Icon name={ic as IconName} size={16} />
@@ -329,7 +356,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="content">{children}</main>
       </div>
 
-      <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} canSearchEmployees={!!me && can(me, 'hr:view')} />
     </div>
   );
 }
@@ -356,7 +383,7 @@ interface SearchRow {
   nameEn?: string | null;
 }
 
-function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+function QuickSearch({ open, onClose, canSearchEmployees }: { open: boolean; onClose: () => void; canSearchEmployees: boolean }) {
   const { tr, lang } = useApp();
   const [q, setQ] = useState('');
   const debounced = useDebounced(q, 300);
@@ -364,6 +391,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
   const customers = useApi<{ items: SearchRow[] }>(open && debounced ? `customers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const products = useApi<{ items: SearchRow[] }>(open && debounced ? `products?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const suppliers = useApi<{ items: SearchRow[] }>(open && debounced ? `suppliers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
+  const employees = useApi<{ items: SearchRow[] }>(open && debounced && canSearchEmployees ? `hr/employees?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
 
   useEffect(() => {
     if (open) {
@@ -385,7 +413,9 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
     { title: tr('العملاء', 'Customers'), rows: customers.data?.items ?? [], href: (r) => `/customers?id=${r.id}` },
     { title: tr('الموردون', 'Suppliers'), rows: suppliers.data?.items ?? [], href: (r) => `/suppliers?id=${r.id}` },
     { title: tr('الأصناف', 'Products'), rows: products.data?.items ?? [], href: (r) => `/products?id=${r.id}` },
+    ...(canSearchEmployees ? [{ title: tr('الموظفون', 'Employees'), rows: employees.data?.items ?? [], href: (r: SearchRow) => `/hr/employees?q=${encodeURIComponent(r.code || r.nameAr)}` }] : []),
   ];
+  const searching = customers.loading || products.loading || suppliers.loading || employees.loading;
   const none = groups.every((g) => g.rows.length === 0);
 
   return (
@@ -398,7 +428,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
               ref={inputRef}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder={tr('ابحث عن عميل، مورد، أو صنف…', 'Search customers, suppliers, products…')}
+              placeholder={tr('ابحث عن عميل، مورد، صنف، أو موظف…', 'Search customers, suppliers, products, or employees…')}
               style={{ border: 0, outline: 0, background: 'transparent', color: 'var(--text)', fontSize: 15, width: '100%' }}
             />
             <button className="icon-btn" onClick={onClose}><Icon name="close" size={15} /></button>
@@ -406,6 +436,8 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
           <div style={{ maxHeight: 420, overflowY: 'auto', padding: 8 }}>
             {!debounced ? (
               <div className="empty" style={{ padding: 28 }}>{tr('اكتب للبحث في كل بياناتك', 'Type to search across your data')}</div>
+            ) : searching && none ? (
+              <div className="empty" style={{ padding: 28 }}>{tr('جارٍ البحث…', 'Searching…')}</div>
             ) : none ? (
               <div className="empty" style={{ padding: 28 }}>{tr('لا نتائج', 'No results')}</div>
             ) : (
