@@ -132,7 +132,21 @@ export class JournalPostingService {
     }
 
     const accountIds = [...new Set(validated.lines.map((l) => l.accountId))];
-    const accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
+    let accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
+    if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+
+    // Lock every account in deterministic order. Account maintenance uses the same
+    // lock before changing opening balances or active/postable state, so a posting
+    // cannot race an opening-balance edit or use an account being deactivated.
+    const organizationId = accounts[0]?.organizationId ?? null;
+    if (accounts.some((account) => (account.organizationId ?? null) !== organizationId)) {
+      throw new BadRequestException('Journal lines must use accounts from one organization');
+    }
+    const lockedAccounts = await client.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
+      WHERE "id" IN (${Prisma.join(accountIds)}) AND "organizationId" IS NOT DISTINCT FROM ${organizationId}
+      ORDER BY "id" FOR UPDATE`;
+    if (lockedAccounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+    accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
     if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
     const bad = accounts.find((a) => !a.isActive || !a.isPostable);
     if (bad) throw new BadRequestException(`Account ${bad.code} is inactive or not postable`);
