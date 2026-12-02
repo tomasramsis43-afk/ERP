@@ -125,3 +125,10 @@ The raw-SQL review continued into the stock mutation path:
 - Regression tests cover the organization-scoped product lock, the stock mutation's product ownership check, and the existing tenant-safe quantity/cost aggregates.
 
 Latest stock writer changes: `a38774bdce98a2fb4cd35987b363e17011009793`, `c764b3b507f4b3e0f87d6f62dad5b5b7e3bb0300`, `633c46ba6ed084f97bb7ee060a53569341b8d981`, and `51202d811046013a92ee10e2776a4ee9bef704ba`. These are pending CI verification. No database schema, migration, or financial calculation was changed.
+
+
+## Low-stock product filter correction — 2026-12-02
+
+The low-stock inventory endpoint also accepted an optional product filter at the service boundary but did not apply it in its raw-SQL selection query. The query now applies `productId` before pagination, and the existing tenant-isolation regression test now verifies the product predicate as well. This was a functional filter bug, separate from tenant isolation.
+
+Latest commits for the additional stock writer guards and low-stock filter: `a38774bdce98a2fb4cd35987b363e17011009793`, `c764b3b507f4b3e0f87d6f62dad5b5b7e3bb0300`, `633c46ba6ed084f97bb7ee060a53569341b8d981`, `51202d811046013a92ee10e2776a4ee9bef704ba`, `a91362c16a360284e2c16c0404b699dd88736499`, and `3c4cdd5e30b68d250cfda287262edac60c7323c5`. CI has not run on the current head.
