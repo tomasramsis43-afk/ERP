@@ -30,7 +30,7 @@ describe('stock count warehouse serialization', () => {
     await service.create({ warehouseId: 'warehouse-1', countDate: '2026-12-02' } as any, 'user-1');
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    expect(String(queryRaw.mock.calls[0][0].sql)).toContain('FOR UPDATE');
+    expect(String(queryRaw.mock.calls[0][0].join(''))).toContain('FOR UPDATE');
     expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.stockCount.findFirst.mock.invocationCallOrder[0]);
     expect(tx.stockCount.create).toHaveBeenCalledTimes(1);
   });
@@ -70,7 +70,7 @@ describe('stock count warehouse serialization', () => {
     } as any, 'user-1');
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    expect(String(queryRaw.mock.calls[0][0].sql)).toContain('FOR UPDATE');
+    expect(String(queryRaw.mock.calls[0][0].join(''))).toContain('FOR UPDATE');
     expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(findUniqueOrThrow.mock.invocationCallOrder[0]);
     expect(lineUpdate).toHaveBeenCalledTimes(1);
   });
