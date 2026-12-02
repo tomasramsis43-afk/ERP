@@ -39,8 +39,8 @@ export class CreateOpeningBalancesDto {
   note?: string;
 
   /** Replaying the same operation posts the balances only once. */
-  @IsOptional() @IsString() @MinLength(8) @MaxLength(100)
-  idempotencyKey?: string;
+  @IsString() @MinLength(8) @MaxLength(100)
+  idempotencyKey!: string;
 
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200)
   @ValidateNested({ each: true }) @Type(() => OpeningBalanceLineDto)
