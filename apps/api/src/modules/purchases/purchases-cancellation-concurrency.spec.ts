@@ -15,7 +15,7 @@ describe('purchase invoice cancellation concurrency', () => {
       {} as any, {} as any, {} as any, {} as any,
     );
 
-    await expect(service.cancel('purchase-1', 'duplicate request', { id: 'user-1' } as any))
+    await expect(service.cancel('purchase-1', 'duplicate request', { id: 'user-1', roles: ['SYSTEM_ADMIN'], branchId: null } as any))
       .rejects.toBeInstanceOf(ConflictException);
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
