@@ -206,3 +206,37 @@ describe('AuthService', () => {
     });
   });
 });
+
+describe('AuthService.resetPassword single use', () => {
+  function buildClaim(claimCount: number) {
+    const tx = {
+      passwordResetToken: { updateMany: jest.fn().mockResolvedValue({ count: claimCount }) },
+      user: { update: jest.fn().mockResolvedValue({}) },
+      refreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', isActive: true }) },
+      passwordResetToken: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'r1', userId: 'u1', usedAt: null, expiresAt: new Date(Date.now() + 60_000) }),
+      },
+      $transaction: jest.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    const audit = { record: jest.fn().mockResolvedValue(undefined) };
+    return { service: new AuthService(prisma as never, new JwtService({}), audit as never), tx, audit };
+  }
+
+  it('changes the password and revokes sessions when it claims the token', async () => {
+    const { service, tx } = buildClaim(1);
+    await service.resetPassword('raw-token', 'Passw0rdOK');
+    expect(tx.passwordResetToken.updateMany.mock.calls[0][0].where).toMatchObject({ id: 'r1', usedAt: null });
+    expect(tx.user.update).toHaveBeenCalledTimes(1);
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not change the password when another request already claimed the token', async () => {
+    const { service, tx, audit } = buildClaim(0);
+    await expect(service.resetPassword('raw-token', 'Passw0rdOK')).rejects.toThrow('Invalid or expired reset token');
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});

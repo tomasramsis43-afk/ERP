@@ -196,11 +196,16 @@ export class AuthService {
       throw new BadRequestException('Password must be at least 8 characters and contain a letter and a digit');
     }
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await this.withoutTenant(async () => this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-      this.prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
-      this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]));
+    await this.withoutTenant(async () => this.prisma.$transaction(async (tx) => {
+      // Claim the token atomically: of two concurrent resets with the same link only one may succeed.
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: rec.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('Invalid or expired reset token');
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    }));
     await this.audit.record({ userId: user.id, action: 'RESET_PASSWORD', entity: 'User', entityId: user.id });
   }
 
