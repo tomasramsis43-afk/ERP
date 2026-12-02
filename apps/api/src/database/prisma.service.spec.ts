@@ -69,12 +69,8 @@ describe('PrismaService branch scoping', () => {
 
   it('inherits the branch through parent relations', () => {
     expect(service['branchWhere']('JournalLine', 'b1')).toEqual({ entry: { branchId: 'b1' } });
-    expect(service['branchWhere']('SalesInvoiceLine', 'b1')).toEqual({
-      OR: [{ warehouse: { branchId: 'b1' } }, { invoice: { branchId: 'b1' } }],
-    });
-    expect(service['branchWhere']('PurchaseInvoiceLine', 'b1')).toEqual({
-      OR: [{ warehouse: { branchId: 'b1' } }, { invoice: { branchId: 'b1' } }],
-    });
+    expect(service['branchWhere']('SalesInvoiceLine', 'b1')).toEqual({ invoice: { branchId: 'b1' } });
+    expect(service['branchWhere']('PurchaseInvoiceLine', 'b1')).toEqual({ invoice: { branchId: 'b1' } });
     expect(service['branchWhere']('CashboxClosing', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
     expect(service['branchWhere']('BankReconciliation', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
     expect(service['branchWhere']('ReconciledLine', 'b1')).toEqual({ reconciliation: { financialAccount: { branchId: 'b1' } } });
