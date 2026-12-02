@@ -98,7 +98,11 @@ export class StockService {
     if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
 
     const rows = await tx.$queryRaw<{ avgCost: Prisma.Decimal }[]>`
-      SELECT "avgCost" FROM "Product" WHERE "id" = ${input.productId} FOR UPDATE`;
+      SELECT "avgCost" FROM "Product"
+      WHERE "id" = ${input.productId}
+        AND COALESCE("organizationId", default_org_id()) =
+            COALESCE(${warehouse.organizationId ?? null}::text, default_org_id())
+      FOR UPDATE`;
     if (rows.length === 0) throw new BadRequestException('Product not found');
     const avgCost = dec(rows[0].avgCost.toString());
 
