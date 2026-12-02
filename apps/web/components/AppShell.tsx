@@ -271,7 +271,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="chart" size={21} />
           </div>
           <div>
-            <div className="brand-text">{tr('ميزان ERP', 'MIZAN ERP')}</div>
+            <div className="brand-text">{tr('نظام ERP', 'ERP')}</div>
             <div className="brand-sub">{tr('إدارة الأعمال والتوزيع', 'BUSINESS MANAGEMENT')}</div>
           </div>
           <button type="button" className="icon-btn sidebar-collapse" onClick={() => setCollapsed((value) => !value)} title={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')} aria-label={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')}>
