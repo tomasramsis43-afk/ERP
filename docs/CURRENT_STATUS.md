@@ -148,3 +148,8 @@ Added `apps/api/src/modules/sales/sales-returns-concurrency.spec.ts` to verify t
 Further inventory review found that the "one open stock count per warehouse" check ran outside a transaction, so two concurrent creators could both pass it. Count creation now runs in a transaction and locks the warehouse row before checking for an existing DRAFT count and taking the system-quantity snapshot.
 
 Editing count lines now locks the stock-count row and re-reads its status before writing lines, serializing edits against approval/cancellation. Added `stock-counts.service.spec.ts` to verify the warehouse lock precedes the open-count check and that a pre-existing draft blocks creation. CI has not run on this change; no schema or migration was changed.
+
+
+## Goods document idempotency race — 2026-12-02
+
+Goods receipt/issue creation previously checked an idempotency key before the transaction but did not recover if two concurrent requests both passed that check and one lost the unique-key race. The losing request now reloads and returns the winning document (with its lines) and does not emit a duplicate creation audit event. Added regression tests for both receipts and issues.
