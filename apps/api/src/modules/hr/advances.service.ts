@@ -4,6 +4,7 @@ import { roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant } from '../../database/tenant-context';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { AuditService } from '../audit/audit.service';
 import { toDate } from '../accounting/dto/journal.dto';
@@ -53,7 +54,7 @@ export class AdvancesService {
         // A backdated advance must not be added after that month's payroll snapshot exists.
         const advanceDate = toDate(dto.date);
         const period = advanceDate.toISOString().slice(0, 7);
-        const organizationId = employee.organizationId ?? null;
+        const organizationId = currentTenant()?.organizationId ?? null;
         await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
         if (await tx.payrollRun.findFirst({ where: { period } })) {
           throw new BadRequestException('Cannot create an advance dated in a month whose payroll has already been run');
