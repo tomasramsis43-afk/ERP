@@ -218,3 +218,10 @@ Do not treat fixed-asset disposal as complete or use this endpoint as a sale/dis
 - the journal entry and idempotency/reversal behavior.
 
 This requires a deliberate DTO/API and likely schema design, followed by migrations and accounting tests. It was intentionally not guessed or implemented as part of this concurrency-only pass.
+
+
+## Payroll advance period correction — 2026-12-02
+
+A review of historical payroll processing found that the monthly payroll query selected every OPEN employee advance, including advances paid after the payroll month had ended. That could incorrectly deduct a later advance from an earlier payroll period. The payroll query now limits eligible advances to `advanceDate <= monthEnd`, with a focused regression test for the period filter. This preserves the existing repayment calculation and accounting postings while preventing future-dated advances from entering historical payroll.
+
+Code/test commits: `4f65cf9a843495c3927548642b8ac0e47f352c8c`, `54f5cfd663c493e35cc001deb037c1f9beff3698`, and `bc321b1b2d2eae6bd1c8a6db1085d0e4f4b521b2`. These changes are pending CI verification on the updated PR head. No schema or migration changes were made.
