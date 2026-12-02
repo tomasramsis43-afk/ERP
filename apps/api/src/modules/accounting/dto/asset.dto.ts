@@ -56,6 +56,9 @@ export enum AssetDisposalTypeDto {
 }
 
 export class DisposeAssetDto {
+  @IsString() @MinLength(8) @MaxLength(100)
+  idempotencyKey!: string;
+
   @IsISO8601({ strict: true })
   disposalDate!: string;
 
