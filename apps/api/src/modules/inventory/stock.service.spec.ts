@@ -36,7 +36,7 @@ describe('StockService tenant-safe stock aggregates', () => {
     await service.lockBalances(tx as any, [{ warehouseId: 'warehouse-a', productId: 'product-a' }]);
 
     const productLockQuery = queryRaw.mock.calls
-      .map(([query]: any[]) => query)
+      .map((call: any[]) => ({ sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) }))
       .find((query: any) => String(query.sql ?? query.text ?? query.strings?.join('')).includes('FROM "Product" p'));
     expect(productLockQuery).toBeDefined();
     const sql = String(productLockQuery.sql ?? productLockQuery.text ?? productLockQuery.strings?.join(''));
@@ -73,8 +73,9 @@ describe('StockService tenant-safe stock aggregates', () => {
       }),
     ).rejects.toThrow('Product not found');
 
-    const query = queryRaw.mock.calls[0][0];
-    const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
+    const call = queryRaw.mock.calls[0];
+    const query = { sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) };
+    const sql = query.sql;
     expect(sql).toContain('COALESCE("organizationId", default_org_id())');
     expect(query.values).toContain('tenant-a');
   });
