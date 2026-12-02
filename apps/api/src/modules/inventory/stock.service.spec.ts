@@ -8,7 +8,7 @@ describe('StockService tenant-safe stock aggregates', () => {
   });
 
   function expectOrganizationScopedQuery(query: any) {
-    const sql = String(query.sql);
+    const sql = Array.isArray(query) ? query.join('') : String(query.sql);
     expect(sql).toContain('JOIN "Product" p');
     expect(sql).toContain('COALESCE(b."organizationId", default_org_id())');
     expect(sql).toContain('COALESCE(p."organizationId", default_org_id())');
