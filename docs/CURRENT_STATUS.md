@@ -88,3 +88,10 @@ GitHub Actions CI run **530** completed successfully on head commit `8cd2a8908ee
 The preceding CI run **529** also completed successfully. The latest focused financial-report change replaces JavaScript floating-point aggregation in the profitability report with the accounting engine's Decimal arithmetic, and adds a regression test that sums three `0.335` values across products to the expected `1.01`. Report totals are calculated from unrounded Decimal values and rounded only for output.
 
 The aging, statement, trade-report, and dashboard services were reviewed in this maintenance pass. No further change was made where the current behavior could not be shown to be incorrect without clarifying business rules or adding a reliable regression case. Full production-like integration testing and manual workflow review remain outstanding. The pull request remains open and unmerged; no production deployment or database migration was performed.
+
+
+## Latest repository validation — 2026-12-02
+
+GitHub Actions CI run **531** completed successfully on commit `89807ed1cc3b95e00aebd6234b0753579415d38e`. The workflow conclusion is `success`. This run validates the repository status-documentation update on the current maintenance head. The preceding report-precision validation in CI runs **529** and **530** also completed successfully, including the Decimal aggregation regression test and API/web Docker image builds.
+
+The maintenance pull request remains open and unmerged. No production deployment, database migration, or change to financial source records was performed. Production-like integration testing and manual review of all business workflows remain outstanding.
