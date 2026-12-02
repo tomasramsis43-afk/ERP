@@ -76,3 +76,15 @@ Focused changes included in this validated head:
 - Focused regression tests cover inventory branch filtering, invoice-line branch ownership, stock balance/layer ownership, and cash/unassigned profitability totals.
 
 These checks validate the CI pipeline and the included automated coverage; they do not replace full production-like integration testing or manual review of every business workflow. The pull request remains open and unmerged. No production deployment or database migration was performed.
+
+
+## Latest report-precision validation — 2026-12-02
+
+GitHub Actions CI run **530** completed successfully on head commit `8cd2a8908ee8ef01f381b2452281ce662150fed9`. Both jobs passed:
+
+- **verify:** dependency installation, shared builds, Prisma generation/schema seed, typecheck, workspace lint scripts, web/API consistency checks, automated tests, API smoke checks, backup/restore, and baseline migration generation.
+- **docker:** API and web image builds.
+
+The preceding CI run **529** also completed successfully. The latest focused financial-report change replaces JavaScript floating-point aggregation in the profitability report with the accounting engine's Decimal arithmetic, and adds a regression test that sums three `0.335` values across products to the expected `1.01`. Report totals are calculated from unrounded Decimal values and rounded only for output.
+
+The aging, statement, trade-report, and dashboard services were reviewed in this maintenance pass. No further change was made where the current behavior could not be shown to be incorrect without clarifying business rules or adding a reliable regression case. Full production-like integration testing and manual workflow review remain outstanding. The pull request remains open and unmerged; no production deployment or database migration was performed.
