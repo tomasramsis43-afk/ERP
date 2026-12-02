@@ -26,7 +26,7 @@ export default function AssetsPage() {
   const { tr, lang } = useApp();
   const toast = useToast();
   const financialAccounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string; isActive?: boolean }[]>('financial-accounts');
-  const chartAccounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string; isPostable: boolean; isActive: boolean }[]>('accounting/accounts');
+  const chartAccounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string; type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'; isPostable: boolean; isActive: boolean }[]>('accounting/accounts');
   const assets = useApi<Asset[]>('accounting/assets');
   const [creating, setCreating] = useState(false);
   const [depreciating, setDepreciating] = useState<Asset | null>(null);
@@ -35,7 +35,8 @@ export default function AssetsPage() {
   const [disposalDate, setDisposalDate] = useState(today());
   const [proceeds, setProceeds] = useState('');
   const [financialAccountId, setFinancialAccountId] = useState('');
-  const [gainLossAccountId, setGainLossAccountId] = useState('');
+  const [gainAccountId, setGainAccountId] = useState('');
+  const [lossAccountId, setLossAccountId] = useState('');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ code: '', nameAr: '', nameEn: '', category: '', purchaseDate: today(), cost: '', salvageValue: '0', usefulLifeMonths: '60' });
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
@@ -81,7 +82,8 @@ export default function AssetsPage() {
     setDisposalDate(today());
     setProceeds('');
     setFinancialAccountId('');
-    setGainLossAccountId('');
+    setGainAccountId('');
+    setLossAccountId('');
   }
 
   async function dispose(e: React.FormEvent) {
@@ -94,7 +96,8 @@ export default function AssetsPage() {
         disposalType,
         proceeds: disposalType === 'SCRAP' ? '0.00' : proceeds,
         ...(disposalType === 'SALE' ? { financialAccountId } : {}),
-        gainLossAccountId,
+        gainAccountId,
+        lossAccountId,
       });
       toast.success(tr('تم استبعاد الأصل وترحيل القيد المحاسبي', 'Asset disposed and accounting entry posted'));
       setDisposing(null);
@@ -218,10 +221,18 @@ export default function AssetsPage() {
           ) : (
             <div className="muted">{tr('سيتم تحميل صافي القيمة الدفترية على حساب الخسائر المحدد أدناه.', 'The remaining net book value will be charged to the selected loss account below.')}</div>
           )}
-          <Field label={tr('حساب أرباح / خسائر استبعاد الأصول', 'Asset disposal gain / loss account')} required>
-            <Select value={gainLossAccountId} required onChange={(e) => setGainLossAccountId(e.target.value)}>
+          {disposalType === 'SALE' && (
+            <Field label={tr('حساب أرباح بيع الأصول', 'Asset disposal gain account')} required>
+              <Select value={gainAccountId} required onChange={(e) => setGainAccountId(e.target.value)}>
+                <option value="">—</option>
+                {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'REVENUE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+              </Select>
+            </Field>
+          )}
+          <Field label={tr('حساب خسائر استبعاد الأصول', 'Asset disposal loss account')} required>
+            <Select value={lossAccountId} required onChange={(e) => setLossAccountId(e.target.value)}>
               <option value="">—</option>
-              {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable).map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+              {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'EXPENSE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
             </Select>
           </Field>
           <div className="muted">{tr('لن يتم ترحيل الاستبعاد إلا بعد اختيار الحسابات المطلوبة. يجب ترحيل الإهلاك المستحق حتى تاريخ الاستبعاد أولاً.', 'The disposal is posted only after selecting the required accounts. Post depreciation due through the disposal date first.')}</div>
