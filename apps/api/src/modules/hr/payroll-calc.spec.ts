@@ -1,6 +1,13 @@
-import { absentDaysOf, computePayLine, employerSocialInsurance, endOfServiceGratuity } from './payroll-calc';
+import { absentDaysOf, advanceEligibilityFilter, computePayLine, employerSocialInsurance, endOfServiceGratuity } from './payroll-calc';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+describe('payroll advance period eligibility', () => {
+  it('excludes advances dated after the payroll month end', () => {
+    const monthEnd = d('2026-05-31');
+    expect(advanceEligibilityFilter(monthEnd)).toEqual({ advanceDate: { lte: monthEnd } });
+  });
+});
 
 describe('computePayLine', () => {
   it('pays base plus allowance when nothing is deducted (less social insurance)', () => {
