@@ -8,7 +8,7 @@ describe('StockService tenant-safe stock aggregates', () => {
   });
 
   function expectOrganizationScopedQuery(query: any) {
-    const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
+    const sql = String(query.sql);
     expect(sql).toContain('JOIN "Product" p');
     expect(sql).toContain('COALESCE(b."organizationId", default_org_id())');
     expect(sql).toContain('COALESCE(p."organizationId", default_org_id())');
@@ -37,9 +37,10 @@ describe('StockService tenant-safe stock aggregates', () => {
 
     const productLockQuery = queryRaw.mock.calls
       .map((call: any[]) => ({ sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) }))
-      .find((query: any) => String(query.sql ?? query.text ?? query.strings?.join('')).includes('FROM "Product" p'));
+       .find((query: any) => String(query.sql).includes('FROM "Product" p')) as { sql: string; values: any[] } | undefined;
     expect(productLockQuery).toBeDefined();
-    const sql = String(productLockQuery.sql ?? productLockQuery.text ?? productLockQuery.strings?.join(''));
+    if (!productLockQuery) throw new Error('Expected product row-lock query');
+    const sql = productLockQuery.sql;
     expect(sql).toContain('FROM "Warehouse" w');
     expect(sql).toContain('COALESCE(w."organizationId", default_org_id())');
     expect(sql).toContain('COALESCE(p."organizationId", default_org_id())');
