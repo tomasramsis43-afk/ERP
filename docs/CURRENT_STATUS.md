@@ -239,3 +239,8 @@ Code/test commits: `4f65cf9a843495c3927548642b8ac0e47f352c8c`, `54f5cfd663c493e3
 - Added/updated regression tests for payroll period eligibility and fixed-asset sale/scrap postings and concurrency.
 
 These latest changes have not yet been verified by a completed CI run or a disposable-PostgreSQL migration rehearsal. Do not describe them as tested or deploy them until those checks pass.
+
+
+## Recurring journal calendar correction — 2026-12-02
+
+A date-calculation defect was found in monthly recurring journals: advancing a January 31 run with local `Date#setMonth` could overflow into March rather than clamp to February's last day. Recurrence calculation now uses UTC calendar arithmetic for daily, weekly, and monthly schedules, with regression tests for month-end, leap-year February, same-weekday recurrence, and year boundaries. Pending CI verification.
