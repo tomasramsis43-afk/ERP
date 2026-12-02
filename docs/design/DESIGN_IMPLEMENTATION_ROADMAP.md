@@ -31,6 +31,7 @@ Use [CURRENT_COMPONENT_INVENTORY.md](CURRENT_COMPONENT_INVENTORY.md) as the sour
 | Medium | Filtering | Add a searchable single-select and advanced filter builder where real pages need them | URL/query state remains compatible; API pagination remains authoritative |
 | Medium | Component tests | Add a DOM test environment and focused tests for shared primitives | Stable component tests in CI |
 | Medium | Adoption | Replace repeated bespoke UI with shared components one module at a time | Reduced duplication with unchanged route/API behavior |
+| Medium | Tooling | Add a real ESLint/style-lint and formatter workflow; current workspace `lint` scripts alias `tsc --noEmit` | CI reports separate typecheck, lint, and format outcomes without a repository-wide unsafe rewrite |
 | Medium | Visual regression | Review representative screens in RTL/LTR, light/dark, desktop/mobile | Recorded review evidence for changed screens |
 
 ## Safe implementation sequence

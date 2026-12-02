@@ -19,12 +19,14 @@ These are inventory observations, not a claim that every feature has been indepe
 
 ## Validation status for this cleanup
 
-No application build, automated test suite, database migration, or deployment was run as part of the documentation cleanup. The last recorded test summaries were in the reports removed by this cleanup and must not be treated as current verification.
+Local application build and test commands were not run directly during this maintenance session. GitHub Actions CI is running against the cleanup branch; the latest observed run is workflow run 507 for commit `62dc536c2869c06188c3ad47e440ae90688b9e41` and is still in progress. Earlier branch-head CI runs completed successfully, but the latest run is the one that must be checked before merge. No database migration or production deployment was performed.
+
+**Tooling note:** workspace `lint` scripts currently invoke `tsc --noEmit`, duplicating the typecheck rather than running a dedicated ESLint/style-lint pass. The root `.editorconfig` provides basic whitespace/line-ending consistency; it is not an auto-formatter.
 
 ## Required verification
 
 1. Install dependencies from the lockfile.
-2. Run formatting, lint, and TypeScript checks.
+2. Run TypeScript checks; introduce a dedicated linter/formatter after agreeing on rules and applying them incrementally.
 3. Run unit tests for shared packages, API, web, and mobile.
 4. Run API integration/end-to-end tests against a disposable PostgreSQL database.
 5. Build web, API, mobile, and desktop targets using the repository's documented CI workflows.
