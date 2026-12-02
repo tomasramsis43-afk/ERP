@@ -1,6 +1,6 @@
 ---
 name: dashboard-visualization
-description: Chart and data-visualization design for Mizan ERP dashboards and reports. Use when choosing chart types, building KPI visuals, laying out dashboards, or representing financial and inventory trends.
+description: Chart and data-visualization design for ERP project dashboards and reports. Use when choosing chart types, building KPI visuals, laying out dashboards, or representing financial and inventory trends.
 ---
 
 # Dashboard & Visualization
@@ -74,7 +74,7 @@ Activate when:
 - [ ] RTL axis reads correctly.
 - [ ] Accessible label/table fallback.
 
-## Mizan examples
+## ERP examples
 
 - Revenue trend: area chart, monthly, EGP, current vs previous period.
 - Branch performance: horizontal bars sorted descending.
