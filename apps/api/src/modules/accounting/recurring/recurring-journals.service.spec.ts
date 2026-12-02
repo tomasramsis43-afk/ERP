@@ -21,3 +21,65 @@ describe('RecurringJournalsService.nextDate', () => {
     expect(nextDate('2026-12-31', 'DAILY', null, null).toISOString()).toBe('2027-01-01T00:00:00.000Z');
   });
 });
+
+
+describe('RecurringJournalsService.run concurrency', () => {
+  it('locks and re-reads the template before posting and advancing its schedule', async () => {
+    const events: string[] = [];
+    const nextRunDate = new Date('2026-05-31T00:00:00.000Z');
+    const template = {
+      id: 'template-1',
+      organizationId: 'org-1',
+      isActive: true,
+      description: 'Monthly rent',
+      frequency: 'MONTHLY',
+      dayOfMonth: 31,
+      dayOfWeek: null,
+      nextRunDate,
+      lines: [{ accountId: 'rent', debit: { toString: () => '100.00' }, credit: { toString: () => '0.00' } },
+        { accountId: 'payable', debit: { toString: () => '0.00' }, credit: { toString: () => '100.00' } }],
+    };
+    const tx = {
+      recurringJournal: {
+        findUnique: jest.fn(async () => { events.push('read-template'); return template; }),
+        update: jest.fn(async ({ data }: any) => { events.push('advance-template'); return { ...template, ...data }; }),
+      },
+      $queryRaw: jest.fn(async () => { events.push('lock-template'); return [{ id: template.id }]; }),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn(async () => { events.push('post-entry'); return { entry: { id: 'journal-1' }, created: true }; }) } as any;
+    const audit = { record: jest.fn().mockResolvedValue(undefined) } as any;
+    const service = new RecurringJournalsService(prisma, posting, audit);
+
+    const result = await service.run(template.id, undefined, 'user-1');
+    expect(result.id).toBe('journal-1');
+    expect(events).toEqual(['read-template', 'lock-template', 'read-template', 'post-entry', 'advance-template']);
+    expect(tx.recurringJournal.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: template.id },
+      data: expect.objectContaining({ nextRunDate: new Date('2026-06-30T00:00:00.000Z') }),
+    }));
+  });
+
+  it('does not rewind nextRunDate when an older date is run manually', async () => {
+    const nextRunDate = new Date('2026-06-15T00:00:00.000Z');
+    const template = {
+      id: 'template-2', organizationId: 'org-1', isActive: true, description: 'Monthly rent',
+      frequency: 'MONTHLY', dayOfMonth: 15, dayOfWeek: null, nextRunDate,
+      lines: [{ accountId: 'rent', debit: { toString: () => '100.00' }, credit: { toString: () => '0.00' } },
+        { accountId: 'payable', debit: { toString: () => '0.00' }, credit: { toString: () => '100.00' } }],
+    };
+    const tx = {
+      recurringJournal: {
+        findUnique: jest.fn().mockResolvedValue(template),
+        update: jest.fn(),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: template.id }]),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn().mockResolvedValue({ entry: { id: 'journal-2' }, created: true }) } as any;
+    const service = new RecurringJournalsService(prisma, posting, { record: jest.fn() } as any);
+
+    await service.run(template.id, '2026-05-01', 'user-1');
+    expect(tx.recurringJournal.update).not.toHaveBeenCalled();
+  });
+});
