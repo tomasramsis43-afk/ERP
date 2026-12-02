@@ -42,8 +42,6 @@ describe('AdminService fiscal-period concurrency', () => {
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.journalEntry.count).toHaveBeenCalledTimes(1);
   });
-});
-
 
   it('locks and re-reads a closed period before checking year-end entries and reopening', async () => {
     const { service, events, tx } = setup('CLOSED');
@@ -62,3 +60,4 @@ describe('AdminService fiscal-period concurrency', () => {
     expect(events).toEqual(['read-period', 'lock', 'read-period', 'year-end-check']);
     expect(tx.fiscalPeriod.updateMany).not.toHaveBeenCalled();
   });
+});
