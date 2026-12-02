@@ -132,3 +132,12 @@ Latest stock writer changes: `a38774bdce98a2fb4cd35987b363e17011009793`, `c764b3
 The low-stock inventory endpoint also accepted an optional product filter at the service boundary but did not apply it in its raw-SQL selection query. The query now applies `productId` before pagination, and the existing tenant-isolation regression test now verifies the product predicate as well. This was a functional filter bug, separate from tenant isolation.
 
 Latest commits for the additional stock writer guards and low-stock filter: `a38774bdce98a2fb4cd35987b363e17011009793`, `c764b3b507f4b3e0f87d6f62dad5b5b7e3bb0300`, `633c46ba6ed084f97bb7ee060a53569341b8d981`, `51202d811046013a92ee10e2776a4ee9bef704ba`, `a91362c16a360284e2c16c0404b699dd88736499`, and `3c4cdd5e30b68d250cfda287262edac60c7323c5`. CI has not run on the current head.
+
+
+## Sales return concurrency guard — 2026-12-02
+
+A review of sales returns found a race condition: two returns against the same original sale could both read the previous returned quantity before either transaction committed, potentially allowing the combined returned quantity to exceed the sold quantity. Sale cancellation could also race a return.
+
+The return path now obtains a row-level lock on the tenant/branch-visible original sale and re-reads its status before checking returned quantities. Sale cancellation takes the same lock and re-reads the invoice before checking linked returns and reversing stock. This serializes return-vs-return and return-vs-cancellation operations for the same original sale.
+
+Added `apps/api/src/modules/sales/sales-returns-concurrency.spec.ts` to verify the lock/re-read sequence and rejection when the original sale is cancelled while a return waits. CI has not run on this change; no schema or migration was changed.
