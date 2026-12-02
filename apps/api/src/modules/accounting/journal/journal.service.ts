@@ -74,6 +74,24 @@ export class JournalService {
         await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
       }
 
+      // Draft posting must share the same account locks as automatic posting;
+      // otherwise an account could be deactivated while this draft is being approved.
+      const accountIds = [...new Set(entry.lines.map((line) => line.accountId))];
+      let accounts = await tx.account.findMany({ where: { id: { in: accountIds } } });
+      if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      const organizationId = accounts[0]?.organizationId ?? null;
+      if (accounts.some((account) => (account.organizationId ?? null) !== organizationId)) {
+        throw new BadRequestException('Journal lines must use accounts from one organization');
+      }
+      const accountLocks = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
+        WHERE "id" IN (${Prisma.join(accountIds)}) AND "organizationId" IS NOT DISTINCT FROM ${organizationId}
+        ORDER BY "id" FOR UPDATE`;
+      if (accountLocks.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      accounts = await tx.account.findMany({ where: { id: { in: accountIds } } });
+      if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      const badAccount = accounts.find((account) => !account.isActive || !account.isPostable);
+      if (badAccount) throw new BadRequestException(`Account ${badAccount.code} is inactive or not postable`);
+
       try {
         validateJournal(
           entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit.toString(), credit: l.credit.toString() })),
