@@ -764,7 +764,7 @@ select option:focus { background-color: #2f6bff !important; color: #ffffff !impo
   .summary-strip { grid-template-columns: 1fr 1fr; }
 }
 
-/* ═════════════════════ Mizan Design System — primitives ═════════════════════ */
+/* ═════════════════════ ERP Design System — primitives ═════════════════════ */
 
 /* search */
 .search-input {
