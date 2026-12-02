@@ -145,6 +145,11 @@ export class InventoryReportsService {
 
   /** Products whose stock exceeds their ceiling (maxLevel), with the excess valued at average cost. */
   async overstock(warehouseId?: string) {
+    const branchId = this.prisma.branchId();
+    const balanceWhere = {
+      ...(warehouseId ? { warehouseId } : {}),
+      ...(branchId ? { warehouse: { branchId } } : {}),
+    };
     const products = await this.prisma.product.findMany({
       where: { isActive: true, maxLevel: { gt: 0 } },
       select: {
