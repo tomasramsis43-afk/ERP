@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
@@ -32,8 +32,14 @@ export class DashboardService {
     const productTenant = tenantId ? Prisma.sql`AND p."organizationId" = ${tenantId}` : Prisma.empty;
     // Branch-scoped users must not see another branch's stock value in the dashboard either.
     const branchId = this.prisma.branchId();
-    const stockBranch = branchId
-      ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${branchId})`
+    if (branchId && q.branchId && branchId !== q.branchId) {
+      throw new ForbiddenException('A dashboard branch filter must match your assigned branch');
+    }
+    // Keep raw SQL inventory KPIs aligned with the branch filter used by Prisma queries.
+    // Raw SQL bypasses Prisma middleware, so the effective branch must be applied explicitly.
+    const effectiveBranchId = q.branchId ?? branchId;
+    const stockBranch = effectiveBranchId
+      ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${effectiveBranchId})`
       : Prisma.empty;
     const stockBranchJoin = stockBranch;
 
