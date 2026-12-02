@@ -34,8 +34,8 @@ describe('JournalPostingService account locking', () => {
 
     expect(result.entry.id).toBe('entry-1');
     expect(events).toEqual([
-      'read-accounts', 'lock-row', 'read-accounts',
-      'read-period', 'lock-row', 'read-period', 'create-entry',
+      'read-period', 'lock-row', 'read-period',
+      'read-accounts', 'lock-row', 'read-accounts', 'create-entry',
     ]);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   });
