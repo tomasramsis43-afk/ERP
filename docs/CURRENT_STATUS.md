@@ -205,3 +205,16 @@ Review of manual journal posting found that two approvers could both read the sa
 The maintenance branch now locks the organization-owned JournalEntry row, re-reads the draft inside the transaction, validates the current lines, checks that the fiscal period is open, and only then changes the status to POSTED. A competing approver now receives a conflict after the first transaction commits. Regression tests cover successful lock ordering and the already-posted rejection path.
 
 This change is pending CI verification; the test has been added but has not been reported as executed successfully.
+
+
+## Open accounting workflow gap — fixed-asset disposal
+
+The concurrency review improved the safety of the existing disposal state transition, but did not make the disposal workflow accounting-complete. The current DisposeAssetDto contains only a disposal date, and FixedAssetsService.dispose() marks the asset DISPOSED without recording proceeds, a receiving cash/bank account, derecognition of asset cost and accumulated depreciation, or a gain/loss journal entry.
+
+Do not treat fixed-asset disposal as complete or use this endpoint as a sale/disposal accounting workflow until the business rules and API are extended to distinguish at least:
+- scrapping / no proceeds;
+- sale with proceeds and a receiving financial account;
+- disposal gain or loss based on net book value;
+- the journal entry and idempotency/reversal behavior.
+
+This requires a deliberate DTO/API and likely schema design, followed by migrations and accounting tests. It was intentionally not guessed or implemented as part of this concurrency-only pass.
