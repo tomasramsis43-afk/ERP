@@ -2036,6 +2036,9 @@ model FixedAsset {
   accumulatedDepreciation   Decimal         @default(0) @db.Decimal(18, 2)
   status                    FixedAssetStatus @default(ACTIVE)
   disposalDate              DateTime?       @db.Date
+  disposalType              String?
+  disposalProceeds          Decimal         @default(0) @db.Decimal(18, 2)
+  disposalEntryId           String?         @unique
   assetAccountId            String
   depreciationExpenseAccountId String
   accumulatedDepreciationAccountId String
