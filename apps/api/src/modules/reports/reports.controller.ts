@@ -7,8 +7,8 @@ import { DashboardService } from './dashboard.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { InventoryReportsService } from './inventory-reports.service';
 import { Lang } from './export-tables';
-import { renderPdf, renderXlsx } from './exporters';
-import { PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
+import { renderCsv, renderPdf, renderXlsx } from './exporters';
+import { PaymentsReportQueryDto, PeriodGroup, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
 import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
 import { REPORT_NAMES, ReportName, ReportTablesService } from './report-tables.service';
@@ -197,7 +197,7 @@ export class ReportsController {
     return this.trade.purchasesBySupplier(from, to);
   }
 
-  /** `format` is xlsx (default) or pdf; `lang` is ar or en. */
+  /** `format` is xlsx (default), pdf or csv; `lang` is ar or en. */
   @RateLimit('export', 'export')
   @Get('export/:report')
   @RequirePermissions('accounting:view', 'reports:view')
@@ -208,9 +208,10 @@ export class ReportsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('asOf') asOf?: string,
+    @Query('group') group?: string,
   ) {
     if (!(REPORT_NAMES as readonly string[]).includes(report)) throw new BadRequestException(`Unknown report; one of ${REPORT_NAMES.join(', ')}`);
-    if (format !== 'xlsx' && format !== 'pdf') throw new BadRequestException('format must be xlsx or pdf');
+    if (format !== 'xlsx' && format !== 'pdf' && format !== 'csv') throw new BadRequestException('format must be xlsx, pdf or csv');
     if (lang !== 'ar' && lang !== 'en') throw new BadRequestException('lang must be ar or en');
 
     const timeoutMs = Number(process.env.REPORT_EXPORT_TIMEOUT_MS) || 60_000;
@@ -218,18 +219,18 @@ export class ReportsController {
     const maxBytes = Number(process.env.REPORT_EXPORT_MAX_BYTES) || 10 * 1024 * 1024;
 
     const table = await Promise.race([
-      this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang }),
+      this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang, group: group as PeriodGroup | undefined }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new BadRequestException('Export timed out')), timeoutMs)),
     ]);
     if (table.rows.length > maxRows) {
       throw new BadRequestException(`Export too large: ${table.rows.length} rows exceeds the limit of ${maxRows}`);
     }
-    const buffer = format === 'xlsx' ? await renderXlsx(table, lang as Lang) : await renderPdf(table, lang as Lang);
+    const buffer = format === 'xlsx' ? await renderXlsx(table, lang as Lang) : format === 'csv' ? renderCsv(table) : await renderPdf(table, lang as Lang);
     if (buffer.byteLength > maxBytes) {
       throw new BadRequestException(`Export too large: ${(buffer.byteLength / 1024 / 1024).toFixed(1)} MB exceeds the limit of ${(maxBytes / 1024 / 1024).toFixed(0)} MB`);
     }
     return new StreamableFile(buffer, {
-      type: format === 'xlsx' ? XLSX : 'application/pdf',
+      type: format === 'xlsx' ? XLSX : format === 'csv' ? 'text/csv; charset=utf-8' : 'application/pdf',
       disposition: `attachment; filename="${report}.${format}"`,
     });
   }

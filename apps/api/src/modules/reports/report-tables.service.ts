@@ -2,10 +2,12 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { toDate } from '../accounting/dto/journal.dto';
 import { LedgerReportsService } from '../accounting/reports/ledger-reports.service';
 import { AgingReportService } from './aging-report.service';
+import { PERIOD_GROUPS, PeriodGroup, SalesDimension } from './dto/period-report-query.dto';
+import { PeriodReportsService } from './period-reports.service';
 import { L, Lang, StatementTable, Table } from './export-tables';
 import { StatementsService } from './statements.service';
 
-export const REPORT_NAMES = ['trial-balance', 'income-statement', 'balance-sheet', 'cash-flow', 'aging-customers', 'aging-suppliers'] as const;
+export const REPORT_NAMES = ['trial-balance', 'income-statement', 'balance-sheet', 'cash-flow', 'aging-customers', 'aging-suppliers', 'sales-trend', 'payments-trend', 'sales-by-representative', 'sales-by-creator', 'sales-by-customer'] as const;
 export type ReportName = (typeof REPORT_NAMES)[number];
 
 export interface ReportParams {
@@ -13,8 +15,10 @@ export interface ReportParams {
   to?: string;
   asOf?: string;
   lang: Lang;
+  group?: PeriodGroup;
 }
 
+const strs = (o: Record<string, unknown>): Record<string, string> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v ?? '')]));
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 /** Turns each report into a printable table (used by the Excel and PDF exporters). */
@@ -24,6 +28,7 @@ export class ReportTablesService {
     private readonly ledger: LedgerReportsService,
     private readonly statements: StatementsService,
     private readonly aging: AgingReportService,
+    private readonly periods: PeriodReportsService,
   ) {}
 
   async build(report: ReportName, p: ReportParams): Promise<Table> {
@@ -93,6 +98,74 @@ export class ReportTablesService {
           boldRows: [0, s.lines.length + 1, s.lines.length + 2],
         };
       }
+      case 'sales-trend': {
+        const { from, to } = this.range(p);
+        const group = this.group(p);
+        const a = await this.periods.salesTrend({ from, to, group });
+        const n = (h: string, k: string) => ({ header: h, key: k, width: 14, numeric: true });
+        return {
+          title: L(lang, 'تقرير المبيعات والأرباح', 'Sales and profit report'),
+          subtitle: `${from} → ${to} | ${L(lang, 'التجميع', 'Group')}: ${group} | ${L(lang, 'تاريخ الإنشاء', 'Generated')}: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+          columns: [
+            { header: L(lang, 'الفترة', 'Period'), key: 'period', width: 14 },
+            n(L(lang, 'الفواتير', 'Invoices'), 'invoices'), n(L(lang, 'المرتجعات', 'Returns'), 'returnsAmount'),
+            n(L(lang, 'الخصم', 'Discount'), 'discount'), n(L(lang, 'صافي المبيعات', 'Net sales'), 'netSales'),
+            n(L(lang, 'الضريبة', 'VAT'), 'vat'), n(L(lang, 'المحصّل', 'Paid'), 'paid'),
+            n(L(lang, 'المتبقي', 'Outstanding'), 'outstanding'), n(L(lang, 'التكلفة', 'Cost'), 'cost'),
+            n(L(lang, 'الربح', 'Profit'), 'profit'), n(L(lang, 'الهامش %', 'Margin %'), 'marginPct'),
+          ],
+          rows: [
+            ...a.rows.map((r) => strs(r)),
+            { ...strs(a.summary), period: L(lang, 'الإجمالي', 'Total'), returnsAmount: String(a.summary.returnsAmount) },
+          ],
+          boldRows: [a.rows.length],
+        };
+      }
+      case 'payments-trend': {
+        const { from, to } = this.range(p);
+        const group = this.group(p);
+        const a = await this.periods.paymentsTrend({ from, to, group });
+        const n = (h: string, k: string) => ({ header: h, key: k, width: 16, numeric: true });
+        return {
+          title: L(lang, 'تقرير المدفوعات والمقبوضات', 'Payments and receipts report'),
+          subtitle: `${from} → ${to} | ${L(lang, 'التجميع', 'Group')}: ${group} | ${L(lang, 'تاريخ الإنشاء', 'Generated')}: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+          columns: [
+            { header: L(lang, 'الفترة', 'Period'), key: 'period', width: 14 },
+            n(L(lang, 'عدد السندات', 'Vouchers'), 'count'), n(L(lang, 'المقبوضات', 'Receipts'), 'receipts'),
+            n(L(lang, 'المدفوعات', 'Payments'), 'payments'), n(L(lang, 'الصافي', 'Net'), 'net'),
+          ],
+          rows: [
+            ...a.rows.map((r) => strs(r)),
+            { period: L(lang, 'الإجمالي', 'Total'), count: String(a.summary.count), receipts: String(a.summary.receipts), payments: String(a.summary.payments), net: String(a.summary.net) },
+          ],
+          boldRows: [a.rows.length],
+        };
+      }
+      case 'sales-by-representative':
+      case 'sales-by-creator':
+      case 'sales-by-customer': {
+        const { from, to } = this.range(p);
+        const dimension: SalesDimension = report === 'sales-by-representative' ? 'representative' : report === 'sales-by-creator' ? 'creator' : 'customer';
+        const a = await this.periods.salesByDimension({ from, to, dimension });
+        const n = (h: string, k: string) => ({ header: h, key: k, width: 14, numeric: true });
+        const titles = { representative: ['المبيعات حسب المندوب', 'Sales by representative'], creator: ['المبيعات حسب منشئ الفاتورة', 'Sales by invoice creator'], customer: ['المبيعات حسب العميل', 'Sales by customer'] }[dimension];
+        return {
+          title: L(lang, titles[0], titles[1]),
+          subtitle: `${from} → ${to} | ${L(lang, 'تاريخ الإنشاء', 'Generated')}: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+          columns: [
+            { header: L(lang, 'الكود', 'Code'), key: 'code', width: 12 },
+            { header: L(lang, 'الاسم', 'Name'), key: 'name', width: 30 },
+            n(L(lang, 'الفواتير', 'Invoices'), 'invoices'), n(L(lang, 'صافي المبيعات', 'Net sales'), 'netSales'),
+            n(L(lang, 'المحصّل', 'Paid'), 'paid'), n(L(lang, 'المتبقي', 'Outstanding'), 'outstanding'),
+            n(L(lang, 'التكلفة', 'Cost'), 'cost'), n(L(lang, 'الربح', 'Profit'), 'profit'), n(L(lang, 'الهامش %', 'Margin %'), 'marginPct'),
+          ],
+          rows: [
+            ...a.rows.map((r) => ({ code: r.code, name: (lang === 'ar' ? r.nameAr : r.nameEn ?? r.nameAr) ?? L(lang, 'بدون', 'None'), invoices: String(r.invoices), netSales: r.netSales, paid: r.paid, outstanding: r.outstanding, cost: r.cost, profit: r.profit, marginPct: r.marginPct })),
+            { code: '', name: L(lang, 'الإجمالي', 'Total'), invoices: String(a.rows.reduce((s, r) => s + r.invoices, 0)), netSales: String(a.summary.netSales), paid: String(a.summary.paid), outstanding: String(a.summary.outstanding), cost: String(a.summary.cost), profit: String(a.summary.profit), marginPct: '' },
+          ],
+          boldRows: [a.rows.length],
+        };
+      }
       case 'aging-customers':
       case 'aging-suppliers': {
         const type = report === 'aging-customers' ? 'CUSTOMER' : 'SUPPLIER';
@@ -130,6 +203,12 @@ export class ReportTablesService {
         };
       }
     }
+  }
+
+  private group(p: ReportParams): PeriodGroup {
+    const g = p.group ?? 'day';
+    if (!(PERIOD_GROUPS as readonly string[]).includes(g)) throw new BadRequestException(`group must be one of ${PERIOD_GROUPS.join(', ')}`);
+    return g;
   }
 
   private range(p: ReportParams): { from: string; to: string } {

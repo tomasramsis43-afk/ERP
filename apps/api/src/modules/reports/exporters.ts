@@ -89,3 +89,22 @@ export function renderPdf(table: Table, lang: Lang = 'en'): Promise<Buffer> {
   doc.end();
   return done;
 }
+/**
+ * RFC 4180 CSV with a UTF-8 BOM (so Excel opens Arabic correctly). Text cells that start with a
+ * formula character are prefixed with an apostrophe to block CSV/formula injection; numeric
+ * columns are written as plain numbers.
+ */
+export function renderCsv(table: Table): Buffer {
+  const cell = (v: unknown, numeric?: boolean): string => {
+    let t = String(v ?? '');
+    if (!numeric && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const lines = [
+    [cell(table.title)],
+    [cell(table.subtitle ?? '')],
+    table.columns.map((c) => cell(c.header)),
+    ...table.rows.map((r) => table.columns.map((c) => cell(r[c.key], c.numeric))),
+  ];
+  return Buffer.from('\uFEFF' + lines.map((l) => l.join(',')).join('\r\n') + '\r\n', 'utf8');
+}

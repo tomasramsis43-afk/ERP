@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useApp } from '@/components/Providers';
 import { Button, Card, CardHead, Column, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Money, PageHeader, Select, SummaryStrip } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
+import { download } from '@/lib/api';
 import { queryString } from '@/lib/format';
 
 type Group = 'day' | 'week' | 'month' | 'year';
@@ -98,6 +99,10 @@ export default function ReportsCenterPage() {
   const sales = useApi<SalesTrend>(path && active?.kind === 'sales-trend' ? path : null);
   const pays = useApi<PayTrend>(path && active?.kind === 'payments-trend' ? path : null);
   const dim = useApi<Dim>(path && active && ['rep', 'creator', 'customer'].includes(active.kind) ? path : null);
+  const exportName = active ? (active.kind === 'rep' ? 'sales-by-representative' : active.kind === 'creator' ? 'sales-by-creator' : active.kind === 'customer' ? 'sales-by-customer' : active.kind) : '';
+  const canExport = !!path && from <= to;
+  const exportAs = (format: 'pdf' | 'xlsx' | 'csv') =>
+    download(`reports/export/${exportName}${queryString({ format, lang, from, to, group: active?.kind === 'sales-trend' || active?.kind === 'payments-trend' ? group : undefined })}`);
   const state = active?.kind === 'sales-trend' ? sales : active?.kind === 'payments-trend' ? pays : dim;
 
   const presets: { id: Preset; ar: string; en: string }[] = [
@@ -173,6 +178,9 @@ export default function ReportsCenterPage() {
         <>
           <Card>
             <CardHead title={tr(active.ar, active.en)}>
+              <Button variant="ghost" icon="download" disabled={!canExport} onClick={() => exportAs('xlsx')}>Excel</Button>
+              <Button variant="ghost" icon="download" disabled={!canExport} onClick={() => exportAs('csv')}>CSV</Button>
+              <Button variant="ghost" icon="download" disabled={!canExport} onClick={() => exportAs('pdf')}>PDF</Button>
               <Button variant="ghost" onClick={() => setActive(null)}>{tr('رجوع للمركز', 'Back to center')}</Button>
             </CardHead>
             <div className="form-grid">
