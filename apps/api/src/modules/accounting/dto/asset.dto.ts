@@ -70,7 +70,11 @@ export class DisposeAssetDto {
   @IsOptional() @IsUUID()
   financialAccountId?: string;
 
-  /** Postable gain/loss account selected from the chart of accounts. */
+  /** Revenue account used only when disposal proceeds exceed carrying amount. */
   @IsUUID()
-  gainLossAccountId!: string;
+  gainAccountId!: string;
+
+  /** Expense account used when carrying amount exceeds proceeds, including scrapping. */
+  @IsUUID()
+  lossAccountId!: string;
 }
