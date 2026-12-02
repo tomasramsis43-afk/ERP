@@ -244,13 +244,21 @@ export class StockService {
 
   private async totalOnHand(tx: Tx, productId: string): Promise<Decimal> {
     const [{ total }] = await tx.$queryRaw<{ total: Prisma.Decimal }[]>`
-      SELECT COALESCE(SUM("quantity"), 0) AS total FROM "StockBalance" WHERE "productId" = ${productId}`;
+      SELECT COALESCE(SUM(b."quantity"), 0) AS total
+      FROM "StockBalance" b
+      JOIN "Product" p ON p."id" = b."productId"
+      WHERE b."productId" = ${productId}
+        AND COALESCE(b."organizationId", default_org_id()) = COALESCE(p."organizationId", default_org_id())`;
     return dec(total.toString());
   }
 
   private async updateAverageCost(tx: Tx, productId: string, oldAvg: Decimal, inQty: Decimal, inCost: Decimal) {
     const [{ total }] = await tx.$queryRaw<{ total: Prisma.Decimal }[]>`
-      SELECT COALESCE(SUM("quantity"), 0) AS total FROM "StockBalance" WHERE "productId" = ${productId}`;
+      SELECT COALESCE(SUM(b."quantity"), 0) AS total
+      FROM "StockBalance" b
+      JOIN "Product" p ON p."id" = b."productId"
+      WHERE b."productId" = ${productId}
+        AND COALESCE(b."organizationId", default_org_id()) = COALESCE(p."organizationId", default_org_id())`;
     const onHand = dec(total.toString());
     const newQty = onHand.plus(inQty);
     // With no positive stock on hand (nothing, or an oversold negative balance) the old average carries no weight:
