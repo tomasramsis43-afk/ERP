@@ -67,8 +67,18 @@ export class JournalPostingService {
       where: { startDate: { lte: date }, endDate: { gte: date } },
     });
     if (!period) throw new BadRequestException('No fiscal period covers this date');
-    if (period.status !== 'OPEN') throw new BadRequestException('The fiscal period is closed');
-    return period.id;
+
+    // Serialize posting with close/reopen. The period row lock is held until the
+    // caller's transaction commits, so closePeriod cannot pass its draft check
+    // while a posting is still in flight (and vice versa).
+    await client.$queryRaw`SELECT "id" FROM "FiscalPeriod"
+      WHERE "id" = ${period.id} AND "organizationId" = ${period.organizationId}
+      FOR UPDATE`;
+    const lockedPeriod = await client.fiscalPeriod.findFirst({ where: { id: period.id } });
+    if (!lockedPeriod || lockedPeriod.status !== 'OPEN') {
+      throw new BadRequestException('The fiscal period is closed');
+    }
+    return lockedPeriod.id;
   }
 
   /**
