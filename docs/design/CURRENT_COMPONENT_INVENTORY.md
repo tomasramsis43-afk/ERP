@@ -1,4 +1,4 @@
-# Mizan ERP — Current Component Inventory
+# Current Component Inventory
 
 > Phase 0 deliverable. Describes **what exists today** (not aspirations), so the design system can extend rather than duplicate.
 > Source of truth: `apps/web/components/*`, `apps/web/app/globals.css`.
