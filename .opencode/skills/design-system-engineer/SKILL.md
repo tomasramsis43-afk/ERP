@@ -1,6 +1,6 @@
 ---
 name: design-system-engineer
-description: Owns design tokens, the shared component layer, and CSS architecture for Mizan ERP. Use when adding tokens, building or upgrading primitives, or preventing visual drift across apps.
+description: Owns design tokens, the shared component layer, and CSS architecture for ERP project. Use when adding tokens, building or upgrading primitives, or preventing visual drift across apps.
 ---
 
 # Design System Engineer
@@ -27,7 +27,7 @@ Activate when:
 1. **Search first**: does a token/component already exist? (`grep` in `globals.css`, `ui.tsx`).
 2. **Design the API**: props, variants, sizes, states, `className`, rest-spread.
 3. **Add tokens** only if no semantic token fits; name by role (`--surface-2`), not by value.
-4. **Implement CSS** using tokens; scope with a clear class prefix (`.ms-` for Mizan system components is allowed for new ones).
+4. **Implement CSS** using tokens; scope with a clear class prefix (`.ms-` for current design system components is allowed for new ones).
 5. **Add dark values** in `:root[data-theme='dark']` and the `prefers-color-scheme` fallback.
 6. **Verify** typecheck + build.
 7. **Document** in `docs/design/DESIGN_GOVERNANCE.md` component registry.
@@ -76,7 +76,7 @@ Activate when:
 - [ ] `tsc --noEmit` and `next build` pass.
 - [ ] Registry updated.
 
-## Mizan examples
+## ERP examples
 
 - `--grad` used by `.btn` and `.nav-item.active`.
 - `Badge` tones map to `--ok/--warn/--danger/--primary/--sub`.

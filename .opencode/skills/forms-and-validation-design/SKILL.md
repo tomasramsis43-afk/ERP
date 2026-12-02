@@ -1,6 +1,6 @@
 ---
 name: forms-and-validation-design
-description: Form layout, input design and validation UX for Mizan ERP. Use when building data-entry screens, multi-field forms, wizards, or fixing validation and error-message problems.
+description: Form layout, input design and validation UX for ERP project. Use when building data-entry screens, multi-field forms, wizards, or fixing validation and error-message problems.
 ---
 
 # Forms & Validation Design
@@ -73,7 +73,7 @@ Activate when:
 - [ ] Keyboard + mobile verified.
 - [ ] Number/currency/date formatted correctly.
 
-## Mizan examples
+## ERP examples
 
 - Customer form: identity, contact, credit settings, notes.
 - Journal entry line: account select, debit/credit (mutually exclusive), cost center.

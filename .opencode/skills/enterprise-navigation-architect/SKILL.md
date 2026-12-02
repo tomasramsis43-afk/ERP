@@ -1,6 +1,6 @@
 ---
 name: enterprise-navigation-architect
-description: Information architecture and navigation design for Mizan ERP — sidebar groups, permissions, search, breadcrumbs and wayfinding. Use when restructuring navigation, adding modules, or fixing "where am I / where do I go" problems.
+description: Information architecture and navigation design for ERP project — sidebar groups, permissions, search, breadcrumbs and wayfinding. Use when restructuring navigation, adding modules, or fixing "where am I / where do I go" problems.
 ---
 
 # Enterprise Navigation Architect
@@ -70,7 +70,7 @@ Activate when:
 - [ ] Breadcrumbs accurate.
 - [ ] No invented routes.
 
-## Mizan examples
+## ERP examples
 
 - Existing groups: Overview / Sales / Purchases / Inventory / Accounting / Treasury / HR / Admin — keep codes intact.
 - Quick-create menu reuses real create routes only.

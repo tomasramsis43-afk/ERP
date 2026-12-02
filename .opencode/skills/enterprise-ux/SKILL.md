@@ -70,7 +70,7 @@ Activate when:
 - [ ] Empty/loading/error states designed.
 - [ ] Works at 200+ rows and on mobile.
 
-## Mizan examples
+## ERP examples
 
 - **Sales invoice:** customer first, then lines, live totals, save as draft vs post clearly separated.
 - **Stock count:** scan/enter counted qty, show variance instantly, confirm before posting.
