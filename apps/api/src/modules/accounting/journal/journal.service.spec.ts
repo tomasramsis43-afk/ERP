@@ -15,7 +15,7 @@ describe('JournalService.postDraft concurrency', () => {
       ],
     };
     const tx = {
-      $queryRaw: jest.fn(async (query: TemplateStringsArray) => { events.push(query[0].includes('"Account"') ? 'lock-accounts' : 'lock-entry'); return [{ id: entry.id }]; }),
+      $queryRaw: jest.fn(async (query: TemplateStringsArray) => { events.push(query[0].includes('"Account"') ? 'lock-accounts' : 'lock-entry'); return query[0].includes('"Account"') ? [{ id: 'cash' }, { id: 'sales' }] : [{ id: entry.id }]; }),
       account: { findMany: jest.fn(async () => { events.push('read-accounts'); return [
         { id: 'cash', organizationId: 'org-1', code: '1000', isActive: true, isPostable: true },
         { id: 'sales', organizationId: 'org-1', code: '4000', isActive: true, isPostable: true },
