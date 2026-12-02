@@ -74,14 +74,16 @@ describe('JournalPostingService fiscal-period locking', () => {
     expect(tx.fiscalPeriod.findFirst).toHaveBeenCalledTimes(2);
   });
 
-  it('does not accept a period without a matching organization row', async () => {
+  it('rejects when the organization-scoped period row cannot be locked', async () => {
     const tx = {
       fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', organizationId: 'org1', status: 'OPEN' }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
     } as any;
     const svc = new JournalPostingService({} as any, {} as any);
 
-    await expect(svc.assertPeriodOpen(tx, new Date('2026-01-15'))).resolves.toBe('p1');
+    await expect(svc.assertPeriodOpen(tx, new Date('2026-01-15')))
+      .rejects.toThrow('No fiscal period covers this date');
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.fiscalPeriod.findFirst).toHaveBeenCalledTimes(1);
   });
 });
