@@ -119,7 +119,7 @@ export class LedgerReportsService {
       LIMIT ${p.pageSize} OFFSET ${offset}`;
 
     const total = await this.prisma.journalLine.count({
-      where: { accountId, entry: { status: 'POSTED', entryDate: { gte: from, lte: to } } },
+      where: { accountId, entry: { status: 'POSTED', entryDate: { gte: from, lte: to }, ...(branchId ? { branchId } : {}) } },
     });
     return {
       account: { id: account.id, code: account.code, nameAr: account.nameAr, nameEn: account.nameEn },

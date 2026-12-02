@@ -34,5 +34,7 @@ describe('LedgerReportsService tenant isolation', () => {
     expect(sql).toContain('e."branchId"');
     expect(query.values).toContain('tenant-a');
     expect(query.values).toContain('branch-a');
+    // The pagination total must apply the same branch scope as the rows it paginates.
+    expect(prisma.journalLine.count.mock.calls[0][0].where.entry).toMatchObject({ branchId: 'branch-a' });
   });
 });
