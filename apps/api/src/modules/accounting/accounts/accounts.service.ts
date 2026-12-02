@@ -55,33 +55,47 @@ export class AccountsService {
   }
 
   async update(id: string, dto: UpdateAccountDto, actorId: string) {
-    const existing = await this.prisma.account.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Account not found');
+    const result = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.account.findUnique({ where: { id } });
+      if (!initial) throw new NotFoundException('Account not found');
 
-    const touchesOpening = dto.openingDebit !== undefined || dto.openingCredit !== undefined;
-    if (touchesOpening) {
-      if (await this.prisma.journalLine.count({ where: { accountId: id } })) {
-        throw new ConflictException('Opening balances cannot change once the account has postings');
+      // JournalPostingService locks the same Account row before it creates lines.
+      // This closes the count-then-update race for opening balances and account status.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
+        WHERE "id" = ${id} AND "organizationId" IS NOT DISTINCT FROM ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Account not found');
+      const existing = await tx.account.findUnique({ where: { id } });
+      if (!existing) throw new NotFoundException('Account not found');
+
+      const touchesOpening = dto.openingDebit !== undefined || dto.openingCredit !== undefined;
+      if (touchesOpening) {
+        if (await tx.journalLine.count({ where: { accountId: id } })) {
+          throw new ConflictException('Opening balances cannot change once the account has postings');
+        }
+        if (dto.openingDebit !== undefined && dto.openingCredit !== undefined &&
+            Number(dto.openingDebit) > 0 && Number(dto.openingCredit) > 0) {
+          throw new BadRequestException('Opening balance must be either debit or credit');
+        }
       }
-      if (dto.openingDebit && dto.openingCredit && Number(dto.openingDebit) > 0 && Number(dto.openingCredit) > 0) {
-        throw new BadRequestException('Opening balance must be either debit or credit');
-      }
-    }
-    const updated = await this.prisma.account.update({ where: { id }, data: dto });
+      const updated = await tx.account.update({ where: { id }, data: dto });
+      return { existing, updated };
+    });
+
     await this.audit.record({
       userId: actorId,
       action: 'UPDATE',
       entity: 'Account',
       entityId: id,
       oldData: {
-        nameAr: existing.nameAr,
-        nameEn: existing.nameEn,
-        isActive: existing.isActive,
-        openingDebit: existing.openingDebit.toString(),
-        openingCredit: existing.openingCredit.toString(),
+        nameAr: result.existing.nameAr,
+        nameEn: result.existing.nameEn,
+        isActive: result.existing.isActive,
+        openingDebit: result.existing.openingDebit.toString(),
+        openingCredit: result.existing.openingCredit.toString(),
       },
       newData: dto as unknown as Prisma.InputJsonValue,
     });
-    return updated;
+    return result.updated;
   }
 }
