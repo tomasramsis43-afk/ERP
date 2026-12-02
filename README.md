@@ -32,6 +32,12 @@ In another terminal: `npm run dev --workspace @erp/web` (http://localhost:3000, 
 
 Mobile: `cd apps/mobile && npx expo start` (the API URL is `expo.extra.apiUrl` in `app.json`; Android emulators reach the host at `10.0.2.2`).
 
+## Deployment references
+
+- [Server deployment guide](docs/SERVER_DEPLOYMENT_GUIDE.md)
+- [Mobile release guide](docs/MOBILE_RELEASE_GUIDE.md)
+- [Operations runbook](docs/operations/runbook.md)
+
 ## Production
 
 ```bash

@@ -96,7 +96,8 @@ For focused changes, run the smallest relevant workspace checks first, then the 
 - `docs/KNOWN_LIMITATIONS.md` — current known limitations.
 - `docs/architecture/` — architecture decisions and [repository structure](docs/architecture/REPOSITORY_STRUCTURE.md).
 - `docs/accounting/` — accounting rules.
-- `docs/operations/` — operational runbooks and deployment procedures.
+- `docs/operations/` — operational runbooks.
+- `docs/SERVER_DEPLOYMENT_GUIDE.md` and `docs/MOBILE_RELEASE_GUIDE.md` — deployment and release procedures.
 - `docs/design/` — design-system references and review checklist.
 
 Do not recreate point-in-time audit/progress reports that duplicate the status page. Keep documentation links valid and remove stale references when files are retired. Never claim a check passed unless it was actually run.

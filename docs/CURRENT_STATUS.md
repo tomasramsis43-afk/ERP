@@ -46,5 +46,6 @@ Local application build and test commands were not run directly during this main
 - [Known limitations](KNOWN_LIMITATIONS.md)
 - [Architecture decisions](architecture/)
 - [Accounting rules](accounting/rules.md)
-- [Deployment guide](DEPLOYMENT_GUIDE.md)
+- [Server deployment guide](SERVER_DEPLOYMENT_GUIDE.md)
+- [Mobile release guide](MOBILE_RELEASE_GUIDE.md)
 - [Operations runbook](operations/runbook.md)
