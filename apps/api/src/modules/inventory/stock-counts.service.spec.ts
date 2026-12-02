@@ -44,4 +44,35 @@ describe('stock count warehouse serialization', () => {
 
     expect(tx.stockCount.create).not.toHaveBeenCalled();
   });
+  it('locks the count row and re-checks DRAFT status before editing lines', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([{ id: 'count-1' }]);
+    const findUniqueOrThrow = jest.fn().mockResolvedValue({ status: 'DRAFT' });
+    const lineUpdate = jest.fn().mockResolvedValue({});
+    const tx = {
+      $queryRaw: queryRaw,
+      stockCount: { findUniqueOrThrow },
+      stockCountLine: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'line-1' }),
+        update: lineUpdate,
+      },
+    };
+    const count = { id: 'count-1', status: 'DRAFT', warehouseId: 'warehouse-1' };
+    const prisma = {
+      stockCount: { findUnique: jest.fn().mockResolvedValue(count) },
+      product: { count: jest.fn().mockResolvedValue(1) },
+      $transaction: jest.fn((fn: (client: any) => unknown) => fn(tx)),
+    };
+    const audit = { record: jest.fn().mockResolvedValue(undefined) };
+    const service = new StockCountsService(prisma as any, {} as any, {} as any, {} as any, audit as any);
+
+    await service.setCounts('count-1', {
+      lines: [{ productId: 'product-1', countedQty: '3' }],
+    } as any, 'user-1');
+
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(String(queryRaw.mock.calls[0][0].sql)).toContain('FOR UPDATE');
+    expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(findUniqueOrThrow.mock.invocationCallOrder[0]);
+    expect(lineUpdate).toHaveBeenCalledTimes(1);
+  });
+
 });
