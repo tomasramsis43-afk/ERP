@@ -251,7 +251,7 @@ export class FixedAssetsService {
         description: `Asset disposal - ${asset.code} (${dto.disposalType})`,
         source: 'FIXED_ASSET_DISPOSAL',
         sourceId: asset.id,
-        idempotencyKey: `asset-disposal:${asset.id}`,
+        idempotencyKey: `asset-disposal:${asset.id}:${dto.idempotencyKey}`,
         createdById: actorId,
         lines,
       }, tx);
