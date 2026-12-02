@@ -217,10 +217,10 @@ The fixed-asset disposal endpoint now distinguishes SALE and SCRAP and posts a b
 - The service derecognizes original asset cost and accumulated depreciation, then posts the difference between proceeds and carrying amount as a gain (credit) or loss (debit).
 - The asset row is locked and re-read before calculations; disposal shares the same lock as depreciation.
 - A disposal is rejected if its date precedes the purchase date or the end date of an already-posted depreciation period. The service does not silently calculate or post missing depreciation.
-- The journal uses a deterministic idempotency key and is committed atomically with disposal type, proceeds, journal reference, and DISPOSED status.
+- Each disposal attempt carries a client idempotency key, and the journal key is scoped to that asset plus that attempt so a later disposal after reversal can post a new journal. Identical retries of a completed disposal return the existing asset without duplicating the journal or audit event. The journal and disposal metadata commit atomically.
 - Reversing a disposal journal now locks the journal and asset, posts the reversal, and reopens the asset/clears its disposal metadata in the same transaction; an audit event records the linked reversal.
 - Migration 0045_fixed_asset_disposal_accounting adds the disposal metadata fields. Existing historical disposed assets are preserved and are not assigned fabricated journal entries.
-- The web screen now collects disposal type/date, sale proceeds, receiving financial account, and the appropriate gain or loss account; it only asks for the account needed by the calculated result.
+- The web screen now collects disposal type/date, sale proceeds, receiving financial account, and the appropriate gain or loss account; it only asks for the account needed by the calculated result and reuses one idempotency key across retries.
 - Regression tests cover sale gain, scrap loss, missing sale cash/bank account, the shared asset lock, and journal reversal/reopening.
 
 This completes the previously identified code-path gap, subject to CI and a production-like database migration rehearsal. It does not assert that a specific chart-of-accounts mapping is universally correct: the operator must select the appropriate gain/loss account for the organization's accounting policy.
