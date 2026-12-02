@@ -68,7 +68,7 @@ export default function LoginPage() {
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 17 }}>{tr('نظام الإدارة المتكامل', 'Business Suite')}</div>
-            <div style={{ fontSize: 11.5, color: '#7fa8a5' }}>ERP · {tr('توزيع وتجارة', 'Distribution & trade')}</div>
+            <div style={{ fontSize: 11.5, color: '#9db0d4' }}>ERP · {tr('توزيع وتجارة', 'Distribution & trade')}</div>
           </div>
         </div>
 
@@ -90,7 +90,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div style={{ fontSize: 12, color: '#6d9290', position: 'relative', zIndex: 1 }}>
+        <div style={{ fontSize: 12, color: '#8fa3c9', position: 'relative', zIndex: 1 }}>
           {tr('النسخة 2.0 · قاعدة عملة الجنيه المصري', 'Version 2.0 · Base currency EGP')}
         </div>
       </div>

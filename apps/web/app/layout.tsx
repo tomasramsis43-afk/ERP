@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import './fonts.css';
 import './globals.css';
 import { Providers } from '@/components/Providers';
 import { PwaRegister } from '@/components/PwaRegister';
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0f766e',
+  themeColor: '#2f6bff',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
