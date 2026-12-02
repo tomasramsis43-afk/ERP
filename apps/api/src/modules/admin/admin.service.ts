@@ -160,22 +160,34 @@ export class AdminService {
    * change figures that were already transferred to retained earnings. Reverse those entries first.
    */
   async reopenPeriod(id: string, reason: string, actorId: string) {
-    const existing = await this.prisma.fiscalPeriod.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Fiscal period not found');
-    if (existing.status !== 'CLOSED') throw new ConflictException('The fiscal period is not closed');
     const text = reason.trim();
     if (text.length < 10) throw new BadRequestException('A reopen reason of at least 10 characters is required');
-    const standing = await this.prisma.journalEntry.count({
-      where: { source: YEAR_END_SOURCE, sourceId: id, status: 'POSTED', reversal: { is: null } },
+    const period = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.fiscalPeriod.findUnique({ where: { id } });
+      if (!initial) throw new NotFoundException('Fiscal period not found');
+
+      // Reopening must serialize with journal posting and period closure too.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FiscalPeriod"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Fiscal period not found');
+      const current = await tx.fiscalPeriod.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Fiscal period not found');
+      if (current.status !== 'CLOSED') throw new ConflictException('The fiscal period is not closed');
+
+      const standing = await tx.journalEntry.count({
+        where: { source: YEAR_END_SOURCE, sourceId: id, status: 'POSTED', reversal: { is: null } },
+      });
+      if (standing) throw new ConflictException('Reverse the year-end closing entries of this period before reopening it');
+      const updated = await tx.fiscalPeriod.updateMany({
+        where: { id, status: 'CLOSED' },
+        data: { status: 'OPEN', reopenedAt: new Date(), reopenedById: actorId, reopenReason: text },
+      });
+      if (updated.count === 0) throw new ConflictException('The fiscal period is not closed');
+      return tx.fiscalPeriod.findUniqueOrThrow({ where: { id } });
     });
-    if (standing) throw new ConflictException('Reverse the year-end closing entries of this period before reopening it');
-    const r = await this.prisma.fiscalPeriod.updateMany({
-      where: { id, status: 'CLOSED' },
-      data: { status: 'OPEN', reopenedAt: new Date(), reopenedById: actorId, reopenReason: text },
-    });
-    if (r.count === 0) throw new ConflictException('The fiscal period is not closed');
     await this.audit.record({ userId: actorId, action: 'REOPEN_PERIOD', entity: 'FiscalPeriod', entityId: id, oldData: { status: 'CLOSED' }, newData: { status: 'OPEN', reason: text } });
-    return this.prisma.fiscalPeriod.findUniqueOrThrow({ where: { id } });
+    return period;
   }
 
   // ---- roles & permissions ---------------------------------------------
