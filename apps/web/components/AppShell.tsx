@@ -307,6 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ['/treasury?tab=vouchers&new=1', 'سند قبض / صرف', 'Receipt / payment', 'receipt'],
                   ['/accounting/journal?new=1', 'قيد يومية', 'Journal entry', 'clipboard'],
                   ['/customers?new=1', 'عميل جديد', 'New customer', 'users'],
+                  ...(me && can(me, 'hr:create') ? [['/hr/employees?new=1', 'موظف جديد', 'New employee', 'user']] : []),
                 ].map(([href, ar, en, ic]) => (
                   <Link key={href} href={href} className="nav-item" style={{ color: 'var(--text)', padding: '8px 10px' }} onClick={() => setQuickOpen(false)}>
                     <Icon name={ic as IconName} size={16} />
@@ -364,6 +365,8 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
   const customers = useApi<{ items: SearchRow[] }>(open && debounced ? `customers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const products = useApi<{ items: SearchRow[] }>(open && debounced ? `products?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const suppliers = useApi<{ items: SearchRow[] }>(open && debounced ? `suppliers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
+  const me = useMe();
+  const employees = useApi<{ items: SearchRow[] }>(open && debounced && can(me, 'hr:view') ? `hr/employees?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
 
   useEffect(() => {
     if (open) {
@@ -385,7 +388,9 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
     { title: tr('العملاء', 'Customers'), rows: customers.data?.items ?? [], href: (r) => `/customers?id=${r.id}` },
     { title: tr('الموردون', 'Suppliers'), rows: suppliers.data?.items ?? [], href: (r) => `/suppliers?id=${r.id}` },
     { title: tr('الأصناف', 'Products'), rows: products.data?.items ?? [], href: (r) => `/products?id=${r.id}` },
+    ...(me && can(me, 'hr:view') ? [{ title: tr('الموظفون', 'Employees'), rows: employees.data?.items ?? [], href: (r: SearchRow) => `/hr/employees?q=${encodeURIComponent(r.code || r.nameAr)}` }] : []),
   ];
+  const searching = customers.loading || products.loading || suppliers.loading || employees.loading;
   const none = groups.every((g) => g.rows.length === 0);
 
   return (
@@ -406,6 +411,8 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
           <div style={{ maxHeight: 420, overflowY: 'auto', padding: 8 }}>
             {!debounced ? (
               <div className="empty" style={{ padding: 28 }}>{tr('اكتب للبحث في كل بياناتك', 'Type to search across your data')}</div>
+            ) : searching && none ? (
+              <div className="empty" style={{ padding: 28 }}>{tr('جارٍ البحث…', 'Searching…')}</div>
             ) : none ? (
               <div className="empty" style={{ padding: 28 }}>{tr('لا نتائج', 'No results')}</div>
             ) : (
