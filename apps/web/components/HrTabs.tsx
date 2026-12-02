@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useToast } from '@/components/Providers';
 import { Badge, Button, Card, CardHead, DataTable, DateText, EmptyState, ErrorNote, Field, IconButton, Input, Loading, Modal, Money, PageHeader, Pagination, Qty, Select, Tabs, Textarea } from '@/components/ui';
 import { ResourcePage } from '@/components/ResourcePage';
-import { useApi, usePaged } from '@/lib/hooks';
+import { useApi, usePaged, useUrlParam } from '@/lib/hooks';
 import { post, uuid } from '@/lib/api';
 import { queryString, today } from '@/lib/format';
 
@@ -12,6 +12,8 @@ import { queryString, today } from '@/lib/format';
 
 export function EmployeesTab() {
   const { tr, lang } = useApp();
+  const initialQuery = useUrlParam('q');
+  const autoCreate = useUrlParam('new') === '1';
   const users = useApi<{ items: { id: string; fullName: string; email: string }[] }>('users?pageSize=100');
   const departments = useApi<{ items: { id: string; nameAr: string }[] }>('hr/records/departments?pageSize=100');
   const shifts = useApi<{ items: { id: string; nameAr: string; startTime: string; endTime: string }[] }>('hr/records/shifts?pageSize=100');
@@ -19,6 +21,8 @@ export function EmployeesTab() {
     <ResourcePage<any>
       title={tr('الموظفون', 'Employees')}
       endpoint="hr/employees"
+      initialQuery={initialQuery}
+      autoCreate={autoCreate}
       searchPlaceholder={tr('ابحث بالاسم أو الكود…', 'Search name or code…')}
       columns={[
         { key: 'code', header: tr('الكود', 'Code'), width: '100px', render: (r) => <span className="tree-code">{r.code}</span> },
