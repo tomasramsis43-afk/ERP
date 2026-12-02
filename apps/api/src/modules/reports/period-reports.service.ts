@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
+import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
+import { repScope } from '../../common/rep-scope';
 import { toDate } from '../accounting/dto/journal.dto';
 import { ComparisonQueryDto, PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
 import { bucketOf, comparisonRange, pctChange } from './period-buckets';
@@ -17,6 +19,12 @@ function range(fromStr: string, toStr: string) {
   return { from, to };
 }
 
+/** Data restrictions of the caller: their branch (null = all) and, for field representatives, themselves. */
+export interface ReportScope {
+  branchId: string | null;
+  repId?: string;
+}
+
 const D0 = () => new Decimal(0);
 const money = (v: Decimal) => roundMoney(v).toFixed(2);
 
@@ -24,12 +32,18 @@ const money = (v: Decimal) => roundMoney(v).toFixed(2);
 export class PeriodReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Same restrictions the invoice list applies: branch users stay in their branch, representatives see only their own data. */
+  async scopeFor(user: AuthUser): Promise<ReportScope> {
+    const rep = await repScope(this.prisma, user);
+    return { branchId: branchScope(user), ...(rep.restricted ? { repId: rep.repId } : {}) };
+  }
+
   /**
    * Sales by day/week/month/year. Returns are netted out; net sales exclude VAT; profit is
    * net sales minus the cost captured on the invoices at posting time (never an estimate).
    * Aggregation runs in the database (one row per day and kind); only buckets are built here.
    */
-  async salesTrend(q: PeriodReportQueryDto) {
+  async salesTrend(q: PeriodReportQueryDto, scope?: ReportScope) {
     const { from, to } = range(q.from, q.to);
     const group = q.group ?? 'day';
     const rows = await this.prisma.salesInvoice.groupBy({
@@ -38,9 +52,10 @@ export class PeriodReportsService {
         status: 'POSTED',
         invoiceDate: { gte: from, lte: to },
         ...(q.customerId ? { customerId: q.customerId } : {}),
-        ...(q.representativeId ? { representativeId: q.representativeId } : {}),
+        ...(scope?.repId ?? q.representativeId ? { representativeId: scope?.repId ?? q.representativeId } : {}),
         ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
         ...(q.createdById ? { createdById: q.createdById } : {}),
+        ...(scope?.branchId ? { warehouse: { branchId: scope.branchId } } : {}),
       },
       _sum: { subtotal: true, discountTotal: true, vatTotal: true, total: true, paidAmount: true, costTotal: true },
       _count: { _all: true },
@@ -118,7 +133,7 @@ export class PeriodReportsService {
    * carries the id the UI needs to drill down to the underlying invoices; rows without the
    * dimension (e.g. a cash sale with no customer) are grouped under key null.
    */
-  async salesByDimension(q: SalesByDimensionQueryDto) {
+  async salesByDimension(q: SalesByDimensionQueryDto, scope?: ReportScope) {
     const { from, to } = range(q.from, q.to);
     const field = q.dimension === 'representative' ? 'representativeId' : q.dimension === 'creator' ? 'createdById' : 'customerId';
     const rows = await this.prisma.salesInvoice.groupBy({
@@ -127,6 +142,8 @@ export class PeriodReportsService {
         status: 'POSTED',
         invoiceDate: { gte: from, lte: to },
         ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+        ...(scope?.repId ? { representativeId: scope.repId } : {}),
+        ...(scope?.branchId ? { warehouse: { branchId: scope.branchId } } : {}),
       },
       _sum: { vatTotal: true, total: true, paidAmount: true, costTotal: true },
       _count: { _all: true },
@@ -187,12 +204,12 @@ export class PeriodReportsService {
    * Both sides come from salesTrend, so they use identical rules (returns, VAT, posted cost).
    * changePct is null when the previous value is zero.
    */
-  async comparison(q: ComparisonQueryDto) {
+  async comparison(q: ComparisonQueryDto, scope?: ReportScope) {
     range(q.from, q.to);
     const prevRange = comparisonRange(q.from, q.to, q.compare);
     const [cur, prev] = await Promise.all([
-      this.salesTrend({ from: q.from, to: q.to, group: 'year' }),
-      this.salesTrend({ from: prevRange.from, to: prevRange.to, group: 'year' }),
+      this.salesTrend({ from: q.from, to: q.to, group: 'year' }, scope),
+      this.salesTrend({ from: prevRange.from, to: prevRange.to, group: 'year' }, scope),
     ]);
     const keys = ['invoices', 'netSales', 'discount', 'returnsAmount', 'vat', 'paid', 'outstanding', 'cost', 'profit', 'marginPct'] as const;
     const metrics = keys.map((k) => {
@@ -204,7 +221,7 @@ export class PeriodReportsService {
   }
 
   /** Receipts and payments by period (transfers between own accounts are not payments). */
-  async paymentsTrend(q: PaymentsReportQueryDto) {
+  async paymentsTrend(q: PaymentsReportQueryDto, scope?: ReportScope) {
     const { from, to } = range(q.from, q.to);
     const group = q.group ?? 'day';
     const rows = await this.prisma.voucher.groupBy({
@@ -215,8 +232,9 @@ export class PeriodReportsService {
         voucherDate: { gte: from, lte: to },
         ...(q.financialAccountId ? { financialAccountId: q.financialAccountId } : {}),
         ...(q.partyId ? { partyId: q.partyId } : {}),
-        ...(q.representativeId ? { representativeId: q.representativeId } : {}),
+        ...(scope?.repId ?? q.representativeId ? { representativeId: scope?.repId ?? q.representativeId } : {}),
         ...(q.createdById ? { createdById: q.createdById } : {}),
+        ...(scope?.branchId ? { branchId: scope.branchId } : {}),
       },
       _sum: { amount: true },
       _count: { _all: true },

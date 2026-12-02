@@ -4,7 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
 import { AgingReportService } from './aging-report.service';
 import { KpiQueryDto } from './dto/period-report-query.dto';
-import { PeriodReportsService } from './period-reports.service';
+import { PeriodReportsService, ReportScope } from './period-reports.service';
 import { StatementsService } from './statements.service';
 
 /**
@@ -21,14 +21,14 @@ export class KpisService {
     private readonly aging: AgingReportService,
   ) {}
 
-  async summary(q: KpiQueryDto) {
+  async summary(q: KpiQueryDto, scope?: ReportScope) {
     const from = toDate(q.from);
     const to = toDate(q.to);
     const [sales, purchaseRows, income, receivables, payables] = await Promise.all([
-      this.periods.salesTrend({ from: q.from, to: q.to, group: 'year' }),
+      this.periods.salesTrend({ from: q.from, to: q.to, group: 'year' }, scope),
       this.prisma.purchaseInvoice.groupBy({
         by: ['kind'],
-        where: { status: 'POSTED', invoiceDate: { gte: from, lte: to } },
+        where: { status: 'POSTED', invoiceDate: { gte: from, lte: to }, ...(scope?.branchId ? { warehouse: { branchId: scope.branchId } } : {}) },
         _sum: { vatTotal: true, total: true },
         _count: { _all: true },
       }),

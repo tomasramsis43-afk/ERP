@@ -3,7 +3,7 @@ import { toDate } from '../accounting/dto/journal.dto';
 import { LedgerReportsService } from '../accounting/reports/ledger-reports.service';
 import { AgingReportService } from './aging-report.service';
 import { PERIOD_GROUPS, PeriodGroup, SalesDimension } from './dto/period-report-query.dto';
-import { PeriodReportsService } from './period-reports.service';
+import { PeriodReportsService, ReportScope } from './period-reports.service';
 import { L, Lang, StatementTable, Table } from './export-tables';
 import { StatementsService } from './statements.service';
 
@@ -16,6 +16,7 @@ export interface ReportParams {
   asOf?: string;
   lang: Lang;
   group?: PeriodGroup;
+  scope?: ReportScope;
 }
 
 const strs = (o: Record<string, unknown>): Record<string, string> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v ?? '')]));
@@ -101,7 +102,7 @@ export class ReportTablesService {
       case 'sales-trend': {
         const { from, to } = this.range(p);
         const group = this.group(p);
-        const a = await this.periods.salesTrend({ from, to, group });
+        const a = await this.periods.salesTrend({ from, to, group }, p.scope);
         const n = (h: string, k: string) => ({ header: h, key: k, width: 14, numeric: true });
         return {
           title: L(lang, 'تقرير المبيعات والأرباح', 'Sales and profit report'),
@@ -124,7 +125,7 @@ export class ReportTablesService {
       case 'payments-trend': {
         const { from, to } = this.range(p);
         const group = this.group(p);
-        const a = await this.periods.paymentsTrend({ from, to, group });
+        const a = await this.periods.paymentsTrend({ from, to, group }, p.scope);
         const n = (h: string, k: string) => ({ header: h, key: k, width: 16, numeric: true });
         return {
           title: L(lang, 'تقرير المدفوعات والمقبوضات', 'Payments and receipts report'),
@@ -146,7 +147,7 @@ export class ReportTablesService {
       case 'sales-by-customer': {
         const { from, to } = this.range(p);
         const dimension: SalesDimension = report === 'sales-by-representative' ? 'representative' : report === 'sales-by-creator' ? 'creator' : 'customer';
-        const a = await this.periods.salesByDimension({ from, to, dimension });
+        const a = await this.periods.salesByDimension({ from, to, dimension }, p.scope);
         const n = (h: string, k: string) => ({ header: h, key: k, width: 14, numeric: true });
         const titles = { representative: ['المبيعات حسب المندوب', 'Sales by representative'], creator: ['المبيعات حسب منشئ الفاتورة', 'Sales by invoice creator'], customer: ['المبيعات حسب العميل', 'Sales by customer'] }[dimension];
         return {

@@ -80,3 +80,42 @@ describe('PeriodReportsService.comparison', () => {
     expect(m.profit).toMatchObject({ current: '100.00', previous: '0.00', changePct: null });
   });
 });
+
+describe('report scoping', () => {
+  const user = (over: Record<string, unknown> = {}) => ({ id: 'u1', email: 'a@b', roles: ['ACCOUNTANT'], permissions: ['reports:view'], branchId: 'b1', organizationId: 'o1', ...over }) as any;
+
+  it('branch users are limited to their branch, admins to nothing', async () => {
+    const svc = new PeriodReportsService({} as any);
+    await expect(svc.scopeFor(user())).resolves.toEqual({ branchId: 'b1' });
+    await expect(svc.scopeFor(user({ roles: ['SYSTEM_ADMIN'] }))).resolves.toEqual({ branchId: null });
+  });
+
+  it('representatives are limited to themselves', async () => {
+    const prisma = { representative: { findUnique: jest.fn().mockResolvedValue({ id: 'r1', routeId: null, vehicle: null }) } } as any;
+    await expect(new PeriodReportsService(prisma).scopeFor(user({ roles: ['REPRESENTATIVE'] }))).resolves.toEqual({ branchId: 'b1', repId: 'r1' });
+  });
+
+  it('salesTrend forces the representative and branch filters, ignoring a spoofed representativeId', async () => {
+    const groupBy = jest.fn().mockResolvedValue([]);
+    const svc = new PeriodReportsService({ salesInvoice: { groupBy } } as any);
+    await svc.salesTrend({ from: '2026-01-01', to: '2026-01-31', representativeId: 'someone-else' }, { branchId: 'b1', repId: 'r1' });
+    expect(groupBy.mock.calls[0][0].where).toMatchObject({ representativeId: 'r1', warehouse: { branchId: 'b1' } });
+  });
+
+  it('salesByDimension and paymentsTrend apply the scope too', async () => {
+    const sg = jest.fn().mockResolvedValue([]);
+    const vg = jest.fn().mockResolvedValue([]);
+    const svc = new PeriodReportsService({ salesInvoice: { groupBy: sg }, voucher: { groupBy: vg } } as any);
+    await svc.salesByDimension({ from: '2026-01-01', to: '2026-01-31', dimension: 'customer' }, { branchId: 'b1', repId: 'r1' });
+    expect(sg.mock.calls[0][0].where).toMatchObject({ representativeId: 'r1', warehouse: { branchId: 'b1' } });
+    await svc.paymentsTrend({ from: '2026-01-01', to: '2026-01-31', representativeId: 'x' }, { branchId: 'b1', repId: 'r1' });
+    expect(vg.mock.calls[0][0].where).toMatchObject({ representativeId: 'r1', branchId: 'b1' });
+  });
+
+  it('no scope means no extra filters', async () => {
+    const groupBy = jest.fn().mockResolvedValue([]);
+    await new PeriodReportsService({ salesInvoice: { groupBy } } as any).salesTrend({ from: '2026-01-01', to: '2026-01-31' });
+    expect(groupBy.mock.calls[0][0].where.warehouse).toBeUndefined();
+    expect(groupBy.mock.calls[0][0].where.representativeId).toBeUndefined();
+  });
+});

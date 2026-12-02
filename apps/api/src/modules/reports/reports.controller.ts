@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
+import { AuditService } from '../audit/audit.service';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { AgingReportService } from './aging-report.service';
 import { DashboardService } from './dashboard.service';
@@ -37,6 +38,7 @@ export class ReportsController {
     private readonly periods: PeriodReportsService,
     private readonly kpis: KpisService,
     private readonly saved: SavedReportsService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get('saved')
@@ -59,32 +61,34 @@ export class ReportsController {
 
   @Get('kpis')
   @RequirePermissions('accounting:view', 'reports:view')
-  kpiSummary(@Query() q: KpiQueryDto) {
-    return this.kpis.summary(q);
+  async kpiSummary(@Query() q: KpiQueryDto, @CurrentUser() u: AuthUser) {
+    const scope = await this.periods.scopeFor(u);
+    if (scope.repId) throw new ForbiddenException('Indicators are not available to representatives');
+    return this.kpis.summary(q, scope);
   }
 
   @Get('period-comparison')
   @RequirePermissions('reports:view')
-  periodComparison(@Query() q: ComparisonQueryDto) {
-    return this.periods.comparison(q);
+  async periodComparison(@Query() q: ComparisonQueryDto, @CurrentUser() u: AuthUser) {
+    return this.periods.comparison(q, await this.periods.scopeFor(u));
   }
 
   @Get('sales-trend')
   @RequirePermissions('reports:view')
-  salesTrend(@Query() q: PeriodReportQueryDto) {
-    return this.periods.salesTrend(q);
+  async salesTrend(@Query() q: PeriodReportQueryDto, @CurrentUser() u: AuthUser) {
+    return this.periods.salesTrend(q, await this.periods.scopeFor(u));
   }
 
   @Get('sales-by-dimension')
   @RequirePermissions('reports:view')
-  salesByDimension(@Query() q: SalesByDimensionQueryDto) {
-    return this.periods.salesByDimension(q);
+  async salesByDimension(@Query() q: SalesByDimensionQueryDto, @CurrentUser() u: AuthUser) {
+    return this.periods.salesByDimension(q, await this.periods.scopeFor(u));
   }
 
   @Get('payments-trend')
   @RequirePermissions('reports:view')
-  paymentsTrend(@Query() q: PaymentsReportQueryDto) {
-    return this.periods.paymentsTrend(q);
+  async paymentsTrend(@Query() q: PaymentsReportQueryDto, @CurrentUser() u: AuthUser) {
+    return this.periods.paymentsTrend(q, await this.periods.scopeFor(u));
   }
 
   @Get('dashboard')
@@ -244,6 +248,7 @@ export class ReportsController {
     @Query('to') to?: string,
     @Query('asOf') asOf?: string,
     @Query('group') group?: string,
+    @CurrentUser() u?: AuthUser,
   ) {
     if (!(REPORT_NAMES as readonly string[]).includes(report)) throw new BadRequestException(`Unknown report; one of ${REPORT_NAMES.join(', ')}`);
     if (format !== 'xlsx' && format !== 'pdf' && format !== 'csv') throw new BadRequestException('format must be xlsx, pdf or csv');
@@ -254,7 +259,7 @@ export class ReportsController {
     const maxBytes = Number(process.env.REPORT_EXPORT_MAX_BYTES) || 10 * 1024 * 1024;
 
     const table = await Promise.race([
-      this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang, group: group as PeriodGroup | undefined }),
+      this.tables.build(report as ReportName, { from, to, asOf, lang: lang as Lang, group: group as PeriodGroup | undefined, scope: await this.periods.scopeFor(u!) }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new BadRequestException('Export timed out')), timeoutMs)),
     ]);
     if (table.rows.length > maxRows) {
@@ -264,6 +269,13 @@ export class ReportsController {
     if (buffer.byteLength > maxBytes) {
       throw new BadRequestException(`Export too large: ${(buffer.byteLength / 1024 / 1024).toFixed(1)} MB exceeds the limit of ${(maxBytes / 1024 / 1024).toFixed(0)} MB`);
     }
+    await this.audit.record({
+      userId: u?.id,
+      action: 'REPORT_EXPORT',
+      entity: 'Report',
+      entityId: report,
+      newData: { report, format, lang, from: from ?? null, to: to ?? null, asOf: asOf ?? null, group: group ?? null, rows: table.rows.length },
+    });
     return new StreamableFile(buffer, {
       type: format === 'xlsx' ? XLSX : format === 'csv' ? 'text/csv; charset=utf-8' : 'application/pdf',
       disposition: `attachment; filename="${report}.${format}"`,
