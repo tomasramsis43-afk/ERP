@@ -17,26 +17,35 @@ This is the single maintained status page for the repository. Previous point-in-
 
 These are inventory observations, not a claim that every feature has been independently tested or verified.
 
-## Validation status for this cleanup
+## Validation status for repository cleanup
 
-Local application commands were not run directly during this maintenance session. GitHub Actions CI run **507** completed successfully on commit `62dc536c2869c06188c3ad47e440ae90688b9e41`. It passed dependency installation, shared-package builds, Prisma generation/migrations/seed, typecheck, workspace lint scripts, web/API consistency audit, automated tests, API smoke checks, backup/restore verification, baseline migration generation, and API/web Docker image builds. Later commits after this verified code snapshot contain documentation-only changes. A separate CI run is checking the final documentation snapshot. No production database migration or deployment was performed.
+GitHub Actions CI run **513** completed successfully on cleanup commit `a251311f736294b851e5d98fad27085e880c9bae`. Both jobs passed:
 
-**Tooling note:** workspace `lint` scripts currently invoke `tsc --noEmit`, duplicating the typecheck rather than running a dedicated ESLint/style-lint pass. The root `.editorconfig` provides basic whitespace/line-ending consistency; it is not an auto-formatter.
+- **verify:** dependency installation, shared-package builds, Prisma client generation, schema/seed validation, typecheck, workspace lint scripts, web/API consistency audit, automated tests, API smoke checks (including security headers and login), backup/restore round trip, and baseline migration SQL generation.
+- **docker:** API and web Docker image builds.
 
-## Required verification
+This validates the CI workflow on that commit; it does not prove every business workflow or every deployment target is production-ready. No production database migration or deployment was performed. The changes remain in the maintenance pull request and have not been merged into `main`.
 
-1. Install dependencies from the lockfile.
-2. Run TypeScript checks; introduce a dedicated linter/formatter after agreeing on rules and applying them incrementally.
-3. Run unit tests for shared packages, API, web, and mobile.
-4. Run API integration/end-to-end tests against a disposable PostgreSQL database.
-5. Build web, API, mobile, and desktop targets using the repository's documented CI workflows.
-6. Review tenant and branch isolation, authorization, audit logging, and financial posting/reversal invariants.
-7. Test mobile workflows on physical Android devices, including offline sync and Arabic RTL.
-8. Validate external integrations only with approved sandbox credentials.
+## Tooling gaps and required verification
+
+- Workspace `lint` scripts currently invoke `tsc --noEmit`, duplicating typecheck rather than running a dedicated ESLint/style-lint pass.
+- No root ESLint configuration or package-level ESLint configuration was found at the standard paths checked during this review. Do not claim ESLint is configured.
+- The root `.editorconfig` provides basic whitespace/line-ending consistency; it is not an auto-formatter.
+
+Next tooling step: select a compatible ESLint setup for the existing TypeScript, Next.js, NestJS, and Expo workspaces; add dependencies through a real package-manager install so `package-lock.json` is regenerated consistently; then introduce lint rules incrementally and run the full CI suite. Do not hand-edit the lockfile or apply broad autofixes to financial/business logic.
+
+Additional verification still required before any production release:
+
+1. Run unit tests for shared packages, API, web, and mobile.
+2. Run API integration/end-to-end tests against a disposable PostgreSQL database.
+3. Build web, API, mobile, and desktop targets using the repository's documented CI workflows.
+4. Review tenant and branch isolation, authorization, audit logging, and financial posting/reversal invariants.
+5. Test mobile workflows on physical Android devices, including offline sync and Arabic RTL.
+6. Validate external integrations only with approved sandbox credentials.
 
 ## Maintenance rules
 
-- Update this page only after checks have actually been run; include the date, exact commands/workflows, and pass/fail outcome.
+- Update this page only after checks have actually been run; include the date, exact workflow/commands, and pass/fail outcome.
 - Keep operational instructions and architecture decisions in their dedicated documents; do not duplicate project status across multiple reports.
 - Never remove accounting source records, journal entries, audit history, schema migrations, or business logic as part of documentation cleanup.
 - Do not describe a feature as complete based only on the presence of its files or screens.
