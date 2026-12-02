@@ -63,7 +63,7 @@ describe('StockService tenant-safe stock aggregates', () => {
 
     await expect(
       service.apply(tx as any, {
-        type: 'PURCHASE',
+        type: 'PURCHASE_IN',
         direction: 'IN',
         warehouseId: 'warehouse-a',
         productId: 'product-from-other-tenant',
