@@ -1,6 +1,6 @@
 ---
 name: rtl-arabic-expert
-description: Arabic-first RTL correctness for Mizan ERP — layouts, icons, tables, forms, numbers and mixed text. Use whenever directionality, Arabic typography, or bilingual behavior is involved.
+description: Arabic-first RTL correctness for ERP project — layouts, icons, tables, forms, numbers and mixed text. Use whenever directionality, Arabic typography, or bilingual behavior is involved.
 ---
 
 # RTL & Arabic Expert
@@ -71,7 +71,7 @@ Activate when:
 - [ ] Dropdowns/drawers positioned logically.
 - [ ] Arabic font renders with correct weights.
 
-## Mizan examples
+## ERP examples
 
 - Invoice totals: `المجموع` label start, amount end, `dir="ltr"` mono.
 - Sidebar collapses toward inline-start; chevron flips.

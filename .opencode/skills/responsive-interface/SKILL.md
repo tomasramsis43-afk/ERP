@@ -1,6 +1,6 @@
 ---
 name: responsive-interface
-description: Breakpoint strategy and adaptive layouts for Mizan ERP across desktop, laptop, tablet and mobile. Use when building layouts, tables, navigation or forms that must work on any screen.
+description: Breakpoint strategy and adaptive layouts for ERP project across desktop, laptop, tablet and mobile. Use when building layouts, tables, navigation or forms that must work on any screen.
 ---
 
 # Responsive Interface
@@ -72,7 +72,7 @@ Activate when:
 - [ ] Charts readable at every width.
 - [ ] Screenshots captured per breakpoint.
 
-## Mizan examples
+## ERP examples
 
 - Sales list: table on desktop, cards on mobile with customer/amount/status.
 - Invoice editor: two-column on desktop, single column with sticky totals on mobile.

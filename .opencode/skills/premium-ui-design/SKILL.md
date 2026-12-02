@@ -1,6 +1,6 @@
 ---
 name: premium-ui-design
-description: Craft-level visual quality for Mizan ERP surfaces — cards, panels, gradients, shadows, spacing and states. Use when building or polishing a screen so it feels premium rather than like a generic admin template.
+description: Craft-level visual quality for ERP project surfaces — cards, panels, gradients, shadows, spacing and states. Use when building or polishing a screen so it feels premium rather than like a generic admin template.
 ---
 
 # Premium UI Design
@@ -70,7 +70,7 @@ Activate when:
 - [ ] Numbers aligned and mono.
 - [ ] Hover/focus/disabled states present.
 
-## Mizan examples
+## ERP examples
 
 - Executive KPI row: 4 `.kpi` cards, tone by meaning (`ok`, `warn`, `danger`), delta chips.
 - Invoice editor: calm card shell, dense line table, sticky totals summary.

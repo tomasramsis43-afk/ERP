@@ -1,6 +1,6 @@
 ---
 name: typography-and-visual-hierarchy
-description: Type scale, Arabic/Latin pairing, weight, spacing and hierarchy for Mizan ERP. Use when text feels flat, headings don't stand out, or Arabic and Latin typography must feel unified.
+description: Type scale, Arabic/Latin pairing, weight, spacing and hierarchy for ERP project. Use when text feels flat, headings don't stand out, or Arabic and Latin typography must feel unified.
 ---
 
 # Typography & Visual Hierarchy
@@ -73,7 +73,7 @@ Activate when:
 - [ ] Consistent weights.
 - [ ] Line-height comfortable.
 
-## Mizan examples
+## ERP examples
 
 - Executive page: 30px title, 13.5px subtitle, 17px card titles, 30px KPI values (mono).
 - Invoice: doc number mono, customer name display, totals bold mono.
