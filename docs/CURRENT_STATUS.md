@@ -207,17 +207,21 @@ The maintenance branch now locks the organization-owned JournalEntry row, re-rea
 This change is pending CI verification; the test has been added but has not been reported as executed successfully.
 
 
-## Open accounting workflow gap — fixed-asset disposal
+## Fixed-asset disposal accounting workflow — implemented, pending CI
 
-The concurrency review improved the safety of the existing disposal state transition, but did not make the disposal workflow accounting-complete. The current DisposeAssetDto contains only a disposal date, and FixedAssetsService.dispose() marks the asset DISPOSED without recording proceeds, a receiving cash/bank account, derecognition of asset cost and accumulated depreciation, or a gain/loss journal entry.
+The fixed-asset disposal endpoint now distinguishes SALE and SCRAP and posts a balanced, idempotent journal entry inside the same transaction as the asset state change.
 
-Do not treat fixed-asset disposal as complete or use this endpoint as a sale/disposal accounting workflow until the business rules and API are extended to distinguish at least:
-- scrapping / no proceeds;
-- sale with proceeds and a receiving financial account;
-- disposal gain or loss based on net book value;
-- the journal entry and idempotency/reversal behavior.
+- SALE requires positive proceeds and a selected active cash/bank financial account; its linked GL account is debited.
+- SCRAP requires zero proceeds and no receiving financial account.
+- Both paths require the user to select a postable gain/loss account from the chart of accounts. No unverified default account code is assumed.
+- The service derecognizes original asset cost and accumulated depreciation, then posts the difference between proceeds and carrying amount as a gain (credit) or loss (debit).
+- The asset row is locked and re-read before calculations; disposal shares the same lock as depreciation.
+- A disposal is rejected if its date precedes the purchase date or the end date of an already-posted depreciation period. The service does not silently calculate or post missing depreciation.
+- The journal uses a deterministic idempotency key and is committed atomically with disposal type, proceeds, journal reference, and DISPOSED status.
+- Migration 0045_fixed_asset_disposal_accounting adds the disposal metadata fields. Existing historical disposed assets are preserved and are not assigned fabricated journal entries.
+- Regression tests cover sale gain, scrap loss, missing sale cash/bank account, and the shared asset lock.
 
-This requires a deliberate DTO/API and likely schema design, followed by migrations and accounting tests. It was intentionally not guessed or implemented as part of this concurrency-only pass.
+This completes the previously identified code-path gap, subject to CI and a production-like database migration rehearsal. It does not assert that a specific chart-of-accounts mapping is universally correct: the operator must select the appropriate gain/loss account for the organization's accounting policy.
 
 
 ## Payroll advance period correction — 2026-12-02
@@ -225,3 +229,12 @@ This requires a deliberate DTO/API and likely schema design, followed by migrati
 A review of historical payroll processing found that the monthly payroll query selected every OPEN employee advance, including advances paid after the payroll month had ended. That could incorrectly deduct a later advance from an earlier payroll period. The payroll query now limits eligible advances to `advanceDate <= monthEnd`, with a focused regression test for the period filter. This preserves the existing repayment calculation and accounting postings while preventing future-dated advances from entering historical payroll.
 
 Code/test commits: `4f65cf9a843495c3927548642b8ac0e47f352c8c`, `54f5cfd663c493e35cc001deb037c1f9beff3698`, and `bc321b1b2d2eae6bd1c8a6db1085d0e4f4b521b2`. These changes are pending CI verification on the updated PR head. No schema or migration changes were made.
+
+## Latest accounting and HR corrections — 2026-12-02
+
+- Historical payroll now filters open employee advances by advanceDate <= payroll month end, preventing an advance paid later from being deducted from an earlier payroll period.
+- Fixed-asset SALE and SCRAP now generate balanced disposal journals and persist the disposal journal reference and proceeds. Sale requires an active receiving financial account; both disposal paths require an explicitly selected gain/loss account.
+- Added Prisma migration 0045_fixed_asset_disposal_accounting and updated the FixedAsset model. Existing disposed assets remain historical and are not backfilled with invented accounting entries.
+- Added/updated regression tests for payroll period eligibility and fixed-asset sale/scrap postings and concurrency.
+
+These latest changes have not yet been verified by a completed CI run or a disposable-PostgreSQL migration rehearsal. Do not describe them as tested or deploy them until those checks pass.
