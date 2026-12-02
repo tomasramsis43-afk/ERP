@@ -38,7 +38,7 @@ describe('JournalService.postDraft concurrency', () => {
   it('locks and re-reads the draft before validating and posting it', async () => {
     const { service, tx, events, posting, audit } = setup();
     await service.postDraft('entry-1', 'approver-1');
-    expect(events).toEqual(['lock-entry', 'read-locked-entry', 'read-accounts', 'lock-accounts', 'read-accounts', 'check-period', 'post-entry']);
+    expect(events).toEqual(['lock-entry', 'read-locked-entry', 'check-period', 'read-accounts', 'lock-accounts', 'read-accounts', 'post-entry']);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(posting.assertPeriodOpen).toHaveBeenCalledTimes(1);
     expect(audit.record).toHaveBeenCalledTimes(1);
