@@ -159,7 +159,7 @@ export class InventoryReportsService {
         nameEn: true,
         maxLevel: true,
         avgCost: true,
-        balances: { where: warehouseId ? { warehouseId } : {}, select: { quantity: true } },
+        balances: { where: balanceWhere, select: { quantity: true } },
       },
     });
     return products
