@@ -19,7 +19,7 @@ describe('voucher cancellation concurrency', () => {
     );
 
     await expect(service.cancel('voucher-1', 'duplicate request', {
-      id: 'user-1', branchId: 'branch-1',
+      id: 'user-1', roles: ['SYSTEM_ADMIN'], branchId: null,
     } as any)).rejects.toBeInstanceOf(ConflictException);
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
