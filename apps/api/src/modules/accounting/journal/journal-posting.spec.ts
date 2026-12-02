@@ -4,13 +4,13 @@ import { JournalPostingService } from './journal-posting.service';
 describe('JournalPostingService party subledger validation', () => {
   function setup() {
     const accounts = [
-      { id: 'ar', code: '12', isActive: true, isPostable: true },
-      { id: 'cash', code: '1101', isActive: true, isPostable: true },
+      { id: 'ar', code: '12', organizationId: 'org1', isActive: true, isPostable: true },
+      { id: 'cash', code: '1101', organizationId: 'org1', isActive: true, isPostable: true },
     ];
     const tx = {
       account: { findMany: jest.fn().mockResolvedValue(accounts) },
       fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', organizationId: 'org1', status: 'OPEN' }) },
-      $queryRaw: jest.fn().mockResolvedValue([{ id: 'p1' }]),
+      $queryRaw: jest.fn().mockImplementation((strings: TemplateStringsArray) => Promise.resolve(strings.join('').includes('FROM "Account"') ? [{ id: 'ar' }, { id: 'cash' }] : [{ id: 'p1' }])),
       customer: { findFirst: jest.fn().mockResolvedValue({ isActive: true }) },
       supplier: { findFirst: jest.fn().mockResolvedValue({ isActive: true }) },
       journalEntry: {
