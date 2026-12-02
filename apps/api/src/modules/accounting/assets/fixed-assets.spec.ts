@@ -69,13 +69,14 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
         update: jest.fn(async () => { events.push('dispose-asset'); return { ...asset, status: 'DISPOSED' }; }),
       },
       assetDepreciation: { findFirst: jest.fn(async () => { events.push('read-depreciation'); return null; }) },
+      account: { findUnique: jest.fn(async ({ where }: any) => where.id === 'gain-account' ? { type: 'REVENUE', isActive: true, isPostable: true } : { type: 'EXPENSE', isActive: true, isPostable: true }) },
       $queryRaw: jest.fn(async () => { events.push('lock-asset'); return [{ id: 'a1' }]; }),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
     const posting = { post: jest.fn(async () => { events.push('post-disposal'); return { entry: { id: 'j1' } }; }) } as any;
     const svc = new FixedAssetsService(prisma, posting, {} as any, { record: jest.fn() } as any);
 
-    await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', proceeds: '0.00', gainLossAccountId: 'loss-account' } as any, 'user1');
+    await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', proceeds: '0.00', gainAccountId: 'gain-account', lossAccountId: 'loss-account' } as any, 'user1');
     expect(events).toEqual(['read-asset', 'lock-asset', 'read-asset', 'read-depreciation', 'post-disposal', 'dispose-asset']);
   });
 });
@@ -101,6 +102,7 @@ describe('FixedAssetsService.dispose accounting', () => {
       },
       assetDepreciation: { findFirst: jest.fn().mockResolvedValue(null) },
       financialAccount: { findUnique: jest.fn().mockResolvedValue({ glAccountId: 'bank-account', isActive: true }) },
+      account: { findUnique: jest.fn(async ({ where }: any) => where.id === 'gain-account' ? { type: 'REVENUE', isActive: true, isPostable: true } : { type: 'EXPENSE', isActive: true, isPostable: true }) },
       $queryRaw: jest.fn().mockResolvedValue([{ id: asset.id }]),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
@@ -111,7 +113,8 @@ describe('FixedAssetsService.dispose accounting', () => {
       disposalDate: '2026-06-30',
       disposalType,
       proceeds,
-      gainLossAccountId: 'gain-loss-account',
+      gainAccountId: 'gain-account',
+      lossAccountId: 'loss-account',
       ...(disposalType === 'SALE' ? { financialAccountId: 'financial-account' } : {}),
     };
     return { svc, tx, posting, audit, dto };
@@ -127,7 +130,7 @@ describe('FixedAssetsService.dispose accounting', () => {
       ['accum-account', '300.00', '0.00'],
       ['bank-account', '1000.00', '0.00'],
       ['asset-account', '0.00', '1200.00'],
-      ['gain-loss-account', '0.00', '100.00'],
+      ['gain-account', '0.00', '100.00'],
     ]);
     expect(result.status).toBe('DISPOSED');
     expect(result.disposalEntryId).toBe('disposal-journal');
@@ -139,7 +142,7 @@ describe('FixedAssetsService.dispose accounting', () => {
     const input = posting.post.mock.calls[0][0];
     expect(input.lines.map((line: any) => [line.accountId, line.debit.toFixed(2), line.credit.toFixed(2)])).toEqual([
       ['accum-account', '300.00', '0.00'],
-      ['gain-loss-account', '900.00', '0.00'],
+      ['loss-account', '900.00', '0.00'],
       ['asset-account', '0.00', '1200.00'],
     ]);
   });
