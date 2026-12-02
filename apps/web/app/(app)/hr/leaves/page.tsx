@@ -8,7 +8,7 @@ export default function Page() {
   const { tr } = useApp();
   return (
     <>
-      <PageHeader title={tr('الإجازات', 'Leave')} sub={tr('طلبات الإجازات وأرصدتها', 'Leave requests and balances')} />
+      <PageHeader title={tr('الإجازات', 'Leave')} />
       <LeavesTab />
     </>
   );

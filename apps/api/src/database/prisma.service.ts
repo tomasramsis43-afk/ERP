@@ -246,6 +246,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     EmployeeAdvance: ['employee'],
     Attendance: ['employee'],
     LeaveRequest: ['employee'],
+    PunchLog: ['employee'],
+    PerformanceReview: ['employee'],
+    Promotion: ['employee'],
+    EmployeeDocument: ['employee'],
   };
 
   /** Models that carry their own `branchId` column (User is managed by its own service rules). */

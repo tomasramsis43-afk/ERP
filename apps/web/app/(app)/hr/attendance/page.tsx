@@ -8,7 +8,7 @@ export default function Page() {
   const { tr } = useApp();
   return (
     <>
-      <PageHeader title={tr('الحضور', 'Attendance')} sub={tr('تسجيل الحضور والانصراف', 'Attendance and check-in/out')} />
+      <PageHeader title={tr('الحضور والانصراف', 'Attendance')} />
       <AttendanceTab />
     </>
   );

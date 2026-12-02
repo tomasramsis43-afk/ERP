@@ -1621,6 +1621,16 @@ model Employee {
   leaves       LeaveRequest[]
   advances     EmployeeAdvance[]
   payrollLines PayrollLine[]
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  shiftId      String?
+  shift        Shift? @relation(fields: [shiftId], references: [id])
+  punches      PunchLog[]
+  documents    EmployeeDocument[]
+  reviews      PerformanceReview[]
+  promotions   Promotion[]
+  @@index([departmentId])
+  @@index([shiftId])
   branchId String?
   branch   Branch? @relation(fields: [branchId], references: [id])
   @@index([branchId])
@@ -2109,4 +2119,159 @@ model ApprovalRequest {
   branch         Branch? @relation(fields: [branchId], references: [id])
   @@index([organizationId])
   @@index([branchId])
+}
+
+
+/// Organizational structure used by HR (tree of departments).
+model Department {
+  id        String   @id @default(uuid())
+  code      String
+  nameAr    String
+  nameEn    String?
+  parentId  String?
+  parent    Department?  @relation("DepartmentTree", fields: [parentId], references: [id])
+  children  Department[] @relation("DepartmentTree")
+  /// Employee id of the department head (plain reference to avoid a relation cycle).
+  managerId String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  employees Employee[]
+  vacancies JobVacancy[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+/// Work shift; startTime/endTime are wall-clock "HH:mm" strings.
+model Shift {
+  id           String   @id @default(uuid())
+  code         String
+  nameAr       String
+  nameEn       String?
+  startTime    String
+  endTime      String
+  /// Minutes after startTime before a first punch counts as late.
+  graceMinutes Int      @default(15)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  employees Employee[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+/// Raw fingerprint-device punch; processed into Attendance by the punch processor.
+model PunchLog {
+  id           String   @id @default(uuid())
+  employeeCode String
+  employeeId   String?
+  punchedAt    DateTime
+  source       String   @default("IMPORT")
+  deviceName   String?
+  batchId      String?
+  createdAt    DateTime @default(now())
+
+  employee Employee? @relation(fields: [employeeId], references: [id])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, employeeCode, punchedAt])
+  @@index([punchedAt])
+  @@index([employeeId, punchedAt])
+  @@index([organizationId])
+}
+
+model JobVacancy {
+  id           String    @id @default(uuid())
+  title        String
+  departmentId String?
+  openings     Int       @default(1)
+  /// OPEN | CLOSED
+  status       String    @default("OPEN")
+  description  String?
+  openedAt     DateTime  @default(now()) @db.Date
+  closedAt     DateTime? @db.Date
+  createdAt    DateTime  @default(now())
+
+  department Department? @relation(fields: [departmentId], references: [id])
+  applicants Applicant[]
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([departmentId])
+  @@index([organizationId])
+}
+
+model Applicant {
+  id        String   @id @default(uuid())
+  vacancyId String
+  nameAr    String
+  phone     String?
+  email     String?
+  /// NEW | INTERVIEW | OFFER | HIRED | REJECTED
+  status    String   @default("NEW")
+  notes     String?
+  appliedAt DateTime @default(now())
+
+  vacancy JobVacancy @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([vacancyId, status])
+  @@index([organizationId])
+}
+
+model PerformanceReview {
+  id           String   @id @default(uuid())
+  employeeId   String
+  /// Free-form review period, e.g. "2026" or "2026-Q2".
+  period       String
+  /// 0..100
+  score        Int
+  strengths    String?
+  improvements String?
+  reviewerId   String?
+  createdAt    DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@unique([organizationId, employeeId, period])
+  @@index([employeeId])
+  @@index([organizationId])
+}
+
+model Promotion {
+  id            String    @id @default(uuid())
+  employeeId    String
+  fromTitle     String?
+  toTitle       String
+  oldSalary     Decimal   @db.Decimal(18, 2)
+  newSalary     Decimal   @db.Decimal(18, 2)
+  effectiveDate DateTime  @db.Date
+  /// PENDING | APPROVED | REJECTED
+  status        String    @default("PENDING")
+  reason        String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([employeeId])
+  @@index([organizationId])
+}
+
+model EmployeeDocument {
+  id         String    @id @default(uuid())
+  employeeId String
+  /// e.g. NATIONAL_ID | CONTRACT | PASSPORT | CERTIFICATE | OTHER
+  type       String
+  title      String
+  number     String?
+  issueDate  DateTime? @db.Date
+  expiryDate DateTime? @db.Date
+  notes      String?
+  createdAt  DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+  @@index([employeeId])
+  @@index([expiryDate])
+  @@index([organizationId])
 }

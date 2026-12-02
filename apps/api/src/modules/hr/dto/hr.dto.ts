@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsISO8601,
@@ -48,6 +50,12 @@ export class CreateEmployeeDto {
 
   @IsOptional() @IsUUID()
   userId?: string;
+
+  @IsOptional() @IsUUID()
+  departmentId?: string;
+
+  @IsOptional() @IsUUID()
+  shiftId?: string;
 }
 
 export class UpdateEmployeeDto {
@@ -80,6 +88,12 @@ export class UpdateEmployeeDto {
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional() @IsUUID()
+  departmentId?: string;
+
+  @IsOptional() @IsUUID()
+  shiftId?: string;
 }
 
 export enum AttendanceStatusDto {
@@ -188,4 +202,20 @@ export class EndOfServiceDto {
 export class EndOfServicePreviewDto {
   @IsISO8601({ strict: true })
   terminationDate!: string;
+}
+
+export class ImportPunchesDto {
+  @IsArray() @ArrayMaxSize(5000)
+  rows!: Record<string, unknown>[];
+
+  @IsOptional() @IsString() @MaxLength(60)
+  deviceName?: string;
+}
+
+export class ProcessPunchesDto {
+  @IsISO8601({ strict: true })
+  from!: string;
+
+  @IsISO8601({ strict: true })
+  to!: string;
 }
