@@ -24,6 +24,40 @@ describe('StockService tenant-safe stock aggregates', () => {
     expectOrganizationScopedQuery(tx.$queryRaw.mock.calls[0][0]);
   });
 
+
+  it('does not lock or read a product outside the warehouse organization', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([]);
+    const tx = {
+      warehouse: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'warehouse-a',
+          isActive: true,
+          organizationId: 'tenant-a',
+          branchId: 'branch-a',
+        }),
+      },
+      $queryRaw: queryRaw,
+    };
+    const service = new StockService();
+
+    await expect(
+      service.apply(tx as any, {
+        type: 'PURCHASE',
+        direction: 'IN',
+        warehouseId: 'warehouse-a',
+        productId: 'product-from-other-tenant',
+        quantity: dec('1'),
+        movementDate: new Date('2026-12-02T00:00:00.000Z'),
+        source: 'TEST',
+      }),
+    ).rejects.toThrow('Product not found');
+
+    const query = queryRaw.mock.calls[0][0];
+    const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
+    expect(sql).toContain('COALESCE("organizationId", default_org_id())');
+    expect(query.values).toContain('tenant-a');
+  });
+
   it('limits weighted-average cost inputs to the owning product organization', async () => {
     const tx = makeTx();
     const service = new StockService();
