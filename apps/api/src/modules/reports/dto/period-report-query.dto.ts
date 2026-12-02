@@ -31,3 +31,16 @@ export class PaymentsReportQueryDto {
   @IsOptional() @IsUUID() representativeId?: string;
   @IsOptional() @IsUUID() createdById?: string;
 }
+
+export const SALES_DIMENSIONS = ['representative', 'creator', 'customer'] as const;
+export type SalesDimension = (typeof SALES_DIMENSIONS)[number];
+
+export class SalesByDimensionQueryDto {
+  @Matches(DATE) from!: string;
+  @Matches(DATE) to!: string;
+
+  @IsIn(SALES_DIMENSIONS as unknown as string[])
+  dimension!: SalesDimension;
+
+  @IsOptional() @IsUUID() warehouseId?: string;
+}

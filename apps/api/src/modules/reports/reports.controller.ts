@@ -8,7 +8,7 @@ import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { InventoryReportsService } from './inventory-reports.service';
 import { Lang } from './export-tables';
 import { renderPdf, renderXlsx } from './exporters';
-import { PaymentsReportQueryDto, PeriodReportQueryDto } from './dto/period-report-query.dto';
+import { PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
 import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
 import { REPORT_NAMES, ReportName, ReportTablesService } from './report-tables.service';
@@ -38,6 +38,12 @@ export class ReportsController {
   @RequirePermissions('reports:view')
   salesTrend(@Query() q: PeriodReportQueryDto) {
     return this.periods.salesTrend(q);
+  }
+
+  @Get('sales-by-dimension')
+  @RequirePermissions('reports:view')
+  salesByDimension(@Query() q: SalesByDimensionQueryDto) {
+    return this.periods.salesByDimension(q);
   }
 
   @Get('payments-trend')

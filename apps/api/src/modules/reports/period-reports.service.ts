@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
-import { PaymentsReportQueryDto, PeriodReportQueryDto } from './dto/period-report-query.dto';
+import { PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
 import { bucketOf } from './period-buckets';
 
 const MAX_RANGE_DAYS = 3660;
@@ -109,6 +109,75 @@ export class PeriodReportsService {
         cost: sumOf('cost'), profit: sumOf('profit'),
         marginPct: net.isZero() ? '0.00' : profit.div(net).times(100).toFixed(2),
       },
+      rows: out,
+    };
+  }
+
+  /**
+   * Sales, collections and profit per representative, invoice creator or customer. Each row
+   * carries the id the UI needs to drill down to the underlying invoices; rows without the
+   * dimension (e.g. a cash sale with no customer) are grouped under key null.
+   */
+  async salesByDimension(q: SalesByDimensionQueryDto) {
+    const { from, to } = range(q.from, q.to);
+    const field = q.dimension === 'representative' ? 'representativeId' : q.dimension === 'creator' ? 'createdById' : 'customerId';
+    const rows = await this.prisma.salesInvoice.groupBy({
+      by: [field, 'kind'],
+      where: {
+        status: 'POSTED',
+        invoiceDate: { gte: from, lte: to },
+        ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}),
+      },
+      _sum: { vatTotal: true, total: true, paidAmount: true, costTotal: true },
+      _count: { _all: true },
+    });
+
+    const ids = [...new Set(rows.map((r) => r[field]).filter((v): v is string => !!v))];
+    const names = new Map<string, { code: string; nameAr: string; nameEn: string | null }>();
+    if (ids.length) {
+      if (q.dimension === 'representative') {
+        for (const r of await this.prisma.representative.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, nameAr: true, nameEn: true } })) names.set(r.id, r);
+      } else if (q.dimension === 'customer') {
+        for (const r of await this.prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, nameAr: true, nameEn: true } })) names.set(r.id, r);
+      } else {
+        for (const r of await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } })) names.set(r.id, { code: '', nameAr: r.fullName, nameEn: r.fullName });
+      }
+    }
+
+    const acc = new Map<string, { id: string | null; invoices: number; returns: number; total: Decimal; vat: Decimal; paid: Decimal; cost: Decimal }>();
+    for (const r of rows) {
+      const id = (r[field] as string | null) ?? null;
+      const key = id ?? 'null';
+      const a = acc.get(key) ?? { id, invoices: 0, returns: 0, total: D0(), vat: D0(), paid: D0(), cost: D0() };
+      const sign = r.kind === 'RETURN' ? -1 : 1;
+      const v = (x: unknown) => dec(String(x ?? 0)).times(sign);
+      if (sign > 0) a.invoices += r._count._all; else a.returns += r._count._all;
+      a.total = a.total.plus(v(r._sum.total));
+      a.vat = a.vat.plus(v(r._sum.vatTotal));
+      a.paid = a.paid.plus(v(r._sum.paidAmount));
+      a.cost = a.cost.plus(v(r._sum.costTotal));
+      acc.set(key, a);
+    }
+
+    const out = [...acc.values()]
+      .map((a) => {
+        const net = a.total.minus(a.vat);
+        const profit = net.minus(a.cost);
+        const n = a.id ? names.get(a.id) : undefined;
+        return {
+          id: a.id, code: n?.code ?? '', nameAr: n?.nameAr ?? null, nameEn: n?.nameEn ?? null,
+          invoices: a.invoices, returns: a.returns,
+          netSales: money(net), vat: money(a.vat), total: money(a.total), paid: money(a.paid),
+          outstanding: money(a.total.minus(a.paid)), cost: money(a.cost), profit: money(profit),
+          marginPct: net.isZero() ? '0.00' : profit.div(net).times(100).toFixed(2),
+        };
+      })
+      .sort((x, y) => dec(y.netSales).comparedTo(dec(x.netSales)));
+
+    const tot = (k: 'netSales' | 'total' | 'paid' | 'outstanding' | 'cost' | 'profit') => money(out.reduce((s, r) => s.plus(r[k]), D0()));
+    return {
+      from: q.from, to: q.to, dimension: q.dimension,
+      summary: { rows: out.length, netSales: tot('netSales'), total: tot('total'), paid: tot('paid'), outstanding: tot('outstanding'), cost: tot('cost'), profit: tot('profit') },
       rows: out,
     };
   }
