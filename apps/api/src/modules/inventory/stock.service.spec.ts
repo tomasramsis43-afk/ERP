@@ -25,6 +25,27 @@ describe('StockService tenant-safe stock aggregates', () => {
   });
 
 
+
+  it('locks only products owned by the requested warehouse organizations', async () => {
+    const queryRaw = jest.fn()
+      .mockResolvedValueOnce([{ id: 'warehouse-a', organizationId: 'tenant-a' }])
+      .mockResolvedValue([]);
+    const tx = { $queryRaw: queryRaw, $executeRaw: jest.fn().mockResolvedValue(1) };
+    const service = new StockService();
+
+    await service.lockBalances(tx as any, [{ warehouseId: 'warehouse-a', productId: 'product-a' }]);
+
+    const productLockQuery = queryRaw.mock.calls
+      .map(([query]: any[]) => query)
+      .find((query: any) => String(query.sql ?? query.text ?? query.strings?.join('')).includes('FROM "Product" p'));
+    expect(productLockQuery).toBeDefined();
+    const sql = String(productLockQuery.sql ?? productLockQuery.text ?? productLockQuery.strings?.join(''));
+    expect(sql).toContain('FROM "Warehouse" w');
+    expect(sql).toContain('COALESCE(w."organizationId", default_org_id())');
+    expect(sql).toContain('COALESCE(p."organizationId", default_org_id())');
+    expect(productLockQuery.values).toContain('tenant-a');
+  });
+
   it('does not lock or read a product outside the warehouse organization', async () => {
     const queryRaw = jest.fn().mockResolvedValue([]);
     const tx = {
