@@ -42,6 +42,11 @@ export class DashboardService {
       ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${effectiveBranchId})`
       : Prisma.empty;
     const stockBranchJoin = stockBranch;
+    // The low-stock query is raw SQL too; enforce tenant ownership on the joined balances,
+    // not only on Product, so malformed cross-tenant references cannot affect the count.
+    const stockBalanceTenant = tenantId
+      ? Prisma.sql`AND b."organizationId" = ${tenantId}`
+      : Prisma.empty;
 
     const [salesToday, salesMonth, purchasesMonth, trendRows, prevTrendRows, topCustomers, topProducts, cash, receivable, payable, inventory, lowStock, cheques, salesYesterday, salesPrevMonth, purchasesPrevMonth, paymentMix, topReps] =
       await Promise.all([
@@ -85,7 +90,7 @@ export class DashboardService {
         this.prisma.$queryRaw<{ count: bigint }[]>`
           SELECT COUNT(*) AS count FROM (
             SELECT p."id" FROM "Product" p
-            LEFT JOIN "StockBalance" b ON b."productId" = p."id" ${stockBranchJoin}
+            LEFT JOIN "StockBalance" b ON b."productId" = p."id" ${stockBalanceTenant} ${stockBranchJoin}
             WHERE p."isActive" = true AND p."reorderLevel" > 0 ${productTenant}
             GROUP BY p."id", p."reorderLevel"
             HAVING COALESCE(SUM(b."quantity"), 0) < p."reorderLevel") t`,
