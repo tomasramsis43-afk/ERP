@@ -26,8 +26,9 @@ describe('LedgerReportsService tenant isolation', () => {
     await service.accountLedger('account-a', { page: 1, pageSize: 20 });
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    const query = queryRaw.mock.calls[0][0];
-    const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
+    const call = queryRaw.mock.calls[0];
+    const query = { sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) };
+    const sql = query.sql;
     expect(sql).toContain('l."organizationId"');
     expect(sql).toContain('e."organizationId"');
     expect(sql).toContain('e."branchId"');
