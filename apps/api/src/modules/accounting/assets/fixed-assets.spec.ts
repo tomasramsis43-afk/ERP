@@ -76,7 +76,7 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
     const posting = { post: jest.fn(async () => { events.push('post-disposal'); return { entry: { id: 'j1' } }; }) } as any;
     const svc = new FixedAssetsService(prisma, posting, {} as any, { record: jest.fn() } as any);
 
-    await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', proceeds: '0.00', gainAccountId: 'gain-account', lossAccountId: 'loss-account' } as any, 'user1');
+    await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', idempotencyKey: 'scrap-request-001', proceeds: '0.00', gainAccountId: 'gain-account', lossAccountId: 'loss-account' } as any, 'user1');
     expect(events).toEqual(['read-asset', 'lock-asset', 'read-asset', 'read-depreciation', 'post-disposal', 'dispose-asset']);
   });
 });
@@ -112,6 +112,7 @@ describe('FixedAssetsService.dispose accounting', () => {
     const dto: any = {
       disposalDate: '2026-06-30',
       disposalType,
+      idempotencyKey: 'disposal-request-001',
       proceeds,
       gainAccountId: 'gain-account',
       lossAccountId: 'loss-account',
@@ -178,6 +179,7 @@ describe('FixedAssetsService.dispose accounting', () => {
     const result = await svc.dispose('asset-1', {
       disposalDate: '2026-06-30',
       disposalType: 'SCRAP',
+      idempotencyKey: 'disposal-request-002',
       proceeds: '0.00',
       lossAccountId: 'loss-account',
     } as any, 'user-1');
