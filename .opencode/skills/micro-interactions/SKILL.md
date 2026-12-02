@@ -1,6 +1,6 @@
 ---
 name: micro-interactions
-description: Motion, feedback and transition design for Mizan ERP. Use when adding hover/press feedback, page transitions, toasts, drawer/dialog animation, or respecting reduced-motion preferences.
+description: Motion, feedback and transition design for ERP project. Use when adding hover/press feedback, page transitions, toasts, drawer/dialog animation, or respecting reduced-motion preferences.
 ---
 
 # Micro-interactions & Motion
@@ -68,7 +68,7 @@ Activate when:
 - [ ] Feedback on every interactive element.
 - [ ] No motion on critical numbers.
 
-## Mizan examples
+## ERP examples
 
 - Sidebar group expand: height-free fade/slide of items.
 - Save invoice: button loading → success toast → row highlight.

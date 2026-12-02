@@ -1,6 +1,6 @@
 ---
 name: frontend-design-implementation
-description: Turn design decisions into production React/CSS in Mizan ERP without breaking behavior. Use when writing components, pages, or styles in apps/web, wiring props, or migrating markup to the design system.
+description: Turn design decisions into production React/CSS in ERP project without breaking behavior. Use when writing components, pages, or styles in apps/web, wiring props, or migrating markup to the design system.
 ---
 
 # Frontend Design Implementation
@@ -69,7 +69,7 @@ Activate when:
 - [ ] RTL/LTR + light/dark verified.
 - [ ] No secrets or debug logs committed.
 
-## Mizan examples
+## ERP examples
 
 - Adding `Switch` to a settings page while keeping the form submit contract.
 - Migrating a hand-written toolbar to `FilterBar` without changing query params.
