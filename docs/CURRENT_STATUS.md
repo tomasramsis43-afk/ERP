@@ -258,3 +258,8 @@ Employee advance creation now takes the same organization+period advisory lock a
 ## Opening-balance retry protection — 2026-12-02
 
 Opening-balance posting now requires a client idempotency key (the web form already supplies one). If concurrent retries race on the journal's unique idempotency constraint, the losing request reloads and returns the committed journal with its lines instead of failing or creating duplicate balances. Audit logging remains creation-only. Pending CI verification.
+
+
+## Chart-of-accounts posting/edit serialization — 2026-12-02
+
+A race was found between editing an account's opening balance and a journal posting: the old update path counted journal lines outside a transaction, then changed the opening amount, allowing a posting to arrive between those operations. Account updates now lock and re-read the account before checking existing journal lines and writing changes. Journal posting locks all referenced account rows in deterministic order, re-reads active/postable state, and rejects lines spanning different organizations before fiscal-period validation. Tests cover the lock order, opening-balance validation, and cross-organization account rejection. Pending CI verification.
