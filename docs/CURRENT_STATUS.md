@@ -58,3 +58,21 @@ Additional verification still required before any production release:
 - [Server deployment guide](SERVER_DEPLOYMENT_GUIDE.md)
 - [Mobile release guide](MOBILE_RELEASE_GUIDE.md)
 - [Operations runbook](operations/runbook.md)
+
+## Latest maintenance validation — 2026-12-02
+
+The maintenance branch has since received additional focused fixes and tests. GitHub Actions CI run **527** completed successfully on commit `60eb31228b1fde92785c8d5866633d9bea81c504`. Both jobs passed:
+
+- **verify:** install, shared builds, Prisma generation/schema seed, typecheck, workspace lint scripts, web/API consistency checks, automated tests, API smoke tests, backup/restore, and baseline migration generation.
+- **docker:** API and web image builds.
+
+Focused changes included in this validated head:
+
+- Inventory low-stock and overstock report balance aggregation is constrained to the active branch and still honors an explicitly selected warehouse.
+- Sales and purchase invoice-line branch scoping now follows the owning invoice, preventing a mismatched legacy warehouse reference from widening branch access.
+- Profitability reports retain cash walk-in sales and sales without an assigned region in their totals rather than silently omitting them.
+- VAT declaration printing uses the VAT report data, and report exports respect the selected Arabic/English language.
+- Report-page TypeScript interfaces were moved into a dedicated `types.ts` module.
+- Focused regression tests cover inventory branch filtering, invoice-line branch ownership, stock balance/layer ownership, and cash/unassigned profitability totals.
+
+These checks validate the CI pipeline and the included automated coverage; they do not replace full production-like integration testing or manual review of every business workflow. The pull request remains open and unmerged. No production deployment or database migration was performed.
