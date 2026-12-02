@@ -109,6 +109,75 @@ export class JournalService {
       include: { lines: true, reversal: true },
     });
     if (!original) throw new NotFoundException('Journal entry not found');
+
+    // Reversing a disposal must restore the asset state in the same transaction
+    // as the reversing journal; otherwise the register and general ledger diverge.
+    if (original.source === 'FIXED_ASSET_DISPOSAL' && original.sourceId) {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const journalLock = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "JournalEntry"
+          WHERE "id" = ${id} AND "organizationId" = ${original.organizationId}
+          FOR UPDATE`;
+        if (!journalLock.length) throw new NotFoundException('Journal entry not found');
+        const entry = await tx.journalEntry.findUnique({ where: { id }, include: { lines: true, reversal: true } });
+        if (!entry) throw new NotFoundException('Journal entry not found');
+        if (entry.reversal) return { entry: entry.reversal, created: false };
+        if (entry.status !== 'POSTED') throw new BadRequestException('Only posted entries can be reversed');
+
+        const initialAsset = await tx.fixedAsset.findUnique({ where: { disposalEntryId: entry.id } });
+        if (!initialAsset) throw new ConflictException('Disposed asset linked to this journal was not found');
+        const assetLock = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FixedAsset"
+          WHERE "id" = ${initialAsset.id} AND "organizationId" = ${initialAsset.organizationId}
+          FOR UPDATE`;
+        if (!assetLock.length) throw new NotFoundException('Fixed asset not found');
+        const asset = await tx.fixedAsset.findUnique({ where: { id: initialAsset.id } });
+        if (!asset || asset.status !== 'DISPOSED' || asset.disposalEntryId !== entry.id) {
+          throw new ConflictException('Asset disposal state no longer matches the journal entry');
+        }
+
+        const posted = await this.posting.post({
+          entryDate: dto.entryDate ? toDate(dto.entryDate) : entry.entryDate,
+          description: `Reversal of #${entry.number}: ${dto.reason}`,
+          source: 'REVERSAL',
+          sourceId: entry.id,
+          idempotencyKey: `reversal:${entry.id}`,
+          reversesId: entry.id,
+          createdById: actorId,
+          lines: reverseLines(entry.lines.map((line) => ({
+            accountId: line.accountId,
+            debit: line.debit.toString(),
+            credit: line.credit.toString(),
+            description: line.description ?? undefined,
+            partyType: (line.partyType as 'CUSTOMER' | 'SUPPLIER' | null) ?? undefined,
+            partyId: line.partyId ?? undefined,
+          }))),
+        }, tx);
+
+        await tx.fixedAsset.update({
+          where: { id: asset.id },
+          data: {
+            status: 'ACTIVE',
+            disposalDate: null,
+            disposalType: null,
+            disposalProceeds: '0',
+            disposalEntryId: null,
+          },
+        });
+        return { entry: posted.entry, created: posted.created };
+      });
+
+      if (result.created) {
+        await this.audit.record({
+          userId: actorId,
+          action: 'REVERSE',
+          entity: 'JournalEntry',
+          entityId: original.id,
+          newData: { reversalId: result.entry.id, assetReopened: true },
+          reason: dto.reason,
+        });
+      }
+      return result.entry;
+    }
+
     if (original.status !== 'POSTED') throw new BadRequestException('Only posted entries can be reversed');
     if (original.reversal) throw new ConflictException('Entry has already been reversed');
 
