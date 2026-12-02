@@ -330,7 +330,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="content">{children}</main>
       </div>
 
-      <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} canSearchEmployees={!!me && can(me, 'hr:view')} />
     </div>
   );
 }
@@ -357,7 +357,7 @@ interface SearchRow {
   nameEn?: string | null;
 }
 
-function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+function QuickSearch({ open, onClose, canSearchEmployees }: { open: boolean; onClose: () => void; canSearchEmployees: boolean }) {
   const { tr, lang } = useApp();
   const [q, setQ] = useState('');
   const debounced = useDebounced(q, 300);
@@ -365,8 +365,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
   const customers = useApi<{ items: SearchRow[] }>(open && debounced ? `customers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const products = useApi<{ items: SearchRow[] }>(open && debounced ? `products?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
   const suppliers = useApi<{ items: SearchRow[] }>(open && debounced ? `suppliers?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
-  const me = useMe();
-  const employees = useApi<{ items: SearchRow[] }>(open && debounced && can(me, 'hr:view') ? `hr/employees?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
+  const employees = useApi<{ items: SearchRow[] }>(open && debounced && canSearchEmployees ? `hr/employees?q=${encodeURIComponent(debounced)}&pageSize=5` : null);
 
   useEffect(() => {
     if (open) {
@@ -388,7 +387,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
     { title: tr('العملاء', 'Customers'), rows: customers.data?.items ?? [], href: (r) => `/customers?id=${r.id}` },
     { title: tr('الموردون', 'Suppliers'), rows: suppliers.data?.items ?? [], href: (r) => `/suppliers?id=${r.id}` },
     { title: tr('الأصناف', 'Products'), rows: products.data?.items ?? [], href: (r) => `/products?id=${r.id}` },
-    ...(me && can(me, 'hr:view') ? [{ title: tr('الموظفون', 'Employees'), rows: employees.data?.items ?? [], href: (r: SearchRow) => `/hr/employees?q=${encodeURIComponent(r.code || r.nameAr)}` }] : []),
+    ...(canSearchEmployees ? [{ title: tr('الموظفون', 'Employees'), rows: employees.data?.items ?? [], href: (r: SearchRow) => `/hr/employees?q=${encodeURIComponent(r.code || r.nameAr)}` }] : []),
   ];
   const searching = customers.loading || products.loading || suppliers.loading || employees.loading;
   const none = groups.every((g) => g.rows.length === 0);
