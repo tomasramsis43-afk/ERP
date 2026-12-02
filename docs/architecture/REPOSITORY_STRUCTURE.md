@@ -53,6 +53,20 @@ This document is the map for navigating the monorepo. It describes the current l
 - Build shared packages before API consumers when a local workflow requires compiled package output.
 - Do not duplicate accounting-engine logic in the API, web, or mobile applications.
 
+## Large-file refactoring candidates
+
+The following files are large in the inspected snapshot. This is a maintainability observation, not a claim that the files are defective. Split them only in focused changes with call-site review and regression tests.
+
+| File | Approx. lines | Safe direction |
+|---|---:|---|
+| `apps/web/app/(app)/reports/page.tsx` | 1,044 | Split report-family views and local helpers into feature components while keeping route and query behavior unchanged |
+| `apps/web/app/(app)/treasury/page.tsx` | 1,099 | Extract existing accounts, vouchers, cheques, and reconciliation tabs into focused files |
+| `apps/web/app/(app)/admin/page.tsx` | 1,016 | Extract company, users, roles, settings, periods, and audit tabs |
+| `apps/web/components/InvoicePage.tsx` | 1,095 | High-risk financial UI; extract presentational pieces first and preserve totals, posting, and cancellation contracts |
+| `apps/web/components/HrExtras.tsx` | 821 | Separate department, shifts, attendance, leave, vacancies, reviews, promotions, documents, and payslip screens |
+
+Do not split these files as one bulk refactor. For each candidate, extract one cohesive feature, run its tests and web typecheck/build, then continue. Financial invoice code requires regression coverage for totals, taxes, posting, reversal, and print output before and after the refactor.
+
 ## Naming and placement conventions
 
 - Follow the existing domain folder before creating a new top-level module.
