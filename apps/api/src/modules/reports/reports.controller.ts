@@ -8,6 +8,8 @@ import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { InventoryReportsService } from './inventory-reports.service';
 import { Lang } from './export-tables';
 import { renderPdf, renderXlsx } from './exporters';
+import { PaymentsReportQueryDto, PeriodReportQueryDto } from './dto/period-report-query.dto';
+import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
 import { REPORT_NAMES, ReportName, ReportTablesService } from './report-tables.service';
 import { StatementsService } from './statements.service';
@@ -29,7 +31,20 @@ export class ReportsController {
     private readonly profitability: ProfitabilityService,
     private readonly inventoryReports: InventoryReportsService,
     private readonly trade: TradeReportsService,
+    private readonly periods: PeriodReportsService,
   ) {}
+
+  @Get('sales-trend')
+  @RequirePermissions('reports:view')
+  salesTrend(@Query() q: PeriodReportQueryDto) {
+    return this.periods.salesTrend(q);
+  }
+
+  @Get('payments-trend')
+  @RequirePermissions('reports:view')
+  paymentsTrend(@Query() q: PaymentsReportQueryDto) {
+    return this.periods.paymentsTrend(q);
+  }
 
   @Get('dashboard')
   @RequirePermissions('reports:view')
