@@ -101,6 +101,11 @@ export class InventoryReportsService {
    * against the higher of the two thresholds.
    */
   async lowStock(warehouseId?: string) {
+    const branchId = this.prisma.branchId();
+    const balanceWhere = {
+      ...(warehouseId ? { warehouseId } : {}),
+      ...(branchId ? { warehouse: { branchId } } : {}),
+    };
     const products = await this.prisma.product.findMany({
       where: { isActive: true, OR: [{ reorderLevel: { gt: 0 } }, { minLevel: { gt: 0 } }] },
       select: {
@@ -110,7 +115,7 @@ export class InventoryReportsService {
         nameEn: true,
         reorderLevel: true,
         minLevel: true,
-        balances: { where: warehouseId ? { warehouseId } : {}, select: { quantity: true } },
+        balances: { where: balanceWhere, select: { quantity: true } },
       },
     });
     return products
