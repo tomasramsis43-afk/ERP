@@ -198,6 +198,17 @@ export class FixedAssetsService {
         proceedsAccountId = financialAccount.glAccountId;
       }
 
+      const [gainAccount, lossAccount] = await Promise.all([
+        tx.account.findUnique({ where: { id: dto.gainAccountId }, select: { type: true, isActive: true, isPostable: true } }),
+        tx.account.findUnique({ where: { id: dto.lossAccountId }, select: { type: true, isActive: true, isPostable: true } }),
+      ]);
+      if (!gainAccount?.isActive || !gainAccount.isPostable || gainAccount.type !== 'REVENUE') {
+        throw new BadRequestException('Gain account must be an active, postable revenue account');
+      }
+      if (!lossAccount?.isActive || !lossAccount.isPostable || lossAccount.type !== 'EXPENSE') {
+        throw new BadRequestException('Loss account must be an active, postable expense account');
+      }
+
       const cost = dec(asset.cost.toString());
       const accumulated = dec(asset.accumulatedDepreciation.toString());
       if (accumulated.lt(0) || accumulated.gt(cost)) throw new BadRequestException('Asset accumulated depreciation is outside its valid range');
@@ -206,9 +217,9 @@ export class FixedAssetsService {
       const lines: Array<{ accountId: string; debit: Decimal; credit: Decimal }> = [];
       if (accumulated.gt(0)) lines.push({ accountId: asset.accumulatedDepreciationAccountId, debit: accumulated, credit: new Decimal(0) });
       if (proceeds.gt(0)) lines.push({ accountId: proceedsAccountId!, debit: proceeds, credit: new Decimal(0) });
-      if (difference.lt(0)) lines.push({ accountId: dto.gainLossAccountId, debit: difference.abs(), credit: new Decimal(0) });
+      if (difference.lt(0)) lines.push({ accountId: dto.lossAccountId, debit: difference.abs(), credit: new Decimal(0) });
       lines.push({ accountId: asset.assetAccountId, debit: new Decimal(0), credit: cost });
-      if (difference.gt(0)) lines.push({ accountId: dto.gainLossAccountId, debit: new Decimal(0), credit: difference });
+      if (difference.gt(0)) lines.push({ accountId: dto.gainAccountId, debit: new Decimal(0), credit: difference });
 
       const { entry } = await this.posting.post({
         entryDate: disposalDate,
