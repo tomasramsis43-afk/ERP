@@ -163,3 +163,8 @@ The stock-count regression suite also verifies that editing an existing count lo
 The next transaction review found that purchase-invoice cancellation and voucher cancellation both checked POSTED status before performing reversals, but neither serialized competing cancellation requests. Two requests could therefore both begin reversal work from the same pre-cancellation state.
 
 Both paths now lock the tenant-visible document row and re-read its status before stock/journal reversal. A second request that waits for the first transaction now sees CANCELLED and exits without repeating the reversal. Added regression tests for both cancellation paths, asserting the row lock occurs before the refreshed status read and no reversal starts for an already-cancelled document. CI has not run on these changes.
+
+
+## Idempotency retry branch-isolation guards — 2026-12-02
+
+A follow-up security review found that purchase-invoice and voucher idempotency-race recovery paths could return the winning record immediately after a unique-key conflict without repeating the explicit branch authorization check used by the normal creation path. Both retry paths now enforce the caller's branch scope before returning the existing record. Regression tests cover cross-branch collisions for purchase invoices and vouchers.
