@@ -94,7 +94,7 @@ For focused changes, run the smallest relevant workspace checks first, then the 
 - `README.md` — repository overview and developer setup.
 - `docs/CURRENT_STATUS.md` — single maintained project status and verified checks.
 - `docs/KNOWN_LIMITATIONS.md` — current known limitations.
-- `docs/architecture/` — architecture decisions.
+- `docs/architecture/` — architecture decisions and [repository structure](docs/architecture/REPOSITORY_STRUCTURE.md).
 - `docs/accounting/` — accounting rules.
 - `docs/operations/` — operational runbooks and deployment procedures.
 - `docs/design/` — design-system references and review checklist.
