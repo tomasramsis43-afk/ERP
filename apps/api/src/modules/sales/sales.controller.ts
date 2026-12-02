@@ -45,6 +45,20 @@ export class SalesController {
     return this.orders.cancel(id, dto.reason, user);
   }
 
+  /** On-hand quantity (base units) per product in one warehouse, for the invoice form. */
+  @Get('stock-availability')
+  @RequirePermissions('sales:create')
+  stockAvailability(@Query('warehouseId', ParseUUIDPipe) warehouseId: string, @CurrentUser() user: AuthUser) {
+    return this.sales.stockAvailability(warehouseId, user);
+  }
+
+  /** Current receivable and credit limit of a customer, for the invoice form. */
+  @Get('customer-position/:customerId')
+  @RequirePermissions('sales:create')
+  customerPosition(@Param('customerId', ParseUUIDPipe) customerId: string) {
+    return this.sales.customerPosition(customerId);
+  }
+
   @Get('invoices')
   @RequirePermissions('sales:view')
   list(

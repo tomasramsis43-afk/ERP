@@ -1000,6 +1000,8 @@ model SalesInvoice {
   discountTotal     Decimal         @default(0) @db.Decimal(18, 2)
   vatTotal          Decimal         @default(0) @db.Decimal(18, 2)
   total             Decimal         @db.Decimal(18, 2)
+  /// Collected when the invoice was posted (all of it for CASH; the up-front part for CREDIT).
+  paidAmount        Decimal         @default(0) @db.Decimal(18, 2)
   costTotal         Decimal         @default(0) @db.Decimal(18, 2)
   originalInvoiceId String?
   condition         ReturnCondition @default(GOOD)
