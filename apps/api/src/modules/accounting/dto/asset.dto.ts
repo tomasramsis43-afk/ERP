@@ -1,4 +1,4 @@
-import { IsISO8601, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { IsEnum, IsISO8601, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength } from 'class-validator';
 
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 
@@ -50,7 +50,27 @@ export class DepreciateAssetDto {
   period!: string;
 }
 
+export enum AssetDisposalTypeDto {
+  SALE = 'SALE',
+  SCRAP = 'SCRAP',
+}
+
 export class DisposeAssetDto {
   @IsISO8601({ strict: true })
   disposalDate!: string;
+
+  @IsEnum(AssetDisposalTypeDto)
+  disposalType!: AssetDisposalTypeDto;
+
+  /** Sale proceeds; must be zero for SCRAP. */
+  @Matches(MONEY)
+  proceeds!: string;
+
+  /** Cashbox/bank receiving sale proceeds; required for SALE and forbidden for SCRAP. */
+  @IsOptional() @IsUUID()
+  financialAccountId?: string;
+
+  /** Postable gain/loss account selected from the chart of accounts. */
+  @IsUUID()
+  gainLossAccountId!: string;
 }
