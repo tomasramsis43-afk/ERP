@@ -9,7 +9,7 @@ describe('AdminService fiscal-period concurrency', () => {
         count: jest.fn(async () => { events.push('overlap-check'); return 0; }),
         create: jest.fn(async ({ data }: any) => { events.push('create'); return { id: 'p1', ...data }; }),
         findUnique: jest.fn(async () => { events.push('read-period'); return { id: 'p1', organizationId: 'org1', status: 'OPEN' }; }),
-        updateMany: jest.fn(async () => { events.push('close-period'); return { count: 1 }; }),
+        updateMany: jest.fn(async ({ data }: any) => { events.push(data.status === 'OPEN' ? 'reopen-period' : 'close-period'); return { count: 1 }; }),
         findUniqueOrThrow: jest.fn(async () => ({ id: 'p1', status: 'CLOSED' })),
       },
       journalEntry: {
