@@ -74,6 +74,9 @@ export class JournalService {
         await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
       }
 
+      // Keep the same lock order as automatic posting and year-end close: period first, then accounts.
+      await this.posting.assertPeriodOpen(tx, entry.entryDate);
+
       // Draft posting must share the same account locks as automatic posting;
       // otherwise an account could be deactivated while this draft is being approved.
       const accountIds = [...new Set(entry.lines.map((line) => line.accountId))];
@@ -101,7 +104,6 @@ export class JournalService {
         throw e;
       }
 
-      await this.posting.assertPeriodOpen(tx, entry.entryDate);
       return tx.journalEntry.update({
         where: { id },
         data: { status: 'POSTED', postedById: actorId, postedAt: new Date() },
