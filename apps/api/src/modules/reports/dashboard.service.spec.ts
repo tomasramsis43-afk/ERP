@@ -5,6 +5,7 @@ describe('DashboardService branch filters', () => {
   it('rejects a branch-scoped user requesting another branch before querying dashboard data', async () => {
     const prisma = {
       branchId: jest.fn().mockReturnValue('assigned-branch'),
+      tenantId: jest.fn().mockResolvedValue('organization-1'),
     } as any;
     const service = new DashboardService(prisma);
 
