@@ -13,7 +13,7 @@ describe('AdminService fiscal-period concurrency', () => {
         findUniqueOrThrow: jest.fn(async () => ({ id: 'p1', status: 'CLOSED' })),
       },
       journalEntry: {
-        count: jest.fn(async () => { events.push('draft-check'); return 0; }),
+        count: jest.fn(async ({ where }: any) => { events.push(where?.source ? 'year-end-check' : 'draft-check'); return 0; }),
       },
     };
     const prisma = {
