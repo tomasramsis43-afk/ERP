@@ -57,24 +57,32 @@ export class JournalService {
   }
 
   async postDraft(id: string, actorId: string) {
-    const entry = await this.prisma.journalEntry.findUnique({ where: { id }, include: { lines: true } });
-    if (!entry) throw new NotFoundException('Journal entry not found');
-    if (entry.status !== 'DRAFT') throw new ConflictException('Only draft entries can be posted');
-    if (entry.createdById && entry.createdById === actorId) {
-      await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
-    }
-
-    // Re-run the shared validation on stored lines before the entry becomes immutable.
-    try {
-      validateJournal(
-        entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit.toString(), credit: l.credit.toString() })),
-      );
-    } catch (e) {
-      if (e instanceof UnbalancedEntryError || e instanceof InvalidLineError) throw new BadRequestException(e.message);
-      throw e;
-    }
+    const initial = await this.prisma.journalEntry.findUnique({ where: { id }, include: { lines: true } });
+    if (!initial) throw new NotFoundException('Journal entry not found');
 
     const posted = await this.prisma.$transaction(async (tx) => {
+      // Serialize competing approvers and re-read the draft after acquiring its row lock.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "JournalEntry"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Journal entry not found');
+      const entry = await tx.journalEntry.findUnique({ where: { id }, include: { lines: true } });
+      if (!entry) throw new NotFoundException('Journal entry not found');
+      if (entry.status !== 'DRAFT') throw new ConflictException('Only draft entries can be posted');
+
+      if (entry.createdById && entry.createdById === actorId) {
+        await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
+      }
+
+      try {
+        validateJournal(
+          entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit.toString(), credit: l.credit.toString() })),
+        );
+      } catch (e) {
+        if (e instanceof UnbalancedEntryError || e instanceof InvalidLineError) throw new BadRequestException(e.message);
+        throw e;
+      }
+
       await this.posting.assertPeriodOpen(tx, entry.entryDate);
       return tx.journalEntry.update({
         where: { id },
@@ -92,6 +100,7 @@ export class JournalService {
     });
     return posted;
   }
+
 
   /** Corrections never edit a posted entry: they add an equal and opposite one, linked and audited. */
   async reverse(id: string, dto: ReverseJournalDto, actorId: string) {
