@@ -71,10 +71,10 @@ export class DisposeAssetDto {
   financialAccountId?: string;
 
   /** Revenue account used only when disposal proceeds exceed carrying amount. */
-  @IsUUID()
-  gainAccountId!: string;
+  @IsOptional() @IsUUID()
+  gainAccountId?: string;
 
   /** Expense account used when carrying amount exceeds proceeds, including scrapping. */
-  @IsUUID()
-  lossAccountId!: string;
+  @IsOptional() @IsUUID()
+  lossAccountId?: string;
 }
