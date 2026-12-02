@@ -54,6 +54,7 @@ export class StockCountsService {
           createdById: actorId,
           lines: { create: productIds.map((productId) => ({ productId, systemQty: bal.get(productId) ?? '0' })) },
         },
+        include: { lines: true },
       });
     });
     await this.audit.record({ userId: actorId, action: 'CREATE_STOCK_COUNT', entity: 'StockCount', entityId: created.id, newData: { number: created.number, lines: created.lines?.length ?? 0 } });
