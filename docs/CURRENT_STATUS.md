@@ -253,3 +253,8 @@ Recurring journal execution is now serialized per template with a row lock and a
 ## Employee advance/payroll coordination — 2026-12-02
 
 Employee advance creation now takes the same organization+period advisory lock as payroll, then checks whether payroll for the advance's voucher date month already exists. A backdated advance is rejected after that month's payroll snapshot has been generated; an advance created first is visible to the subsequently serialized payroll run. The voucher and advance are not created when the month is already processed. Focused tests cover lock ordering and rejection. Pending CI verification.
+
+
+## Opening-balance retry protection — 2026-12-02
+
+Opening-balance posting now requires a client idempotency key (the web form already supplies one). If concurrent retries race on the journal's unique idempotency constraint, the losing request reloads and returns the committed journal with its lines instead of failing or creating duplicate balances. Audit logging remains creation-only. Pending CI verification.
