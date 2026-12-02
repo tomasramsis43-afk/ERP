@@ -100,7 +100,7 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
       $queryRaw: jest.fn(async () => { events.push('lock-asset'); return [{ id: 'a1' }]; }),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
-    const posting = { post: jest.fn(async () => { events.push('post-disposal'); return { entry: { id: 'j1' } }; }) } as any;
+    const posting = { post: jest.fn(async () => { events.push('post-disposal'); return { entry: { id: 'j1' }, created: true }; }) } as any;
     const svc = new FixedAssetsService(prisma, posting, {} as any, { record: jest.fn() } as any);
 
     await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', idempotencyKey: 'scrap-request-001', proceeds: '0.00', gainAccountId: 'gain-account', lossAccountId: 'loss-account' } as any, 'user1');
