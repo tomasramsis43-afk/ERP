@@ -48,3 +48,65 @@ describe('JournalService.postDraft concurrency', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 });
+
+
+describe('JournalService.reverse fixed-asset disposal', () => {
+  it('reverses the disposal journal and reopens the asset atomically', async () => {
+    const events: string[] = [];
+    const entry = {
+      id: 'disposal-journal',
+      number: 77,
+      organizationId: 'org-1',
+      source: 'FIXED_ASSET_DISPOSAL',
+      sourceId: 'asset-1',
+      status: 'POSTED',
+      entryDate: new Date('2026-06-30T00:00:00.000Z'),
+      reversal: null,
+      lines: [
+        { accountId: 'accum', debit: { toString: () => '300.00' }, credit: { toString: () => '0.00' }, description: null, partyType: null, partyId: null },
+        { accountId: 'asset', debit: { toString: () => '0.00' }, credit: { toString: () => '1200.00' }, description: null, partyType: null, partyId: null },
+        { accountId: 'loss', debit: { toString: () => '900.00' }, credit: { toString: () => '0.00' }, description: null, partyType: null, partyId: null },
+      ],
+    };
+    const asset = { id: 'asset-1', organizationId: 'org-1', status: 'DISPOSED', disposalEntryId: entry.id };
+    const tx = {
+      $queryRaw: jest.fn(async () => { events.push('lock-row'); return [{ id: 'locked' }]; }),
+      journalEntry: { findUnique: jest.fn(async () => { events.push('read-journal'); return entry; }) },
+      fixedAsset: {
+        findUnique: jest.fn(async ({ where }: any) => {
+          events.push(where.disposalEntryId ? 'find-asset-by-journal' : 'read-asset');
+          return asset;
+        }),
+        update: jest.fn(async ({ data }: any) => { events.push('reopen-asset'); return { ...asset, ...data }; }),
+      },
+    };
+    const prisma = {
+      journalEntry: { findUnique: jest.fn().mockResolvedValue(entry) },
+      $transaction: jest.fn(async (cb: any) => cb(tx)),
+    } as any;
+    const posting = { post: jest.fn(async () => { events.push('post-reversal'); return { entry: { id: 'reversal-1' }, created: true }; }) } as any;
+    const audit = { record: jest.fn().mockResolvedValue(undefined) } as any;
+    const policy = { journalThreshold: jest.fn().mockResolvedValue('1000000') } as any;
+    const service = new JournalService(prisma, posting, audit, policy);
+
+    const result = await service.reverse(entry.id, { reason: 'asset disposal correction' } as any, 'approver-1');
+    expect(result.id).toBe('reversal-1');
+    expect(events).toEqual([
+      'lock-row', 'read-journal', 'find-asset-by-journal', 'lock-row', 'read-asset', 'post-reversal', 'reopen-asset',
+    ]);
+    expect(tx.fixedAsset.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'asset-1' },
+      data: expect.objectContaining({ status: 'ACTIVE', disposalDate: null, disposalEntryId: null }),
+    }));
+    expect(posting.post).toHaveBeenCalledWith(expect.objectContaining({
+      reversesId: entry.id,
+      idempotencyKey: `reversal:${entry.id}`,
+    }), tx);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'REVERSE',
+      entity: 'JournalEntry',
+      entityId: entry.id,
+      newData: expect.objectContaining({ assetReopened: true }),
+    }));
+  });
+});
