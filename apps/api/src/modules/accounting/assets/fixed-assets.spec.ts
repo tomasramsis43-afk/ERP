@@ -77,3 +77,74 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
     expect(events).toEqual(['read-asset', 'lock-asset', 'read-asset', 'dispose-asset']);
   });
 });
+
+
+describe('FixedAssetsService.dispose accounting', () => {
+  const makeService = (proceeds: string, disposalType: 'SALE' | 'SCRAP') => {
+    const asset = {
+      id: 'asset-1',
+      code: 'FA-001',
+      organizationId: 'org-1',
+      status: 'ACTIVE',
+      purchaseDate: new Date('2025-01-01T00:00:00.000Z'),
+      cost: { toString: () => '1200.00' },
+      accumulatedDepreciation: { toString: () => '300.00' },
+      assetAccountId: 'asset-account',
+      accumulatedDepreciationAccountId: 'accum-account',
+    };
+    const tx = {
+      fixedAsset: {
+        findUnique: jest.fn().mockResolvedValue(asset),
+        update: jest.fn().mockImplementation(({ data }: any) => Promise.resolve({ ...asset, ...data })),
+      },
+      assetDepreciation: { findFirst: jest.fn().mockResolvedValue(null) },
+      financialAccount: { findUnique: jest.fn().mockResolvedValue({ glAccountId: 'bank-account', isActive: true }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: asset.id }]),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn().mockResolvedValue({ entry: { id: 'disposal-journal' }, created: true }) } as any;
+    const audit = { record: jest.fn().mockResolvedValue(undefined) } as any;
+    const svc = new FixedAssetsService(prisma, posting, {} as any, audit);
+    const dto: any = {
+      disposalDate: '2026-06-30',
+      disposalType,
+      proceeds,
+      gainLossAccountId: 'gain-loss-account',
+      ...(disposalType === 'SALE' ? { financialAccountId: 'financial-account' } : {}),
+    };
+    return { svc, tx, posting, audit, dto };
+  };
+
+  it('posts a sale with cash received and a gain over carrying amount', async () => {
+    const { svc, posting, dto } = makeService('1000.00', 'SALE');
+    const result = await svc.dispose('asset-1', dto, 'user-1');
+    expect(posting.post).toHaveBeenCalledTimes(1);
+    const input = posting.post.mock.calls[0][0];
+    expect(input.source).toBe('FIXED_ASSET_DISPOSAL');
+    expect(input.lines.map((line: any) => [line.accountId, line.debit.toFixed(2), line.credit.toFixed(2)])).toEqual([
+      ['accum-account', '300.00', '0.00'],
+      ['bank-account', '1000.00', '0.00'],
+      ['asset-account', '0.00', '1200.00'],
+      ['gain-loss-account', '0.00', '100.00'],
+    ]);
+    expect(result.status).toBe('DISPOSED');
+    expect(result.disposalEntryId).toBe('disposal-journal');
+  });
+
+  it('posts a scrap as a loss equal to the remaining carrying amount', async () => {
+    const { svc, posting, dto } = makeService('0.00', 'SCRAP');
+    await svc.dispose('asset-1', dto, 'user-1');
+    const input = posting.post.mock.calls[0][0];
+    expect(input.lines.map((line: any) => [line.accountId, line.debit.toFixed(2), line.credit.toFixed(2)])).toEqual([
+      ['accum-account', '300.00', '0.00'],
+      ['gain-loss-account', '900.00', '0.00'],
+      ['asset-account', '0.00', '1200.00'],
+    ]);
+  });
+
+  it('rejects a sale without a receiving cash/bank account before opening a transaction', async () => {
+    const { svc, dto } = makeService('1000.00', 'SALE');
+    delete dto.financialAccountId;
+    await expect(svc.dispose('asset-1', dto, 'user-1')).rejects.toThrow('A sale requires positive proceeds and a receiving cash/bank account');
+  });
+});
