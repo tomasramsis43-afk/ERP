@@ -247,3 +247,8 @@ A date-calculation defect was found in monthly recurring journals: advancing a J
 
 
 Recurring journal execution is now serialized per template with a row lock and a post-lock re-read. This prevents overlapping manual/scheduled runs from updating the schedule pointer from stale state. A backdated manual run posts its entry without rewinding the next scheduled date. Regression tests cover lock ordering, schedule advancement, and backdated runs. Pending CI verification.
+
+
+## Employee advance/payroll coordination — 2026-12-02
+
+Employee advance creation now takes the same organization+period advisory lock as payroll, then checks whether payroll for the advance's voucher date month already exists. A backdated advance is rejected after that month's payroll snapshot has been generated; an advance created first is visible to the subsequently serialized payroll run. The voucher and advance are not created when the month is already processed. Focused tests cover lock ordering and rejection. Pending CI verification.
