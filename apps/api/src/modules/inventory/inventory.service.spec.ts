@@ -23,8 +23,9 @@ describe('InventoryService low-stock tenant isolation', () => {
     await service.balances({ page: 1, pageSize: 10, skip: 0 } as any, { lowOnly: true, productId: 'product-a' }, user);
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    const query = queryRaw.mock.calls[0][0];
-    const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
+    const call = queryRaw.mock.calls[0];
+    const query = { sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) };
+    const sql = query.sql;
     expect(sql).toContain('b."organizationId"');
     expect(sql).toContain('p."organizationId"');
     expect(sql).toContain('b."productId"');
