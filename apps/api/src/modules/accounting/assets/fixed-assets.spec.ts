@@ -62,19 +62,21 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
 
   it('uses the same asset row lock before disposing an asset', async () => {
     const events: string[] = [];
-    const asset = { id: 'a1', organizationId: 'org1', status: 'ACTIVE' };
+    const asset = { id: 'a1', code: 'FA-1', organizationId: 'org1', status: 'ACTIVE', purchaseDate: new Date('2025-01-01T00:00:00.000Z'), cost: { toString: () => '100.00' }, accumulatedDepreciation: { toString: () => '20.00' }, assetAccountId: 'asset-account', accumulatedDepreciationAccountId: 'accum-account' };
     const tx = {
       fixedAsset: {
         findUnique: jest.fn(async () => { events.push('read-asset'); return asset; }),
         update: jest.fn(async () => { events.push('dispose-asset'); return { ...asset, status: 'DISPOSED' }; }),
       },
+      assetDepreciation: { findFirst: jest.fn(async () => { events.push('read-depreciation'); return null; }) },
       $queryRaw: jest.fn(async () => { events.push('lock-asset'); return [{ id: 'a1' }]; }),
     };
     const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
-    const svc = new FixedAssetsService(prisma, {} as any, {} as any, { record: jest.fn() } as any);
+    const posting = { post: jest.fn(async () => { events.push('post-disposal'); return { entry: { id: 'j1' } }; }) } as any;
+    const svc = new FixedAssetsService(prisma, posting, {} as any, { record: jest.fn() } as any);
 
-    await svc.dispose('a1', { disposalDate: '2026-01-31' } as any, 'user1');
-    expect(events).toEqual(['read-asset', 'lock-asset', 'read-asset', 'dispose-asset']);
+    await svc.dispose('a1', { disposalDate: '2026-01-31', disposalType: 'SCRAP', proceeds: '0.00', gainLossAccountId: 'loss-account' } as any, 'user1');
+    expect(events).toEqual(['read-asset', 'lock-asset', 'read-asset', 'read-depreciation', 'post-disposal', 'dispose-asset']);
   });
 });
 
