@@ -106,7 +106,7 @@ export class AdminService {
     const period = await this.prisma.$transaction(async (tx) => {
       // Serialize the overlap check per organization. A read-then-create without
       // this lock allows two concurrent requests to create overlapping periods.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(2, hashtext(${organizationId}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(2, hashtext(${organizationId}))::text AS lock`;
       const overlap = await tx.fiscalPeriod.count({
         where: { startDate: { lte: endDate }, endDate: { gte: startDate } },
       });
