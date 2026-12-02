@@ -15,7 +15,11 @@ describe('JournalService.postDraft concurrency', () => {
       ],
     };
     const tx = {
-      $queryRaw: jest.fn(async () => { events.push('lock-entry'); return [{ id: entry.id }]; }),
+      $queryRaw: jest.fn(async (query: TemplateStringsArray) => { events.push(query[0].includes('"Account"') ? 'lock-accounts' : 'lock-entry'); return [{ id: entry.id }]; }),
+      account: { findMany: jest.fn(async () => { events.push('read-accounts'); return [
+        { id: 'cash', organizationId: 'org-1', code: '1000', isActive: true, isPostable: true },
+        { id: 'sales', organizationId: 'org-1', code: '4000', isActive: true, isPostable: true },
+      ]; }) },
       journalEntry: {
         findUnique: jest.fn(async () => { events.push('read-locked-entry'); return entry; }),
         update: jest.fn(async () => { events.push('post-entry'); return { ...entry, status: 'POSTED' }; }),
@@ -34,8 +38,8 @@ describe('JournalService.postDraft concurrency', () => {
   it('locks and re-reads the draft before validating and posting it', async () => {
     const { service, tx, events, posting, audit } = setup();
     await service.postDraft('entry-1', 'approver-1');
-    expect(events).toEqual(['lock-entry', 'read-locked-entry', 'check-period', 'post-entry']);
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['lock-entry', 'read-locked-entry', 'read-accounts', 'lock-accounts', 'read-accounts', 'check-period', 'post-entry']);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(posting.assertPeriodOpen).toHaveBeenCalledTimes(1);
     expect(audit.record).toHaveBeenCalledTimes(1);
   });
