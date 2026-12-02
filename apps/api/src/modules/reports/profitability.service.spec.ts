@@ -47,4 +47,19 @@ describe('ProfitabilityService', () => {
     expect(result.rows.map((row) => row.key)).toEqual(expect.arrayContaining(['r1', 'UNASSIGNED']));
     expect(result.totals).toEqual({ revenue: '50.00', cost: '25.00', profit: '25.00', marginPercent: '50.00' });
   });
+
+  it('keeps decimal precision when summing fractional amounts across products', async () => {
+    const fractionalLines = ['p1', 'p2', 'p3'].map((productId, index) => ({
+      productId,
+      baseQty: '1',
+      lineNet: '0.335',
+      unitCost: '0',
+      invoice: { id: `fractional-${index}`, kind: 'SALE', customer: null },
+      product: { id: productId, code: productId.toUpperCase(), nameAr: 'صنف', nameEn: 'Product' },
+    }));
+    const prisma = { salesInvoiceLine: { findMany: jest.fn().mockResolvedValue(fractionalLines) } } as any;
+    const result = await new ProfitabilityService(prisma).report('product', '2026-01-01', '2026-01-31');
+
+    expect(result.totals).toEqual({ revenue: '1.01', cost: '0.00', profit: '1.01', marginPercent: '100.00' });
+  });
 });
