@@ -21,6 +21,7 @@ This document is the map for navigating the monorepo. It describes the current l
 ## API organization
 
 - `apps/api/src/modules/<domain>/` groups API code by business domain (for example accounting, inventory, sales, purchases, treasury, HR, and reports).
+- Current domain module directories: `accounting`, `admin`, `ai`, `audit`, `auth`, `branches`, `catalog`, `ecommerce`, `eta`, `health`, `hr`, `inventory`, `organizations`, `parties`, `portal`, `purchases`, `reports`, `representatives`, `routes`, `sales`, `sync`, `treasury`, `users`, `vehicles`, `warehouses`, and `whatsapp`.
 - Controllers define HTTP entry points; services own domain operations; DTOs define validated request contracts.
 - Tests use `*.spec.ts` and are kept near the behavior they cover or in the API test tree for end-to-end coverage.
 - `apps/api/src/common`, `config`, `database`, `infra`, and `types` hold cross-cutting infrastructure rather than domain-specific business logic.
@@ -29,7 +30,7 @@ This document is the map for navigating the monorepo. It describes the current l
 
 ## Web organization
 
-- `apps/web/app/(app)/<module>/` contains authenticated route groups.
+- `apps/web/app/(app)/<module>/` contains authenticated route groups. Current groups include accounting, admin, AI, branches, catalog, commission rules, customers, dashboard, e-commerce, HR, inventory, portal, POS, products, purchases, reports, representatives, routes, sales, suppliers, treasury, vehicles, and warehouses.
 - `apps/web/app/api/` contains same-origin auth and proxy endpoints.
 - `apps/web/components/` contains shared UI and larger feature components. Prefer extending shared primitives over duplicating markup.
 - `apps/web/lib/` contains API clients, hooks, formatting, localization, and shared frontend behavior.
