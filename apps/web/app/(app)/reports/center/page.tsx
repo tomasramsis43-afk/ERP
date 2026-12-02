@@ -1,0 +1,227 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useApp } from '@/components/Providers';
+import { Button, Card, CardHead, Column, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Money, PageHeader, Select, SummaryStrip } from '@/components/ui';
+import { useApi } from '@/lib/hooks';
+import { queryString } from '@/lib/format';
+
+type Group = 'day' | 'week' | 'month' | 'year';
+type Kind = 'sales-trend' | 'payments-trend' | 'rep' | 'creator' | 'customer';
+type Preset = 'today' | 'yesterday' | 'week' | 'month' | 'prevMonth' | 'year' | 'prevYear' | 'custom';
+
+interface SalesRow { period: string; invoices: number; returns: number; gross: string; discount: string; returnsAmount: string; netSales: string; vat: string; total: string; paid: string; outstanding: string; cost: string; profit: string; marginPct: string }
+interface SalesTrend { summary: Record<string, string | number>; rows: SalesRow[] }
+interface PayRow { period: string; count: number; receipts: string; payments: string; net: string }
+interface PayTrend { summary: Record<string, string | number>; rows: PayRow[] }
+interface DimRow { id: string | null; code: string; nameAr: string | null; nameEn: string | null; invoices: number; returns: number; netSales: string; vat: string; total: string; paid: string; outstanding: string; cost: string; profit: string; marginPct: string }
+interface Dim { summary: Record<string, string | number>; rows: DimRow[] }
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
+
+function presetRange(p: Preset): { from: string; to: string } | null {
+  const n = new Date();
+  const y = n.getUTCFullYear(), m = n.getUTCMonth(), d = n.getUTCDate();
+  const dow = (n.getUTCDay() + 6) % 7;
+  switch (p) {
+    case 'today': return { from: iso(utc(y, m, d)), to: iso(utc(y, m, d)) };
+    case 'yesterday': return { from: iso(utc(y, m, d - 1)), to: iso(utc(y, m, d - 1)) };
+    case 'week': return { from: iso(utc(y, m, d - dow)), to: iso(utc(y, m, d)) };
+    case 'month': return { from: iso(utc(y, m, 1)), to: iso(utc(y, m, d)) };
+    case 'prevMonth': return { from: iso(utc(y, m - 1, 1)), to: iso(utc(y, m, 0)) };
+    case 'year': return { from: iso(utc(y, 0, 1)), to: iso(utc(y, m, d)) };
+    case 'prevYear': return { from: iso(utc(y - 1, 0, 1)), to: iso(utc(y - 1, 11, 31)) };
+    default: return null;
+  }
+}
+
+interface Entry { kind: Kind; group?: Group; ar: string; en: string }
+interface Section { id: string; ar: string; en: string; color: string; entries: Entry[] }
+
+const SECTIONS: Section[] = [
+  { id: 'sales', ar: 'تقارير المبيعات', en: 'Sales reports', color: '#2F6BFF', entries: [
+    { kind: 'sales-trend', group: 'day', ar: 'المبيعات اليومية', en: 'Daily sales' },
+    { kind: 'sales-trend', group: 'week', ar: 'المبيعات الأسبوعية', en: 'Weekly sales' },
+    { kind: 'sales-trend', group: 'month', ar: 'المبيعات الشهرية', en: 'Monthly sales' },
+    { kind: 'sales-trend', group: 'year', ar: 'المبيعات السنوية', en: 'Annual sales' },
+    { kind: 'customer', ar: 'المبيعات حسب العميل', en: 'Sales by customer' },
+    { kind: 'rep', ar: 'المبيعات حسب المندوب', en: 'Sales by representative' },
+    { kind: 'creator', ar: 'المبيعات حسب منشئ الفاتورة', en: 'Sales by invoice creator' },
+  ] },
+  { id: 'payments', ar: 'تقارير المدفوعات', en: 'Payment reports', color: '#16A34A', entries: [
+    { kind: 'payments-trend', group: 'day', ar: 'المدفوعات اليومية', en: 'Daily payments' },
+    { kind: 'payments-trend', group: 'week', ar: 'المدفوعات الأسبوعية', en: 'Weekly payments' },
+    { kind: 'payments-trend', group: 'month', ar: 'المدفوعات الشهرية', en: 'Monthly payments' },
+    { kind: 'payments-trend', group: 'year', ar: 'المدفوعات السنوية', en: 'Annual payments' },
+  ] },
+  { id: 'profit', ar: 'تقارير الأرباح', en: 'Profit reports', color: '#D97706', entries: [
+    { kind: 'sales-trend', group: 'day', ar: 'الأرباح اليومية', en: 'Daily profit' },
+    { kind: 'sales-trend', group: 'week', ar: 'الأرباح الأسبوعية', en: 'Weekly profit' },
+    { kind: 'sales-trend', group: 'month', ar: 'الأرباح الشهرية', en: 'Monthly profit' },
+    { kind: 'sales-trend', group: 'year', ar: 'الأرباح السنوية', en: 'Annual profit' },
+  ] },
+];
+
+const num = (v: unknown) => Number(v ?? 0) || 0;
+
+export default function ReportsCenterPage() {
+  const { tr, lang } = useApp();
+  const [active, setActive] = useState<Entry | null>(null);
+  const [preset, setPreset] = useState<Preset>('month');
+  const initial = presetRange('month')!;
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const [group, setGroup] = useState<Group>('day');
+  const [search, setSearch] = useState('');
+
+  function pick(p: Preset) {
+    setPreset(p);
+    const r = presetRange(p);
+    if (r) { setFrom(r.from); setTo(r.to); }
+  }
+  function open(e: Entry) {
+    setActive(e);
+    if (e.group) setGroup(e.group);
+    setSearch('');
+  }
+
+  const path = useMemo(() => {
+    if (!active || !from || !to || from > to) return null;
+    if (active.kind === 'sales-trend') return `reports/sales-trend${queryString({ from, to, group })}`;
+    if (active.kind === 'payments-trend') return `reports/payments-trend${queryString({ from, to, group })}`;
+    const dimension = active.kind === 'rep' ? 'representative' : active.kind;
+    return `reports/sales-by-dimension${queryString({ from, to, dimension })}`;
+  }, [active, from, to, group]);
+
+  const sales = useApi<SalesTrend>(path && active?.kind === 'sales-trend' ? path : null);
+  const pays = useApi<PayTrend>(path && active?.kind === 'payments-trend' ? path : null);
+  const dim = useApi<Dim>(path && active && ['rep', 'creator', 'customer'].includes(active.kind) ? path : null);
+  const state = active?.kind === 'sales-trend' ? sales : active?.kind === 'payments-trend' ? pays : dim;
+
+  const presets: { id: Preset; ar: string; en: string }[] = [
+    { id: 'today', ar: 'اليوم', en: 'Today' }, { id: 'yesterday', ar: 'أمس', en: 'Yesterday' },
+    { id: 'week', ar: 'هذا الأسبوع', en: 'This week' }, { id: 'month', ar: 'هذا الشهر', en: 'This month' },
+    { id: 'prevMonth', ar: 'الشهر السابق', en: 'Previous month' }, { id: 'year', ar: 'هذه السنة', en: 'This year' },
+    { id: 'prevYear', ar: 'السنة السابقة', en: 'Previous year' }, { id: 'custom', ar: 'مخصص', en: 'Custom' },
+  ];
+
+  const salesCols: Column<SalesRow>[] = [
+    { key: 'p', header: tr('الفترة', 'Period'), render: (r) => r.period },
+    { key: 'i', header: tr('الفواتير', 'Invoices'), align: 'end', render: (r) => r.invoices },
+    { key: 'r', header: tr('المرتجعات', 'Returns'), align: 'end', render: (r) => <Money value={r.returnsAmount} /> },
+    { key: 'd', header: tr('الخصم', 'Discount'), align: 'end', render: (r) => <Money value={r.discount} /> },
+    { key: 'n', header: tr('صافي المبيعات', 'Net sales'), align: 'end', render: (r) => <Money value={r.netSales} bold /> },
+    { key: 'v', header: tr('الضريبة', 'VAT'), align: 'end', render: (r) => <Money value={r.vat} /> },
+    { key: 'pd', header: tr('المحصّل', 'Paid'), align: 'end', render: (r) => <Money value={r.paid} /> },
+    { key: 'o', header: tr('المتبقي', 'Outstanding'), align: 'end', render: (r) => <Money value={r.outstanding} /> },
+    { key: 'c', header: tr('التكلفة', 'Cost'), align: 'end', render: (r) => <Money value={r.cost} /> },
+    { key: 'pf', header: tr('الربح', 'Profit'), align: 'end', render: (r) => <Money value={r.profit} bold /> },
+    { key: 'm', header: tr('الهامش %', 'Margin %'), align: 'end', render: (r) => `${r.marginPct}%` },
+  ];
+  const payCols: Column<PayRow>[] = [
+    { key: 'p', header: tr('الفترة', 'Period'), render: (r) => r.period },
+    { key: 'c', header: tr('عدد السندات', 'Vouchers'), align: 'end', render: (r) => r.count },
+    { key: 'r', header: tr('المقبوضات', 'Receipts'), align: 'end', render: (r) => <Money value={r.receipts} /> },
+    { key: 'py', header: tr('المدفوعات', 'Payments'), align: 'end', render: (r) => <Money value={r.payments} /> },
+    { key: 'n', header: tr('الصافي', 'Net'), align: 'end', render: (r) => <Money value={r.net} bold /> },
+  ];
+  const dimName = (r: DimRow) => (lang === 'ar' ? r.nameAr : r.nameEn ?? r.nameAr) ?? tr('بدون', 'None');
+  const dimCols: Column<DimRow>[] = [
+    { key: 'c', header: tr('الكود', 'Code'), render: (r) => r.code || '—' },
+    { key: 'n', header: tr('الاسم', 'Name'), render: dimName },
+    { key: 'i', header: tr('الفواتير', 'Invoices'), align: 'end', render: (r) => r.invoices },
+    { key: 'ns', header: tr('صافي المبيعات', 'Net sales'), align: 'end', render: (r) => <Money value={r.netSales} bold /> },
+    { key: 'pd', header: tr('المحصّل', 'Paid'), align: 'end', render: (r) => <Money value={r.paid} /> },
+    { key: 'o', header: tr('المتبقي', 'Outstanding'), align: 'end', render: (r) => <Money value={r.outstanding} /> },
+    { key: 'pf', header: tr('الربح', 'Profit'), align: 'end', render: (r) => <Money value={r.profit} bold /> },
+    { key: 'm', header: tr('الهامش %', 'Margin %'), align: 'end', render: (r) => `${r.marginPct}%` },
+  ];
+
+  const dimRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const rows = dim.data?.rows ?? [];
+    return q ? rows.filter((r) => `${r.code} ${r.nameAr ?? ''} ${r.nameEn ?? ''}`.toLowerCase().includes(q)) : rows;
+  }, [dim.data, search]);
+
+  const summaryItems = (s: Record<string, string | number> | undefined, keys: [string, string, string][]) =>
+    s ? keys.map(([k, ar, en]) => ({ label: tr(ar, en), value: typeof s[k] === 'string' && k !== 'marginPct' ? <Money value={s[k] as string} bold /> : k === 'marginPct' ? `${s[k]}%` : num(s[k]) })) : [];
+
+  return (
+    <div>
+      <PageHeader title={tr('مركز التقارير', 'Reports Center')} sub={tr('تقارير حية من الفواتير والسندات', 'Live reports from invoices and vouchers')}>
+        <Link href="/reports"><Button variant="ghost" icon="trending">{tr('القوائم المالية', 'Financial statements')}</Button></Link>
+      </PageHeader>
+
+      {!active ? (
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          {SECTIONS.map((s) => (
+            <Card key={s.id}>
+              <CardHead title={<span style={{ borderInlineStart: `4px solid ${s.color}`, paddingInlineStart: 8 }}>{tr(s.ar, s.en)}</span>} />
+              <div>
+                {s.entries.map((e) => (
+                  <button key={`${s.id}-${e.ar}`} type="button" onClick={() => open(e)} className="btn btn-ghost" style={{ display: 'flex', width: '100%', justifyContent: 'space-between' }}>
+                    <span>{tr(e.ar, e.en)}</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <>
+          <Card>
+            <CardHead title={tr(active.ar, active.en)}>
+              <Button variant="ghost" onClick={() => setActive(null)}>{tr('رجوع للمركز', 'Back to center')}</Button>
+            </CardHead>
+            <div className="form-grid">
+              <Field label={tr('الفترة', 'Range')} className="col-3">
+                <Select value={preset} onChange={(e) => pick(e.target.value as Preset)}>
+                  {presets.map((p) => <option key={p.id} value={p.id}>{tr(p.ar, p.en)}</option>)}
+                </Select>
+              </Field>
+              <Field label={tr('من', 'From')} className="col-3"><Input type="date" value={from} onChange={(e) => { setPreset('custom'); setFrom(e.target.value); }} /></Field>
+              <Field label={tr('إلى', 'To')} className="col-3"><Input type="date" value={to} onChange={(e) => { setPreset('custom'); setTo(e.target.value); }} /></Field>
+              {active.kind === 'sales-trend' || active.kind === 'payments-trend' ? (
+                <Field label={tr('التجميع', 'Group by')} className="col-3">
+                  <Select value={group} onChange={(e) => setGroup(e.target.value as Group)}>
+                    <option value="day">{tr('يومي', 'Daily')}</option>
+                    <option value="week">{tr('أسبوعي', 'Weekly')}</option>
+                    <option value="month">{tr('شهري', 'Monthly')}</option>
+                    <option value="year">{tr('سنوي', 'Annual')}</option>
+                  </Select>
+                </Field>
+              ) : (
+                <Field label={tr('بحث', 'Search')} className="col-3"><Input value={search} onChange={(e) => setSearch(e.target.value)} /></Field>
+              )}
+            </div>
+            {from > to ? <ErrorNote error={tr('تاريخ البداية بعد تاريخ النهاية', 'Start date is after end date')} /> : null}
+          </Card>
+
+          <ErrorNote error={state.error} />
+          {state.loading ? <Loading /> : null}
+
+          {active.kind === 'sales-trend' && sales.data ? (
+            <>
+              <SummaryStrip items={summaryItems(sales.data.summary, [['invoices', 'الفواتير', 'Invoices'], ['netSales', 'صافي المبيعات', 'Net sales'], ['vat', 'الضريبة', 'VAT'], ['paid', 'المحصّل', 'Paid'], ['outstanding', 'المتبقي', 'Outstanding'], ['profit', 'الربح', 'Profit'], ['marginPct', 'الهامش', 'Margin']])} />
+              <Card><DataTable<SalesRow> columns={salesCols} rows={sales.data.rows} rowKey={(r) => r.period} empty={<EmptyState title={tr('لا توجد بيانات في الفترة', 'No data in range')} />} /></Card>
+            </>
+          ) : null}
+          {active.kind === 'payments-trend' && pays.data ? (
+            <>
+              <SummaryStrip items={summaryItems(pays.data.summary, [['count', 'السندات', 'Vouchers'], ['receipts', 'المقبوضات', 'Receipts'], ['payments', 'المدفوعات', 'Payments'], ['net', 'الصافي', 'Net']])} />
+              <Card><DataTable<PayRow> columns={payCols} rows={pays.data.rows} rowKey={(r) => r.period} empty={<EmptyState title={tr('لا توجد بيانات في الفترة', 'No data in range')} />} /></Card>
+            </>
+          ) : null}
+          {dim.data && active && ['rep', 'creator', 'customer'].includes(active.kind) ? (
+            <>
+              <SummaryStrip items={summaryItems(dim.data.summary, [['rows', 'عدد الصفوف', 'Rows'], ['netSales', 'صافي المبيعات', 'Net sales'], ['paid', 'المحصّل', 'Paid'], ['outstanding', 'المتبقي', 'Outstanding'], ['profit', 'الربح', 'Profit']])} />
+              <Card><DataTable<DimRow> columns={dimCols} rows={dimRows} rowKey={(r) => r.id ?? 'none'} empty={<EmptyState title={tr('لا توجد بيانات في الفترة', 'No data in range')} />} /></Card>
+            </>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

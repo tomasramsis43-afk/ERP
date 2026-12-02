@@ -95,7 +95,10 @@ const NAV: NavGroup[] = [
   {
     ar: 'التقارير',
     en: 'Reports',
-    items: [{ href: '/reports', ar: 'القوائم والتقارير المالية', en: 'Financial statements', icon: 'trending', perm: 'reports:view' }],
+    items: [
+      { href: '/reports/center', ar: 'مركز التقارير', en: 'Reports Center', icon: 'chart', perm: 'reports:view' },
+      { href: '/reports', ar: 'القوائم والتقارير المالية', en: 'Financial statements', icon: 'trending', perm: 'reports:view' },
+    ],
   },
   {
     ar: 'الموارد البشرية',
