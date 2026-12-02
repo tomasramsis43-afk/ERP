@@ -72,12 +72,17 @@ export class ProfitabilityService {
         b = touch(line.productId, line.product.code, line.product.nameAr, line.product.nameEn);
       } else if (dimension === 'customer') {
         const c = line.invoice.customer;
-        if (!c) continue;
-        b = touch(c.id, c.code, c.nameAr, c.nameEn);
+        // Cash walk-in invoices have no customer relation; keep them in a visible bucket
+        // so customer profitability reconciles to the posted sales total.
+        b = c
+          ? touch(c.id, c.code, c.nameAr, c.nameEn)
+          : touch('CASH_WALK_IN', 'CASH', 'عميل نقدي', 'Cash Walk-in');
       } else {
         const r = line.invoice.customer?.region;
-        if (!r) continue;
-        b = touch(r.id, '', r.nameAr, r.nameEn);
+        // Unassigned customers and cash sales still belong in the area total.
+        b = r
+          ? touch(r.id, '', r.nameAr, r.nameEn)
+          : touch('UNASSIGNED', '', 'غير محدد / نقدي', 'Unassigned / Walk-in');
       }
       b.quantity += Number(line.baseQty) * sign;
       b.revenue += Number(line.lineNet) * sign;
