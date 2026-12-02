@@ -114,3 +114,14 @@ The API raw-SQL review identified two additional defensive isolation gaps:
 The low-stock inventory list endpoint was also updated to constrain both joined stock balances and products to the active tenant, with a regression test for the generated SQL.
 
 Code/test commits in this pass: `f584cbdfcb9f8ee14eb5df25e62cb35a20474fdd`, `d4e3650fbf030c1c64b1bfb0efeae24c8ab3bd4b`, `e470b9b335f45d59140d177452a7f5726d60dfa3`, and `8388864d9f274161aaec4c8041d9b860d684ff5b`. These changes are on the maintenance PR head after the status update and **have not yet been validated by CI**. No schema, migration, accounting formula, or production data was changed.
+
+
+## Additional stock-writer tenant guards — 2026-12-02
+
+The raw-SQL review continued into the stock mutation path:
+
+- The product row lock and average-cost read in `StockService.apply()` now require the product organization to match the organization owning the selected warehouse.
+- `lockBalances()` resolves requested warehouse ownership first and locks only product rows belonging to one of those warehouse organizations.
+- Regression tests cover the organization-scoped product lock, the stock mutation's product ownership check, and the existing tenant-safe quantity/cost aggregates.
+
+Latest stock writer changes: `a38774bdce98a2fb4cd35987b363e17011009793`, `c764b3b507f4b3e0f87d6f62dad5b5b7e3bb0300`, `633c46ba6ed084f97bb7ee060a53569341b8d981`, and `51202d811046013a92ee10e2776a4ee9bef704ba`. These are pending CI verification. No database schema, migration, or financial calculation was changed.
