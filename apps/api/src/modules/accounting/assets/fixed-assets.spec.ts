@@ -61,6 +61,32 @@ describe('FixedAssetsService depreciation/disposal concurrency', () => {
     expect(posting.post).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects depreciation periods before the asset purchase date', async () => {
+    const asset = {
+      id: 'a2',
+      organizationId: 'org1',
+      status: 'ACTIVE',
+      purchaseDate: new Date('2026-02-10T00:00:00.000Z'),
+      cost: { toString: () => '1200.00' },
+      salvageValue: { toString: () => '0.00' },
+      accumulatedDepreciation: { toString: () => '0.00' },
+      usefulLifeMonths: 12,
+      depreciationExpenseAccountId: 'de',
+      accumulatedDepreciationAccountId: 'ad',
+    };
+    const tx = {
+      fixedAsset: { findUnique: jest.fn().mockResolvedValue(asset) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: asset.id }]),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn() } as any;
+    const svc = new FixedAssetsService(prisma, posting, {} as any, { record: jest.fn() } as any);
+
+    await expect(svc.depreciate('a2', { period: '2026-01' } as any, 'user1'))
+      .rejects.toThrow('Depreciation period cannot precede the purchase date');
+    expect(posting.post).not.toHaveBeenCalled();
+  });
+
   it('uses the same asset row lock before disposing an asset', async () => {
     const events: string[] = [];
     const asset = { id: 'a1', code: 'FA-1', organizationId: 'org1', status: 'ACTIVE', purchaseDate: new Date('2025-01-01T00:00:00.000Z'), cost: { toString: () => '100.00' }, salvageValue: { toString: () => '0.00' }, accumulatedDepreciation: { toString: () => '20.00' }, assetAccountId: 'asset-account', accumulatedDepreciationAccountId: 'accum-account' };
