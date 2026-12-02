@@ -131,6 +131,10 @@ export class JournalPostingService {
       throw e;
     }
 
+    // Acquire the fiscal-period lock before account locks. Year-end close uses
+    // this same order (period -> accounts), preventing a posting/close deadlock.
+    const periodId = await this.assertPeriodOpen(client, input.entryDate);
+
     const accountIds = [...new Set(validated.lines.map((l) => l.accountId))];
     let accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
     if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
@@ -152,7 +156,6 @@ export class JournalPostingService {
     if (bad) throw new BadRequestException(`Account ${bad.code} is inactive or not postable`);
     await this.assertPartyTags(client, validated.lines);
 
-    const periodId = await this.assertPeriodOpen(client, input.entryDate);
     const status = input.status ?? 'POSTED';
     const exchangeRate = dec(input.exchangeRate ?? '1');
     if (exchangeRate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
