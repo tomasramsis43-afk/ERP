@@ -271,3 +271,6 @@ The shared lock order is explicitly fiscal period first, then chart accounts. Ma
 ## CI failure corrections — 2026-12-02
 
 The latest available CI run at the time of review stopped during API type-check/build with three TypeScript errors: nullable disposal journal entry in the audit payload, invalid `PURCHASE` enum literal in a stock-service test (correct value `PURCHASE_IN`), and an incorrectly referenced `$queryRaw` variable in a voucher-cancellation test. All three were corrected on `maintenance/repository-cleanup`. The workflow had not yet produced a run for the corrected branch head when this status was updated; do not treat the earlier failed run as validation of the fixes.
+
+
+A further disposal retry edge case was closed: after an asset disposal journal is reversed and the asset is reopened, replaying the old disposal idempotency key can no longer reuse the already-reversed journal to dispose the asset again without a fresh posting. The service now rejects a previously consumed key when the asset is active; the UI creates a new key for a new disposal attempt. A regression test covers this path. Pending CI verification.
