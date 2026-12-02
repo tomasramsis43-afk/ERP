@@ -252,7 +252,7 @@ export class FixedAssetsService {
       lines.push({ accountId: asset.assetAccountId, debit: new Decimal(0), credit: cost });
       if (difference.gt(0)) lines.push({ accountId: dto.gainAccountId!, debit: new Decimal(0), credit: difference });
 
-      const { entry } = await this.posting.post({
+      const { entry, created } = await this.posting.post({
         entryDate: disposalDate,
         description: `Asset disposal - ${asset.code} (${dto.disposalType})`,
         source: 'FIXED_ASSET_DISPOSAL',
@@ -261,6 +261,11 @@ export class FixedAssetsService {
         createdById: actorId,
         lines,
       }, tx);
+      // An active asset must never be re-disposed using an idempotency key that
+      // belongs to an earlier, already-reversed disposal journal.
+      if (!created) {
+        throw new ConflictException('This disposal request key was already used; start a new disposal request');
+      }
 
       const updated = await tx.fixedAsset.update({
         where: { id },
