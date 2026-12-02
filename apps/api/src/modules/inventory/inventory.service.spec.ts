@@ -20,14 +20,16 @@ describe('InventoryService low-stock tenant isolation', () => {
     );
     const user = { id: 'user-a', roles: [], permissions: [] } as any;
 
-    await service.balances({ page: 1, pageSize: 10, skip: 0 } as any, { lowOnly: true }, user);
+    await service.balances({ page: 1, pageSize: 10, skip: 0 } as any, { lowOnly: true, productId: 'product-a' }, user);
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
     const query = queryRaw.mock.calls[0][0];
     const sql = String(query.sql ?? query.text ?? query.strings?.join(''));
     expect(sql).toContain('b."organizationId"');
     expect(sql).toContain('p."organizationId"');
+    expect(sql).toContain('b."productId"');
     expect(query.values).toContain('tenant-a');
+    expect(query.values).toContain('product-a');
     expect(query.values).toContain('branch-a');
   });
 });
