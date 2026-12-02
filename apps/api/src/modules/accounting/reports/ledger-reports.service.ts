@@ -97,7 +97,9 @@ export class LedgerReportsService {
 
     // Raw SQL bypasses Prisma middleware, so the tenant predicate must be added explicitly.
     const tenantId = await this.prisma.tenantId();
-    const tenantFilter = tenantId ? Prisma.sql`AND l."organizationId" = ${tenantId}` : Prisma.empty;
+    const tenantFilter = tenantId
+      ? Prisma.sql`AND l."organizationId" = ${tenantId} AND e."organizationId" = ${tenantId}`
+      : Prisma.empty;
     // Branch users only see ledger lines of entries posted by their own branch.
     const branchId = this.prisma.branchId();
     const branchFilter = branchId ? Prisma.sql`AND e."branchId" = ${branchId}` : Prisma.empty;
