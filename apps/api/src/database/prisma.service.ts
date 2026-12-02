@@ -242,8 +242,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     RepClosingLine: ['closing'],
     RouteVisit: ['representative'],
     JournalLine: ['entry'],
-    SalesInvoiceLine: ['invoice'],
-    PurchaseInvoiceLine: ['invoice'],
     PayrollLine: ['run'],
     EmployeeAdvance: ['employee'],
     Attendance: ['employee'],
@@ -263,6 +261,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private branchWhere(model: string, branchId: string, depth = 0): DataObject | null {
     if (depth > 4) return null;
     if (model === 'Branch') return { id: branchId };
+    // Invoice lines belong to the branch of their parent document. Use the parent as the
+    // authoritative owner so a mismatched legacy warehouse reference cannot widen access.
+    if (model === 'SalesInvoiceLine' || model === 'PurchaseInvoiceLine') return { invoice: { branchId } };
     if (this.hasOwnBranch(model)) return { branchId };
     const filters: DataObject[] = this.warehouseRelations(model).map((relation) => ({ [relation.name]: { branchId } }));
     for (const relation of PrismaService.BRANCH_PARENTS[model] ?? []) {
