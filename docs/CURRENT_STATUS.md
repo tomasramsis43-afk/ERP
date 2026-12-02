@@ -244,3 +244,6 @@ These latest changes have not yet been verified by a completed CI run or a dispo
 ## Recurring journal calendar correction — 2026-12-02
 
 A date-calculation defect was found in monthly recurring journals: advancing a January 31 run with local `Date#setMonth` could overflow into March rather than clamp to February's last day. Recurrence calculation now uses UTC calendar arithmetic for daily, weekly, and monthly schedules, with regression tests for month-end, leap-year February, same-weekday recurrence, and year boundaries. Pending CI verification.
+
+
+Recurring journal execution is now serialized per template with a row lock and a post-lock re-read. This prevents overlapping manual/scheduled runs from updating the schedule pointer from stale state. A backdated manual run posts its entry without rewinding the next scheduled date. Regression tests cover lock ordering, schedule advancement, and backdated runs. Pending CI verification.
