@@ -1,21 +1,48 @@
-# Current status (2026-12-01)
+# Project status
 
-Single entry point for project status. Older point-in-time reports live in `docs/archive/` and the audit files under `docs/`; they are history, not current truth.
+**Snapshot date:** 2026-12-02  
+**Baseline branch:** `main`  
+**Baseline commit inspected:** `6f5510b9e07ca962122d62ef46462aef1ef5dd45`
 
-## Verified (local, 2026-12-01)
-- accounting-engine 24 tests, web 16 tests + production build, mobile 143 tests + typecheck: pass.
-- Web-to-API consistency (`npm run audit:web-api`): 281 routes, 182 calls, 0 unmatched.
-- API unit and e2e suites need a generated Prisma client and PostgreSQL; CI is the authority.
+This is the single maintained status page for the repository. Previous point-in-time audit, repair, progress, and test-result reports have been removed so they cannot be mistaken for the current state.
 
-## Security / dependencies
-- Web on Next.js 16 / React 19; API on NestJS 11; `TENANT_CROSS_ACCESS` defaults to `false`.
-- `npm audit --omit=dev`: 0 critical, 4 high (Expo tooling), 20 moderate. See `DEPENDENCY_AUDIT.md`.
+## What is known from repository structure
 
-## Open
-1. Expo SDK upgrade plus a real-device test pass (camera, SQLite crash safety, Arabic PDF, RTL, sync).
-2. Branch isolation: the dashboard and ledger/inventory raw-SQL queries were re-read (2026-12-01) and apply the branch predicate; route visits were found unscoped and now inherit the branch through their representative. Branch users no longer see the organization-wide opening balance on shared accounts (see `KNOWN_LIMITATIONS.md`). Pre-0032 rows without a branch need manual assignment.
-3. ETA, WhatsApp, OCR and e-commerce integrations need real sandbox/platform approval.
-4. No push notifications (app id is now `com.tomasramsis.erp`).
-5. Rotate any GitHub token that was ever pasted into a chat or environment.
+- The repository is a TypeScript monorepo.
+- Main applications present: API, web application, Expo mobile application, and Electron desktop client.
+- Shared packages include the accounting engine and shared types.
+- PostgreSQL and Prisma schema/migrations are part of the API.
+- Infrastructure, deployment configuration, operational scripts, and GitHub Actions workflows are present.
+- Technical references retained in this repository include architecture decisions, accounting rules, design standards, deployment guides, and the operations runbook.
 
-Details: `STATUS_AND_GAPS.md`, `KNOWN_LIMITATIONS.md`.
+These are inventory observations, not a claim that every feature has been independently tested or verified.
+
+## Validation status for this cleanup
+
+No application build, automated test suite, database migration, or deployment was run as part of the documentation cleanup. The last recorded test summaries were in the reports removed by this cleanup and must not be treated as current verification.
+
+## Required verification
+
+1. Install dependencies from the lockfile.
+2. Run formatting, lint, and TypeScript checks.
+3. Run unit tests for shared packages, API, web, and mobile.
+4. Run API integration/end-to-end tests against a disposable PostgreSQL database.
+5. Build web, API, mobile, and desktop targets using the repository's documented CI workflows.
+6. Review tenant and branch isolation, authorization, audit logging, and financial posting/reversal invariants.
+7. Test mobile workflows on physical Android devices, including offline sync and Arabic RTL.
+8. Validate external integrations only with approved sandbox credentials.
+
+## Maintenance rules
+
+- Update this page only after checks have actually been run; include the date, exact commands/workflows, and pass/fail outcome.
+- Keep operational instructions and architecture decisions in their dedicated documents; do not duplicate project status across multiple reports.
+- Never remove accounting source records, journal entries, audit history, schema migrations, or business logic as part of documentation cleanup.
+- Do not describe a feature as complete based only on the presence of its files or screens.
+
+## Useful technical references
+
+- [Known limitations](KNOWN_LIMITATIONS.md)
+- [Architecture decisions](architecture/)
+- [Accounting rules](accounting/rules.md)
+- [Deployment guide](DEPLOYMENT_GUIDE.md)
+- [Operations runbook](operations/runbook.md)
