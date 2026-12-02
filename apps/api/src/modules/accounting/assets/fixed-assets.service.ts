@@ -116,6 +116,9 @@ export class FixedAssetsService {
       const asset = await tx.fixedAsset.findUnique({ where: { id } });
       if (!asset) throw new NotFoundException('Fixed asset not found');
       if (asset.status !== 'ACTIVE') throw new BadRequestException('Asset is disposed');
+      if (periodEnd(dto.period) < asset.purchaseDate) {
+        throw new BadRequestException('Depreciation period cannot precede the purchase date');
+      }
       if (await tx.assetDepreciation.findUnique({ where: { assetId_period: { assetId: id, period: dto.period } } })) {
         throw new ConflictException('Depreciation already posted for this period');
       }
@@ -216,7 +219,10 @@ export class FixedAssetsService {
 
       const cost = dec(asset.cost.toString());
       const accumulated = dec(asset.accumulatedDepreciation.toString());
-      if (accumulated.lt(0) || accumulated.gt(cost)) throw new BadRequestException('Asset accumulated depreciation is outside its valid range');
+      const depreciableCost = cost.minus(asset.salvageValue.toString());
+      if (accumulated.lt(0) || accumulated.gt(depreciableCost)) {
+        throw new BadRequestException('Asset accumulated depreciation exceeds its depreciable cost');
+      }
       const carryingAmount = cost.minus(accumulated);
       const difference = proceeds.minus(carryingAmount);
 
