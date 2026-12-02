@@ -74,7 +74,10 @@ export class PurchasesService {
           where: { idempotencyKey: dto.idempotencyKey },
           include: INCLUDE,
         });
-        if (existing) return existing;
+        if (existing) {
+          await this.assertInvoiceInBranch(this.prisma, existing.warehouseId, user);
+          return existing;
+        }
       }
       throw e;
     }
