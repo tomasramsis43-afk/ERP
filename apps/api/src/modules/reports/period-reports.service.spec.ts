@@ -66,3 +66,17 @@ describe('renderCsv', () => {
     expect(out).toContain('"a,b",1.00');
   });
 });
+
+describe('PeriodReportsService.comparison', () => {
+  it('compares against the previous range with deltas and a null pct for a zero base', async () => {
+    const groupBy = jest.fn()
+      .mockResolvedValueOnce([{ invoiceDate: d('2026-03-02'), kind: 'SALE', _count: { _all: 2 }, _sum: sum({ subtotal: '0', discountTotal: '0', vatTotal: '0', total: '300', paidAmount: '300', costTotal: '200' }) }])
+      .mockResolvedValueOnce([{ invoiceDate: d('2026-02-02'), kind: 'SALE', _count: { _all: 1 }, _sum: sum({ subtotal: '0', discountTotal: '0', vatTotal: '0', total: '200', paidAmount: '100', costTotal: '200' }) }]);
+    const r = await new PeriodReportsService({ salesInvoice: { groupBy } } as any).comparison({ from: '2026-03-01', to: '2026-03-31', compare: 'previous' });
+    expect(r.previous).toEqual({ from: '2026-01-29', to: '2026-02-28' });
+    expect(groupBy.mock.calls[1][0].where.invoiceDate.gte.toISOString().slice(0, 10)).toBe('2026-01-29');
+    const m = Object.fromEntries(r.metrics.map((x) => [x.key, x]));
+    expect(m.netSales).toMatchObject({ current: '300.00', previous: '200.00', change: '100.00', changePct: '50.00' });
+    expect(m.profit).toMatchObject({ current: '100.00', previous: '0.00', changePct: null });
+  });
+});

@@ -2,8 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
-import { PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
-import { bucketOf } from './period-buckets';
+import { ComparisonQueryDto, PaymentsReportQueryDto, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
+import { bucketOf, comparisonRange, pctChange } from './period-buckets';
 
 const MAX_RANGE_DAYS = 3660;
 
@@ -180,6 +180,27 @@ export class PeriodReportsService {
       summary: { rows: out.length, netSales: tot('netSales'), total: tot('total'), paid: tot('paid'), outstanding: tot('outstanding'), cost: tot('cost'), profit: tot('profit') },
       rows: out,
     };
+  }
+
+  /**
+   * Current range against the previous equal-length range or the same dates last year.
+   * Both sides come from salesTrend, so they use identical rules (returns, VAT, posted cost).
+   * changePct is null when the previous value is zero.
+   */
+  async comparison(q: ComparisonQueryDto) {
+    range(q.from, q.to);
+    const prevRange = comparisonRange(q.from, q.to, q.compare);
+    const [cur, prev] = await Promise.all([
+      this.salesTrend({ from: q.from, to: q.to, group: 'year' }),
+      this.salesTrend({ from: prevRange.from, to: prevRange.to, group: 'year' }),
+    ]);
+    const keys = ['invoices', 'netSales', 'discount', 'returnsAmount', 'vat', 'paid', 'outstanding', 'cost', 'profit', 'marginPct'] as const;
+    const metrics = keys.map((k) => {
+      const c = String(cur.summary[k]);
+      const p = String(prev.summary[k]);
+      return { key: k, current: c, previous: p, change: k === 'invoices' ? String(Number(c) - Number(p)) : money(dec(c).minus(p)), changePct: pctChange(c, p) };
+    });
+    return { compare: q.compare, current: { from: q.from, to: q.to }, previous: prevRange, metrics };
   }
 
   /** Receipts and payments by period (transfers between own accounts are not payments). */

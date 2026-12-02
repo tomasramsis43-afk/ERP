@@ -8,7 +8,8 @@ import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { InventoryReportsService } from './inventory-reports.service';
 import { Lang } from './export-tables';
 import { renderCsv, renderPdf, renderXlsx } from './exporters';
-import { PaymentsReportQueryDto, PeriodGroup, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
+import { ComparisonQueryDto, KpiQueryDto, PaymentsReportQueryDto, PeriodGroup, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
+import { KpisService } from './kpis.service';
 import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
 import { REPORT_NAMES, ReportName, ReportTablesService } from './report-tables.service';
@@ -32,7 +33,20 @@ export class ReportsController {
     private readonly inventoryReports: InventoryReportsService,
     private readonly trade: TradeReportsService,
     private readonly periods: PeriodReportsService,
+    private readonly kpis: KpisService,
   ) {}
+
+  @Get('kpis')
+  @RequirePermissions('accounting:view', 'reports:view')
+  kpiSummary(@Query() q: KpiQueryDto) {
+    return this.kpis.summary(q);
+  }
+
+  @Get('period-comparison')
+  @RequirePermissions('reports:view')
+  periodComparison(@Query() q: ComparisonQueryDto) {
+    return this.periods.comparison(q);
+  }
 
   @Get('sales-trend')
   @RequirePermissions('reports:view')

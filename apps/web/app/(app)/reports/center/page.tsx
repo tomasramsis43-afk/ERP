@@ -17,6 +17,9 @@ interface SalesTrend { summary: Record<string, string | number>; rows: SalesRow[
 interface PayRow { period: string; count: number; receipts: string; payments: string; net: string }
 interface PayTrend { summary: Record<string, string | number>; rows: PayRow[] }
 interface DimRow { id: string | null; code: string; nameAr: string | null; nameEn: string | null; invoices: number; returns: number; netSales: string; vat: string; total: string; paid: string; outstanding: string; cost: string; profit: string; marginPct: string }
+interface Kpis { sales: { invoices: number; netSales: string; grossProfit: string; marginPct: string }; purchases: { documents: number; net: string; vat: string; total: string }; expenses: { operating: string }; profit: { gross: string; net: string }; debts: { receivables: string; payables: string; asOf: string } }
+interface CmpMetric { key: string; current: string; previous: string; change: string; changePct: string | null }
+interface Cmp { compare: string; current: { from: string; to: string }; previous: { from: string; to: string }; metrics: CmpMetric[] }
 interface Dim { summary: Record<string, string | number>; rows: DimRow[] }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -76,6 +79,7 @@ export default function ReportsCenterPage() {
   const [to, setTo] = useState(initial.to);
   const [group, setGroup] = useState<Group>('day');
   const [search, setSearch] = useState('');
+  const [compare, setCompare] = useState<'' | 'previous' | 'lastYear'>('');
 
   function pick(p: Preset) {
     setPreset(p);
@@ -103,6 +107,8 @@ export default function ReportsCenterPage() {
   const canExport = !!path && from <= to;
   const exportAs = (format: 'pdf' | 'xlsx' | 'csv') =>
     download(`reports/export/${exportName}${queryString({ format, lang, from, to, group: active?.kind === 'sales-trend' || active?.kind === 'payments-trend' ? group : undefined })}`);
+  const kpis = useApi<Kpis>(!active && from <= to ? `reports/kpis${queryString({ from, to })}` : null);
+  const cmp = useApi<Cmp>(active?.kind === 'sales-trend' && compare && path ? `reports/period-comparison${queryString({ from, to, compare })}` : null);
   const state = active?.kind === 'sales-trend' ? sales : active?.kind === 'payments-trend' ? pays : dim;
 
   const presets: { id: Preset; ar: string; en: string }[] = [
@@ -150,6 +156,8 @@ export default function ReportsCenterPage() {
     return q ? rows.filter((r) => `${r.code} ${r.nameAr ?? ''} ${r.nameEn ?? ''}`.toLowerCase().includes(q)) : rows;
   }, [dim.data, search]);
 
+  const metricLabel = (k: string) => ({ invoices: tr('الفواتير', 'Invoices'), netSales: tr('صافي المبيعات', 'Net sales'), discount: tr('الخصم', 'Discount'), returnsAmount: tr('المرتجعات', 'Returns'), vat: tr('الضريبة', 'VAT'), paid: tr('المحصّل', 'Paid'), outstanding: tr('المتبقي', 'Outstanding'), cost: tr('التكلفة', 'Cost'), profit: tr('الربح', 'Profit'), marginPct: tr('الهامش %', 'Margin %') } as Record<string, string>)[k] ?? k;
+
   const summaryItems = (s: Record<string, string | number> | undefined, keys: [string, string, string][]) =>
     s ? keys.map(([k, ar, en]) => ({ label: tr(ar, en), value: typeof s[k] === 'string' && k !== 'marginPct' ? <Money value={s[k] as string} bold /> : k === 'marginPct' ? `${s[k]}%` : num(s[k]) })) : [];
 
@@ -160,6 +168,34 @@ export default function ReportsCenterPage() {
       </PageHeader>
 
       {!active ? (
+        <>
+          <Card>
+            <CardHead title={tr('مؤشرات الفترة', 'Period indicators')}>
+              <Select value={preset} onChange={(e) => pick(e.target.value as Preset)}>
+                {presets.map((p) => <option key={p.id} value={p.id}>{tr(p.ar, p.en)}</option>)}
+              </Select>
+            </CardHead>
+            {preset === 'custom' ? (
+              <div className="form-grid">
+                <Field label={tr('من', 'From')} className="col-3"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+                <Field label={tr('إلى', 'To')} className="col-3"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+              </div>
+            ) : null}
+            {from > to ? <ErrorNote error={tr('تاريخ البداية بعد تاريخ النهاية', 'Start date is after end date')} /> : null}
+            {kpis.loading ? <Loading /> : null}
+            {kpis.error ? <div className="muted">{tr('المؤشرات غير متاحة لحسابك', 'Indicators are not available for your account')}</div> : null}
+            {kpis.data ? (
+              <SummaryStrip items={[
+                { label: tr('صافي المبيعات', 'Net sales'), value: <Money value={kpis.data.sales.netSales} bold /> },
+                { label: tr('المشتريات', 'Purchases'), value: <Money value={kpis.data.purchases.net} bold /> },
+                { label: tr('إجمالي الربح', 'Gross profit'), value: <Money value={kpis.data.profit.gross} bold /> },
+                { label: tr('المصروفات', 'Expenses'), value: <Money value={kpis.data.expenses.operating} bold /> },
+                { label: tr('صافي الربح', 'Net profit'), value: <Money value={kpis.data.profit.net} bold /> },
+                { label: tr('مديونيات العملاء', 'Receivables'), value: <Money value={kpis.data.debts.receivables} bold /> },
+                { label: tr('مستحقات الموردين', 'Payables'), value: <Money value={kpis.data.debts.payables} bold /> },
+              ]} />
+            ) : null}
+          </Card>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           {SECTIONS.map((s) => (
             <Card key={s.id}>
@@ -174,6 +210,7 @@ export default function ReportsCenterPage() {
             </Card>
           ))}
         </div>
+        </>
       ) : (
         <>
           <Card>
@@ -203,6 +240,15 @@ export default function ReportsCenterPage() {
               ) : (
                 <Field label={tr('بحث', 'Search')} className="col-3"><Input value={search} onChange={(e) => setSearch(e.target.value)} /></Field>
               )}
+              {active.kind === 'sales-trend' ? (
+                <Field label={tr('مقارنة بـ', 'Compare with')} className="col-3">
+                  <Select value={compare} onChange={(e) => setCompare(e.target.value as '' | 'previous' | 'lastYear')}>
+                    <option value="">{tr('بدون', 'None')}</option>
+                    <option value="previous">{tr('الفترة السابقة', 'Previous period')}</option>
+                    <option value="lastYear">{tr('نفس الفترة العام الماضي', 'Same period last year')}</option>
+                  </Select>
+                </Field>
+              ) : null}
             </div>
             {from > to ? <ErrorNote error={tr('تاريخ البداية بعد تاريخ النهاية', 'Start date is after end date')} /> : null}
           </Card>
@@ -214,6 +260,26 @@ export default function ReportsCenterPage() {
             <>
               <SummaryStrip items={summaryItems(sales.data.summary, [['invoices', 'الفواتير', 'Invoices'], ['netSales', 'صافي المبيعات', 'Net sales'], ['vat', 'الضريبة', 'VAT'], ['paid', 'المحصّل', 'Paid'], ['outstanding', 'المتبقي', 'Outstanding'], ['profit', 'الربح', 'Profit'], ['marginPct', 'الهامش', 'Margin']])} />
               <Card><DataTable<SalesRow> columns={salesCols} rows={sales.data.rows} rowKey={(r) => r.period} empty={<EmptyState title={tr('لا توجد بيانات في الفترة', 'No data in range')} />} /></Card>
+              {compare ? (
+                <Card>
+                  <CardHead title={tr('مقارنة الفترات', 'Period comparison')} sub={cmp.data ? `${cmp.data.current.from} → ${cmp.data.current.to}  vs  ${cmp.data.previous.from} → ${cmp.data.previous.to}` : undefined} />
+                  {cmp.loading ? <Loading /> : null}
+                  <ErrorNote error={cmp.error} />
+                  {cmp.data ? (
+                    <DataTable<CmpMetric>
+                      columns={[
+                        { key: 'k', header: tr('المؤشر', 'Metric'), render: (r) => metricLabel(r.key) },
+                        { key: 'c', header: tr('الحالية', 'Current'), align: 'end', render: (r) => (r.key === 'invoices' ? r.current : r.key === 'marginPct' ? `${r.current}%` : <Money value={r.current} />) },
+                        { key: 'p', header: tr('السابقة', 'Previous'), align: 'end', render: (r) => (r.key === 'invoices' ? r.previous : r.key === 'marginPct' ? `${r.previous}%` : <Money value={r.previous} />) },
+                        { key: 'd', header: tr('الفرق', 'Change'), align: 'end', render: (r) => (r.key === 'invoices' ? r.change : r.key === 'marginPct' ? `${r.change}` : <Money value={r.change} bold />) },
+                        { key: 'x', header: '%', align: 'end', render: (r) => (r.changePct === null ? '—' : `${r.changePct}%`) },
+                      ]}
+                      rows={cmp.data.metrics}
+                      rowKey={(r) => r.key}
+                    />
+                  ) : null}
+                </Card>
+              ) : null}
             </>
           ) : null}
           {active.kind === 'payments-trend' && pays.data ? (

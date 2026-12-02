@@ -44,3 +44,15 @@ export class SalesByDimensionQueryDto {
 
   @IsOptional() @IsUUID() warehouseId?: string;
 }
+
+export class ComparisonQueryDto {
+  @Matches(DATE) from!: string;
+  @Matches(DATE) to!: string;
+
+  @IsIn(['previous', 'lastYear']) compare!: 'previous' | 'lastYear';
+}
+
+export class KpiQueryDto {
+  @Matches(DATE) from!: string;
+  @Matches(DATE) to!: string;
+}

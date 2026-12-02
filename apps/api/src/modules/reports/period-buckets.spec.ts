@@ -15,3 +15,25 @@ describe('bucketOf', () => {
     expect(bucketOf(d('2026-12-31'), 'year').key).toBe('2026-01-01');
   });
 });
+
+import { comparisonRange, pctChange } from './period-buckets';
+
+describe('comparisonRange', () => {
+  it('previous: equally long range right before from', () => {
+    expect(comparisonRange('2026-03-01', '2026-03-31', 'previous')).toEqual({ from: '2026-01-29', to: '2026-02-28' });
+    expect(comparisonRange('2026-12-02', '2026-12-02', 'previous')).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+  });
+  it('lastYear: same dates a year earlier, leap day clamps to 28 Feb', () => {
+    expect(comparisonRange('2026-03-01', '2026-03-31', 'lastYear')).toEqual({ from: '2025-03-01', to: '2025-03-31' });
+    expect(comparisonRange('2028-02-29', '2028-03-10', 'lastYear')).toEqual({ from: '2027-02-28', to: '2027-03-10' });
+  });
+});
+
+describe('pctChange', () => {
+  it('computes the change and returns null for a zero base', () => {
+    expect(pctChange('150.00', '100.00')).toBe('50.00');
+    expect(pctChange('50', '100')).toBe('-50.00');
+    expect(pctChange('10', '0')).toBeNull();
+    expect(pctChange('-50', '-100')).toBe('50.00');
+  });
+});
