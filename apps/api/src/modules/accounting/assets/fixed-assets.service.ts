@@ -226,9 +226,9 @@ export class FixedAssetsService {
       const lines: Array<{ accountId: string; debit: Decimal; credit: Decimal }> = [];
       if (accumulated.gt(0)) lines.push({ accountId: asset.accumulatedDepreciationAccountId, debit: accumulated, credit: new Decimal(0) });
       if (proceeds.gt(0)) lines.push({ accountId: proceedsAccountId!, debit: proceeds, credit: new Decimal(0) });
-      if (difference.lt(0)) lines.push({ accountId: dto.lossAccountId, debit: difference.abs(), credit: new Decimal(0) });
+      if (difference.lt(0)) lines.push({ accountId: dto.lossAccountId!, debit: difference.abs(), credit: new Decimal(0) });
       lines.push({ accountId: asset.assetAccountId, debit: new Decimal(0), credit: cost });
-      if (difference.gt(0)) lines.push({ accountId: dto.gainAccountId, debit: new Decimal(0), credit: difference });
+      if (difference.gt(0)) lines.push({ accountId: dto.gainAccountId!, debit: new Decimal(0), credit: difference });
 
       const { entry } = await this.posting.post({
         entryDate: disposalDate,
