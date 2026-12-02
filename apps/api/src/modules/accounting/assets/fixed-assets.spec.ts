@@ -217,3 +217,45 @@ describe('FixedAssetsService.dispose accounting', () => {
     expect(posting.post).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
   });
+
+
+describe('FixedAssetsService disposal key replay protection', () => {
+  it('does not re-dispose an active asset with a key from an already-reversed disposal', async () => {
+    const asset = {
+      id: 'asset-1',
+      code: 'FA-001',
+      organizationId: 'org-1',
+      status: 'ACTIVE',
+      purchaseDate: new Date('2025-01-01T00:00:00.000Z'),
+      cost: { toString: () => '1200.00' },
+      salvageValue: { toString: () => '0.00' },
+      accumulatedDepreciation: { toString: () => '300.00' },
+      assetAccountId: 'asset-account',
+      accumulatedDepreciationAccountId: 'accum-account',
+    };
+    const tx = {
+      fixedAsset: {
+        findUnique: jest.fn().mockResolvedValue(asset),
+        update: jest.fn(),
+      },
+      assetDepreciation: { findFirst: jest.fn().mockResolvedValue(null) },
+      account: { findUnique: jest.fn().mockResolvedValue({ type: 'EXPENSE', isActive: true, isPostable: true }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: asset.id }]),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn().mockResolvedValue({ entry: { id: 'old-disposal-journal' }, created: false }) } as any;
+    const audit = { record: jest.fn() } as any;
+    const svc = new FixedAssetsService(prisma, posting, {} as any, audit);
+
+    await expect(svc.dispose('asset-1', {
+      disposalDate: '2026-06-30',
+      disposalType: 'SCRAP',
+      idempotencyKey: 'old-request-key',
+      proceeds: '0.00',
+      lossAccountId: 'loss-account',
+    } as any, 'user-1')).rejects.toThrow('This disposal request key was already used');
+
+    expect(tx.fixedAsset.update).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+});
