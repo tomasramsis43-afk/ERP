@@ -16,7 +16,6 @@
 | Navigation | `apps/web/components/AppShell.tsx` (`NAV`) |
 | Formatting | `apps/web/lib/format.ts` |
 | Agent rules | `AGENTS.md` |
-| Progress | `docs/design/EXECUTION_PROGRESS.md` |
 
 If two sources disagree, the CSS tokens win for values, the design-director wins for intent.
 

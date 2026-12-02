@@ -35,7 +35,7 @@
 | 8 | `Select` | native select props, forwarded ref | native option colors | no searchable/clearable |
 | 9 | `Textarea` | native textarea props | auto min-height | — |
 | 10 | `Check` | `checked`, `onChange`, `label`, `disabled` | controlled only | no indeterminate; no radio |
-| 11 | `Modal` | `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size: lg \| xl` | Escape closes, body scroll lock, backdrop click | **no focus trap, no `aria-labelledby`, no focus restore, no initial focus** |
+| 11 | `Modal` | `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size: lg \\| xl` | focus trap, initial focus, focus restore, Escape, body scroll lock, backdrop click, `aria-modal`, `aria-labelledby` | browser verification is still required for nested/complex dialogs |
 | 12 | `DataTable<T>` | `columns`, `rows`, `rowKey`, `onRowClick`, `loading`, `empty`, `footer`, `compact` | loading row, empty row, clickable rows, sticky header (CSS) | no sorting, filtering, selection, bulk actions, column visibility, resize, export |
 | 13 | `EmptyState` | `title`, `sub` | icon + text | no action/CTA slot |
 | 14 | `Loading` | `label` | spinner + text | no skeletons |
