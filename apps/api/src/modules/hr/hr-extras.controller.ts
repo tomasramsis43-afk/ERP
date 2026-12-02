@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { parsePage } from '../../common/utils/pagination';
-import { DecideLeaveDto, ImportPunchesDto, ProcessPunchesDto } from './dto/hr.dto';
+import { DecideLeaveDto, HireApplicantDto, ImportPunchesDto, ProcessPunchesDto } from './dto/hr.dto';
 import { HrPunchesService } from './hr-punches.service';
 import { HrRecordsService } from './hr-records.service';
 import { HrReportsService } from './hr-reports.service';
@@ -47,6 +47,12 @@ export class HrExtrasController {
     return this.records.decidePromotion(id, dto.approve, u);
   }
 
+  @Post('applicants/:id/hire')
+  @RequirePermissions('hr:create', 'hr:update')
+  hireApplicant(@Param('id', ParseUUIDPipe) id: string, @Body() dto: HireApplicantDto, @CurrentUser() u: AuthUser) {
+    return this.records.hireApplicant(id, dto, u);
+  }
+
   @Get('punches')
   @RequirePermissions('hr:view')
   listPunches(@Query() query: Record<string, string | undefined>) {
@@ -62,7 +68,7 @@ export class HrExtrasController {
   @Post('punches/process')
   @RequirePermissions('hr:update')
   processPunches(@Body() dto: ProcessPunchesDto, @CurrentUser() u: AuthUser) {
-    return this.punches.process(dto.from, dto.to, u);
+    return this.punches.process(dto.from, dto.to, dto.markAbsent === true, u);
   }
 
   @Get('attendance-report')

@@ -11,6 +11,8 @@ import { AttendanceStatusDto } from './dto/hr.dto';
 const DAY_MS = 86_400_000;
 const MAX_IMPORT_ROWS = 5000;
 const MAX_PROCESS_DAYS = 62;
+const MAX_ABSENCE_DAYS = 31;
+const DEFAULT_WEEKEND = [5, 6];
 const MAX_REPORTED_SKIPS = 50;
 const NAIVE_DATETIME = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2})?$/;
 
@@ -21,6 +23,15 @@ export function parsePunchTime(value: unknown): Date | null {
   const naive = NAIVE_DATETIME.exec(text);
   const date = new Date(naive ? `${naive[1]}T${naive[2]}${naive[3] ?? ':00'}Z` : text);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Dates (YYYY-MM-DD) in [from, to] that are strictly before `before` and not a weekend day (0 = Sunday). */
+export function workingDays(from: Date, to: Date, before: Date, weekend: number[]): string[] {
+  const days: string[] = [];
+  for (let t = from.getTime(); t <= to.getTime() && t < before.getTime(); t += DAY_MS) {
+    if (!weekend.includes(new Date(t).getUTCDay())) days.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return days;
 }
 
 function minutesOfDay(date: Date): number {
@@ -74,12 +85,16 @@ export class HrPunchesService {
   }
 
   /** Turns raw punches of a date range into attendance: first punch is check-in, last is check-out. */
-  async process(from: string, to: string, user: AuthUser) {
+  async process(from: string, to: string, markAbsent: boolean, user: AuthUser) {
     const start = toDate(from);
     const end = toDate(to);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new BadRequestException('Invalid date range');
     if (end < start) throw new BadRequestException('End date is before start date');
     if ((end.getTime() - start.getTime()) / DAY_MS + 1 > MAX_PROCESS_DAYS) throw new BadRequestException(`Range is limited to ${MAX_PROCESS_DAYS} days`);
+
+    if (markAbsent && (end.getTime() - start.getTime()) / DAY_MS + 1 > MAX_ABSENCE_DAYS) {
+      throw new BadRequestException(`Marking absences is limited to ${MAX_ABSENCE_DAYS} days`);
+    }
 
     const punches = await this.prisma.punchLog.findMany({
       where: { employeeId: { not: null }, punchedAt: { gte: start, lt: new Date(end.getTime() + DAY_MS) } },
@@ -143,7 +158,38 @@ export class HrPunchesService {
         skipped.push({ code, date: day.date, reason: e instanceof Error ? e.message : 'Failed' });
       }
     }
-    return { days: days.size, processed, late, skipped: skipped.length, skippedDetails: skipped.slice(0, MAX_REPORTED_SKIPS) };
+    const absent = markAbsent ? await this.markAbsences(start, end, user, skipped) : 0;
+    return { days: days.size, processed, late, absent, skipped: skipped.length, skippedDetails: skipped.slice(0, MAX_REPORTED_SKIPS) };
+  }
+
+  private async weekendDays(): Promise<number[]> {
+    const setting = await this.prisma.setting.findFirst({ where: { key: 'hr.weekendDays' } });
+    const value = setting?.value;
+    return Array.isArray(value) && value.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ? (value as number[]) : DEFAULT_WEEKEND;
+  }
+
+  /** Active employees with no attendance record on a past working day are marked absent. Leave days already have a record. */
+  private async markAbsences(start: Date, end: Date, user: AuthUser, skipped: { code: string; date: string; reason: string }[]): Promise<number> {
+    const dates = workingDays(start, end, toDate(new Date().toISOString()), await this.weekendDays());
+    if (!dates.length) return 0;
+    const [employees, recorded] = await Promise.all([
+      this.prisma.employee.findMany({ where: { isActive: true }, select: { id: true, code: true, hireDate: true } }),
+      this.prisma.attendance.findMany({ where: { date: { gte: start, lte: end } }, select: { employeeId: true, date: true } }),
+    ]);
+    const seen = new Set(recorded.map((a) => `${a.employeeId}|${a.date.toISOString().slice(0, 10)}`));
+    let absent = 0;
+    for (const employee of employees) {
+      for (const date of dates) {
+        if (toDate(date) < employee.hireDate || seen.has(`${employee.id}|${date}`)) continue;
+        try {
+          await this.attendance.record({ employeeId: employee.id, date, status: AttendanceStatusDto.ABSENT, note: 'No punches' }, user);
+          absent += 1;
+        } catch (e) {
+          skipped.push({ code: employee.code, date, reason: e instanceof Error ? e.message : 'Failed' });
+        }
+      }
+    }
+    return absent;
   }
 
   async list(p: PageParams, query: { q?: string; from?: string; to?: string }) {
