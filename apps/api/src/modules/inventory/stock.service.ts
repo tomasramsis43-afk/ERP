@@ -56,16 +56,23 @@ export class StockService {
     const unique = [...new Map(pairs.map((p) => [`${p.warehouseId}:${p.productId}`, p])).values()].sort((a, b) =>
       `${a.warehouseId}:${a.productId}`.localeCompare(`${b.warehouseId}:${b.productId}`),
     );
-    // Raw SQL bypasses the tenant middleware, so the organization is stamped explicitly from the
-    // warehouse. Without it a non-default tenant's balance would silently land in the default org
-    // and the stock would look empty to its owner.
-    // Product rows are locked first and in a fixed order (apply() locks the product before touching balances), so two
-    // documents with the same products in opposite line order cannot deadlock each other.
+    // Raw SQL bypasses tenant middleware. Resolve warehouse ownership first and only lock
+    // products belonging to one of the requested warehouse organizations.
+    const warehouseIds = [...new Set(unique.map((p) => p.warehouseId))];
+    const orgByWarehouse = await this.organizationByWarehouse(tx, warehouseIds);
+    // Product rows are locked in a fixed order to avoid deadlocks between multi-line documents.
     const productIds = [...new Set(unique.map((p) => p.productId))].sort();
-    if (productIds.length > 0) {
-      await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" IN (${Prisma.join(productIds)}) ORDER BY "id" FOR UPDATE`;
+    if (productIds.length > 0 && warehouseIds.length > 0) {
+      await tx.$queryRaw`SELECT p."id" FROM "Product" p
+        WHERE p."id" IN (${Prisma.join(productIds)})
+          AND EXISTS (
+            SELECT 1 FROM "Warehouse" w
+            WHERE w."id" IN (${Prisma.join(warehouseIds)})
+              AND COALESCE(w."organizationId", default_org_id()) =
+                  COALESCE(p."organizationId", default_org_id())
+          )
+        ORDER BY p."id" FOR UPDATE OF p`;
     }
-    const orgByWarehouse = await this.organizationByWarehouse(tx, unique.map((p) => p.warehouseId));
     for (const p of unique) {
       await tx.$executeRaw`INSERT INTO "StockBalance" ("organizationId", "warehouseId", "productId", "quantity")
         VALUES (${orgByWarehouse.get(p.warehouseId) ?? null}::text, ${p.warehouseId}, ${p.productId}, 0)
