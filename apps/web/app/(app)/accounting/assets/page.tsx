@@ -96,8 +96,8 @@ export default function AssetsPage() {
         disposalType,
         proceeds: disposalType === 'SCRAP' ? '0.00' : proceeds,
         ...(disposalType === 'SALE' ? { financialAccountId } : {}),
-        gainAccountId,
-        lossAccountId,
+        ...(gainAccountId ? { gainAccountId } : {}),
+        ...(lossAccountId ? { lossAccountId } : {}),
       });
       toast.success(tr('تم استبعاد الأصل وترحيل القيد المحاسبي', 'Asset disposed and accounting entry posted'));
       setDisposing(null);
@@ -108,6 +108,10 @@ export default function AssetsPage() {
       setBusy(false);
     }
   }
+
+  const carryingAmount = disposing ? Math.max(0, Number(disposing.cost) - Number(disposing.accumulatedDepreciation)) : 0;
+  const disposalGainRequired = Boolean(disposing && disposalType === 'SALE' && Number(proceeds || 0) > carryingAmount);
+  const disposalLossRequired = Boolean(disposing && Number(disposalType === 'SCRAP' ? 0 : proceeds || 0) < carryingAmount);
 
   return (
     <>
@@ -221,7 +225,7 @@ export default function AssetsPage() {
           ) : (
             <div className="muted">{tr('سيتم تحميل صافي القيمة الدفترية على حساب الخسائر المحدد أدناه.', 'The remaining net book value will be charged to the selected loss account below.')}</div>
           )}
-          {disposalType === 'SALE' && (
+          {disposalGainRequired && (
             <Field label={tr('حساب أرباح بيع الأصول', 'Asset disposal gain account')} required>
               <Select value={gainAccountId} required onChange={(e) => setGainAccountId(e.target.value)}>
                 <option value="">—</option>
@@ -229,12 +233,14 @@ export default function AssetsPage() {
               </Select>
             </Field>
           )}
-          <Field label={tr('حساب خسائر استبعاد الأصول', 'Asset disposal loss account')} required>
-            <Select value={lossAccountId} required onChange={(e) => setLossAccountId(e.target.value)}>
-              <option value="">—</option>
-              {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'EXPENSE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
-            </Select>
-          </Field>
+          {disposalLossRequired && (
+            <Field label={tr('حساب خسائر استبعاد الأصول', 'Asset disposal loss account')} required>
+              <Select value={lossAccountId} required onChange={(e) => setLossAccountId(e.target.value)}>
+                <option value="">—</option>
+                {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'EXPENSE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+              </Select>
+            </Field>
+          )}
           <div className="muted">{tr('لن يتم ترحيل الاستبعاد إلا بعد اختيار الحسابات المطلوبة. يجب ترحيل الإهلاك المستحق حتى تاريخ الاستبعاد أولاً.', 'The disposal is posted only after selecting the required accounts. Post depreciation due through the disposal date first.')}</div>
         </form>
       </Modal>
