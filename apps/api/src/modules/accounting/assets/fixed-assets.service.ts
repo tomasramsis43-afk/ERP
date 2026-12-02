@@ -282,7 +282,7 @@ export class FixedAssetsService {
       newData: {
         disposalType: dto.disposalType,
         proceeds: proceeds.toFixed(2),
-        journalEntryId: result.entry.id,
+        journalEntryId: result.entry?.id ?? result.asset.disposalEntryId ?? null,
         carryingAmount: result.carryingAmount.toFixed(2),
         gainOrLoss: result.difference.toFixed(2),
       },
