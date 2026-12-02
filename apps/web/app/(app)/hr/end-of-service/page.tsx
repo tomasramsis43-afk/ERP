@@ -8,7 +8,7 @@ export default function Page() {
   const { tr } = useApp();
   return (
     <>
-      <PageHeader title={tr('نهاية الخدمة والمخالصة', 'End of service')} sub={tr('مكافأة نهاية الخدمة وتصفية الحساب', 'End-of-service gratuity and settlement')} />
+      <PageHeader title={tr('نهاية الخدمة والمخالصة', 'End of service')} />
       <EndOfServiceTab />
     </>
   );

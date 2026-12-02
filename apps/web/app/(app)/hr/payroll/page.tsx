@@ -8,7 +8,7 @@ export default function Page() {
   const { tr } = useApp();
   return (
     <>
-      <PageHeader title={tr('المرتبات', 'Payroll')} sub={tr('مسيرات الرواتب الشهرية', 'Monthly payroll runs')} />
+      <PageHeader title={tr('المرتبات', 'Payroll')} />
       <PayrollTab />
     </>
   );

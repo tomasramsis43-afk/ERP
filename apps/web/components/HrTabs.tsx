@@ -13,6 +13,8 @@ import { queryString, today } from '@/lib/format';
 export function EmployeesTab() {
   const { tr, lang } = useApp();
   const users = useApi<{ items: { id: string; fullName: string; email: string }[] }>('users?pageSize=100');
+  const departments = useApi<{ items: { id: string; nameAr: string }[] }>('hr/records/departments?pageSize=100');
+  const shifts = useApi<{ items: { id: string; nameAr: string; startTime: string; endTime: string }[] }>('hr/records/shifts?pageSize=100');
   return (
     <ResourcePage<any>
       title={tr('الموظفون', 'Employees')}
@@ -22,6 +24,8 @@ export function EmployeesTab() {
         { key: 'code', header: tr('الكود', 'Code'), width: '100px', render: (r) => <span className="tree-code">{r.code}</span> },
         { key: 'name', header: tr('الاسم', 'Name'), render: (r) => (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr) },
         { key: 'job', header: tr('المسمى', 'Job title'), render: (r) => r.jobTitle || '—' },
+        { key: 'dept', header: tr('القسم', 'Department'), render: (r) => r.department?.nameAr ?? '—' },
+        { key: 'shift', header: tr('الوردية', 'Shift'), render: (r) => r.shift?.nameAr ?? '—' },
         { key: 'salary', header: tr('الراتب الأساسي', 'Base salary'), align: 'end', render: (r) => <Money value={r.baseSalary} /> },
         { key: 'allowance', header: tr('البدلات', 'Allowance'), align: 'end', render: (r) => <Money value={r.allowance} /> },
         { key: 'insurance', header: tr('التأمينات', 'Social insurance'), align: 'center', render: (r) => (r.isSociallyInsured ? <Badge tone="ok">{tr('مؤمن', 'Insured')}</Badge> : <Badge tone="danger">{tr('معفى', 'Exempt')}</Badge>) },
@@ -34,6 +38,8 @@ export function EmployeesTab() {
         { name: 'nameEn', label: tr('الاسم بالإنجليزية', 'English name'), col: 'col-4' },
         { name: 'jobTitle', label: tr('المسمى الوظيفي', 'Job title'), col: 'col-4' },
         { name: 'phone', label: tr('الهاتف', 'Phone'), type: 'tel', col: 'col-4' },
+        { name: 'departmentId', label: tr('القسم', 'Department'), type: 'select', col: 'col-4', options: (departments.data?.items ?? []).map((d) => ({ value: d.id, label: d.nameAr })) },
+        { name: 'shiftId', label: tr('الوردية', 'Shift'), type: 'select', col: 'col-4', options: (shifts.data?.items ?? []).map((x) => ({ value: x.id, label: `${x.nameAr} (${x.startTime}-${x.endTime})` })) },
         { name: 'hireDate', label: tr('تاريخ التعيين', 'Hire date'), type: 'date', required: true, hideInEdit: true, col: 'col-4' },
         { name: 'baseSalary', label: tr('الراتب الأساسي', 'Base salary'), type: 'money', required: true, col: 'col-4' },
         { name: 'allowance', label: tr('البدلات', 'Allowance'), type: 'money', col: 'col-4' },

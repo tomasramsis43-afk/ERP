@@ -26,6 +26,7 @@ export class EmployeesService {
       if (!linkedUser || (branchId && linkedUser.branchId !== branchId)) throw new NotFoundException('User not found');
       if (await this.prisma.employee.findUnique({ where: { userId: dto.userId } })) throw new ConflictException('User is already linked to an employee');
     }
+    await this.assertStructure(dto);
     const e = await this.prisma.employee.create({ data: { ...dto, branchId, hireDate: toDate(dto.hireDate), isSociallyInsured, socialInsuranceExemptionReason: isSociallyInsured ? null : exemptionReason } });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Employee', entityId: e.id, newData: { code: e.code } });
     return e;
@@ -36,6 +37,7 @@ export class EmployeesService {
     const existing = await this.prisma.employee.findUnique({ where: { id } });
     if (typeof actor !== 'string') this.assertBranch(existing, actor);
     else if (!existing) throw new NotFoundException('Employee not found');
+    await this.assertStructure(dto);
     const isSociallyInsured = dto.isSociallyInsured ?? existing.isSociallyInsured;
     const exemptionReason = dto.socialInsuranceExemptionReason !== undefined
       ? (dto.socialInsuranceExemptionReason?.trim() || null)
@@ -63,7 +65,13 @@ export class EmployeesService {
       ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { nameAr: { contains: q, mode: 'insensitive' } }, { nameEn: { contains: q, mode: 'insensitive' } }] } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.employee.findMany({ where, orderBy: { code: 'asc' }, skip: p.skip, take: p.pageSize }),
+      this.prisma.employee.findMany({
+        where,
+        orderBy: { code: 'asc' },
+        skip: p.skip,
+        take: p.pageSize,
+        include: { department: { select: { nameAr: true, nameEn: true } }, shift: { select: { nameAr: true, nameEn: true } } },
+      }),
       this.prisma.employee.count({ where }),
     ]);
     return { items, total, page: p.page, pageSize: p.pageSize };
@@ -78,6 +86,11 @@ export class EmployeesService {
     });
     const outstanding = Number(advances._sum.amount ?? 0) - Number(advances._sum.repaid ?? 0);
     return { ...e, outstandingAdvances: outstanding.toFixed(2) };
+  }
+
+  private async assertStructure(dto: { departmentId?: string; shiftId?: string }) {
+    if (dto.departmentId && !(await this.prisma.department.findUnique({ where: { id: dto.departmentId }, select: { id: true } }))) throw new NotFoundException('Department not found');
+    if (dto.shiftId && !(await this.prisma.shift.findUnique({ where: { id: dto.shiftId }, select: { id: true } }))) throw new NotFoundException('Shift not found');
   }
 
   private assertBranch(employee: { branchId: string | null } | null, user: AuthUser): asserts employee is { branchId: string | null } {
