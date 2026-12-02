@@ -19,7 +19,7 @@ describe('purchase invoice cancellation concurrency', () => {
       .rejects.toBeInstanceOf(ConflictException);
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
-    expect(String(queryRaw.mock.calls[0][0].sql)).toContain('FOR UPDATE');
+    expect(String(queryRaw.mock.calls[0][0].join(''))).toContain('FOR UPDATE');
     expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(findUnique.mock.invocationCallOrder[1]);
     expect(stock.reverseMovements).not.toHaveBeenCalled();
   });
