@@ -153,3 +153,36 @@ describe('FixedAssetsService.dispose accounting', () => {
     await expect(svc.dispose('asset-1', dto, 'user-1')).rejects.toThrow('A sale requires positive proceeds and a receiving cash/bank account');
   });
 });
+
+
+  it('returns the existing disposal on an identical retry without posting or auditing twice', async () => {
+    const asset = {
+      id: 'asset-1',
+      status: 'DISPOSED',
+      disposalEntryId: 'disposal-journal',
+      disposalType: 'SCRAP',
+      disposalDate: new Date('2026-06-30T00:00:00.000Z'),
+      disposalProceeds: { toString: () => '0.00' },
+      cost: { toString: () => '1200.00' },
+      accumulatedDepreciation: { toString: () => '300.00' },
+    };
+    const tx = {
+      fixedAsset: { findUnique: jest.fn().mockResolvedValue(asset) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: asset.id }]),
+    };
+    const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) } as any;
+    const posting = { post: jest.fn() } as any;
+    const audit = { record: jest.fn() } as any;
+    const svc = new FixedAssetsService(prisma, posting, {} as any, audit);
+
+    const result = await svc.dispose('asset-1', {
+      disposalDate: '2026-06-30',
+      disposalType: 'SCRAP',
+      proceeds: '0.00',
+      lossAccountId: 'loss-account',
+    } as any, 'user-1');
+
+    expect(result).toBe(asset);
+    expect(posting.post).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
