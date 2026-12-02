@@ -102,3 +102,15 @@ The maintenance pull request remains open and unmerged. No production deployment
 A further review of raw SQL inventory paths found that the low-stock list endpoint filtered `StockBalance.organizationId` but did not explicitly constrain the joined `Product.organizationId`. The query now applies the active tenant to both tables and retains the active-branch and selected-warehouse filters. A focused `InventoryService` regression test asserts the tenant and branch predicates are present in the generated SQL.
 
 Latest change: `2278654b72642a07652126d6b4433566ddaddb59` (includes the preceding SQL fix). This change has **not yet been validated by a GitHub Actions run**. Do not treat it as CI-passed until a run for the exact PR head succeeds. No schema, migration, accounting formula, or production data was changed.
+
+
+## Latest raw-SQL isolation review — 2026-12-02
+
+The API raw-SQL review identified two additional defensive isolation gaps:
+
+- Inventory weighted-average costing and on-hand aggregation now join stock balances to their owning product and require matching organization ownership, with the database default-organization fallback for legacy nullable organization values. Regression tests cover both aggregate paths.
+- General-ledger raw SQL now constrains both the journal line and its parent journal entry to the active organization, in addition to the existing branch predicate. A regression test verifies the tenant and branch predicates.
+
+The low-stock inventory list endpoint was also updated to constrain both joined stock balances and products to the active tenant, with a regression test for the generated SQL.
+
+Code/test commits in this pass: `f584cbdfcb9f8ee14eb5df25e62cb35a20474fdd`, `d4e3650fbf030c1c64b1bfb0efeae24c8ab3bd4b`, `e470b9b335f45d59140d177452a7f5726d60dfa3`, and `8388864d9f274161aaec4c8041d9b860d684ff5b`. These changes are on the maintenance PR head after the status update and **have not yet been validated by CI**. No schema, migration, accounting formula, or production data was changed.
