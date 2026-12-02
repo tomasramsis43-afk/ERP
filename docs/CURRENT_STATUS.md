@@ -213,13 +213,14 @@ The fixed-asset disposal endpoint now distinguishes SALE and SCRAP and posts a b
 
 - SALE requires positive proceeds and a selected active cash/bank financial account; its linked GL account is debited.
 - SCRAP requires zero proceeds and no receiving financial account.
-- Both paths require the user to select a postable gain/loss account from the chart of accounts. No unverified default account code is assumed.
+- The operator selects a postable revenue account only when the transaction produces a gain, or a postable expense account only when it produces a loss. The API validates account classification and does not assume an unverified default code.
 - The service derecognizes original asset cost and accumulated depreciation, then posts the difference between proceeds and carrying amount as a gain (credit) or loss (debit).
 - The asset row is locked and re-read before calculations; disposal shares the same lock as depreciation.
 - A disposal is rejected if its date precedes the purchase date or the end date of an already-posted depreciation period. The service does not silently calculate or post missing depreciation.
 - The journal uses a deterministic idempotency key and is committed atomically with disposal type, proceeds, journal reference, and DISPOSED status.
 - Reversing a disposal journal now locks the journal and asset, posts the reversal, and reopens the asset/clears its disposal metadata in the same transaction; an audit event records the linked reversal.
 - Migration 0045_fixed_asset_disposal_accounting adds the disposal metadata fields. Existing historical disposed assets are preserved and are not assigned fabricated journal entries.
+- The web screen now collects disposal type/date, sale proceeds, receiving financial account, and the appropriate gain or loss account; it only asks for the account needed by the calculated result.
 - Regression tests cover sale gain, scrap loss, missing sale cash/bank account, the shared asset lock, and journal reversal/reopening.
 
 This completes the previously identified code-path gap, subject to CI and a production-like database migration rehearsal. It does not assert that a specific chart-of-accounts mapping is universally correct: the operator must select the appropriate gain/loss account for the organization's accounting policy.
@@ -234,7 +235,7 @@ Code/test commits: `4f65cf9a843495c3927548642b8ac0e47f352c8c`, `54f5cfd663c493e3
 ## Latest accounting and HR corrections — 2026-12-02
 
 - Historical payroll now filters open employee advances by advanceDate <= payroll month end, preventing an advance paid later from being deducted from an earlier payroll period.
-- Fixed-asset SALE and SCRAP now generate balanced disposal journals and persist the disposal journal reference and proceeds. Sale requires an active receiving financial account; both disposal paths require an explicitly selected gain/loss account. Reversing the disposal journal restores the asset register state atomically.
+- Fixed-asset SALE and SCRAP now generate balanced disposal journals and persist the disposal journal reference and proceeds. Sale requires an active receiving financial account; the appropriate revenue or expense account is selected based on the gain/loss result. Reversing the disposal journal restores the asset register state atomically.
 - Added Prisma migration 0045_fixed_asset_disposal_accounting and updated the FixedAsset model. Existing disposed assets remain historical and are not backfilled with invented accounting entries.
 - Added/updated regression tests for payroll period eligibility and fixed-asset sale/scrap postings and concurrency.
 
