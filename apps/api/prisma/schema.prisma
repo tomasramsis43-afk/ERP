@@ -2277,3 +2277,20 @@ model EmployeeDocument {
   @@index([expiryDate])
   @@index([organizationId])
 }
+
+/// A user's saved report: report kind plus its filters (relative preset or fixed dates).
+model SavedReport {
+  id          String   @id @default(uuid())
+  name        String
+  kind        String
+  params      Json
+  isShared    Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([organizationId, createdById, name])
+  @@index([organizationId, createdById])
+  @@index([organizationId, isShared])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+}

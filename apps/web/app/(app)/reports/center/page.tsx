@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useApp } from '@/components/Providers';
 import { Button, Card, CardHead, Column, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Money, PageHeader, Select, SummaryStrip } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
-import { download } from '@/lib/api';
+import { del, download, post } from '@/lib/api';
 import { queryString } from '@/lib/format';
 
 type Group = 'day' | 'week' | 'month' | 'year';
@@ -20,6 +20,7 @@ interface DimRow { id: string | null; code: string; nameAr: string | null; nameE
 interface Kpis { sales: { invoices: number; netSales: string; grossProfit: string; marginPct: string }; purchases: { documents: number; net: string; vat: string; total: string }; expenses: { operating: string }; profit: { gross: string; net: string }; debts: { receivables: string; payables: string; asOf: string } }
 interface CmpMetric { key: string; current: string; previous: string; change: string; changePct: string | null }
 interface Cmp { compare: string; current: { from: string; to: string }; previous: { from: string; to: string }; metrics: CmpMetric[] }
+interface Saved { id: string; name: string; kind: string; params: { preset?: Preset; group?: Group; compare?: 'previous' | 'lastYear'; from?: string; to?: string }; isShared: boolean; mine: boolean }
 interface Dim { summary: Record<string, string | number>; rows: DimRow[] }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -80,6 +81,9 @@ export default function ReportsCenterPage() {
   const [group, setGroup] = useState<Group>('day');
   const [search, setSearch] = useState('');
   const [compare, setCompare] = useState<'' | 'previous' | 'lastYear'>('');
+  const [saveName, setSaveName] = useState('');
+  const [saveShared, setSaveShared] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function pick(p: Preset) {
     setPreset(p);
@@ -109,6 +113,44 @@ export default function ReportsCenterPage() {
     download(`reports/export/${exportName}${queryString({ format, lang, from, to, group: active?.kind === 'sales-trend' || active?.kind === 'payments-trend' ? group : undefined })}`);
   const kpis = useApi<Kpis>(!active && from <= to ? `reports/kpis${queryString({ from, to })}` : null);
   const cmp = useApi<Cmp>(active?.kind === 'sales-trend' && compare && path ? `reports/period-comparison${queryString({ from, to, compare })}` : null);
+  const saved = useApi<Saved[]>('reports/saved');
+  const KIND_TO_ENTRY: Record<string, Entry> = {
+    'sales-trend': { kind: 'sales-trend', ar: 'المبيعات والأرباح', en: 'Sales and profit' },
+    'payments-trend': { kind: 'payments-trend', ar: 'المدفوعات', en: 'Payments' },
+    'sales-by-representative': { kind: 'rep', ar: 'المبيعات حسب المندوب', en: 'Sales by representative' },
+    'sales-by-creator': { kind: 'creator', ar: 'المبيعات حسب منشئ الفاتورة', en: 'Sales by invoice creator' },
+    'sales-by-customer': { kind: 'customer', ar: 'المبيعات حسب العميل', en: 'Sales by customer' },
+  };
+  function openSaved(r: Saved) {
+    const e = KIND_TO_ENTRY[r.kind];
+    if (!e) return;
+    const pr = r.params;
+    setActive(e);
+    setSearch('');
+    setGroup(pr.group ?? 'day');
+    setCompare(pr.compare ?? '');
+    if (pr.preset && pr.preset !== 'custom') pick(pr.preset);
+    else if (pr.from && pr.to) { setPreset('custom'); setFrom(pr.from); setTo(pr.to); }
+  }
+  async function saveCurrent() {
+    setSaveError(null);
+    try {
+      await post('reports/saved', {
+        name: saveName.trim(),
+        kind: exportName,
+        isShared: saveShared,
+        params: { preset, group: active?.kind === 'sales-trend' || active?.kind === 'payments-trend' ? group : undefined, compare: active?.kind === 'sales-trend' ? compare : undefined, ...(preset === 'custom' ? { from, to } : {}) },
+      });
+      setSaveName('');
+      saved.reload();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  async function removeSaved(id: string) {
+    try { await del(`reports/saved/${id}`); saved.reload(); } catch (err) { setSaveError(err instanceof Error ? err.message : String(err)); }
+  }
+
   const state = active?.kind === 'sales-trend' ? sales : active?.kind === 'payments-trend' ? pays : dim;
 
   const presets: { id: Preset; ar: string; en: string }[] = [
@@ -196,6 +238,22 @@ export default function ReportsCenterPage() {
               ]} />
             ) : null}
           </Card>
+          {saved.data && saved.data.length > 0 ? (
+            <Card>
+              <CardHead title={tr('تقاريري المحفوظة', 'Saved reports')} />
+              <ErrorNote error={saveError} />
+              <div>
+                {saved.data.map((r) => (
+                  <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <button type="button" className="btn btn-ghost" onClick={() => openSaved(r)}>
+                      {r.name}{r.isShared ? ` · ${tr('مشترك', 'Shared')}` : ''}
+                    </button>
+                    {r.mine ? <Button variant="ghost" size="sm" onClick={() => removeSaved(r.id)}>{tr('حذف', 'Delete')}</Button> : null}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           {SECTIONS.map((s) => (
             <Card key={s.id}>
@@ -250,6 +308,17 @@ export default function ReportsCenterPage() {
                 </Field>
               ) : null}
             </div>
+            <div className="form-grid">
+              <Field label={tr('حفظ هذا التقرير باسم', 'Save this report as')} className="col-6"><Input value={saveName} maxLength={100} onChange={(e) => setSaveName(e.target.value)} /></Field>
+              <Field label={tr('مشاركة مع المؤسسة', 'Share with organization')} className="col-3">
+                <Select value={saveShared ? '1' : '0'} onChange={(e) => setSaveShared(e.target.value === '1')}>
+                  <option value="0">{tr('لا', 'No')}</option>
+                  <option value="1">{tr('نعم', 'Yes')}</option>
+                </Select>
+              </Field>
+              <Field label=" " className="col-3"><Button variant="ghost" disabled={!saveName.trim()} onClick={saveCurrent}>{tr('حفظ', 'Save')}</Button></Field>
+            </div>
+            <ErrorNote error={saveError} />
             {from > to ? <ErrorNote error={tr('تاريخ البداية بعد تاريخ النهاية', 'Start date is after end date')} /> : null}
           </Card>
 

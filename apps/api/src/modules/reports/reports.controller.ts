@@ -1,6 +1,6 @@
-import { BadRequestException, Controller, Get, Param, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '../../common/decorators/auth.decorators';
+import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { AgingReportService } from './aging-report.service';
 import { DashboardService } from './dashboard.service';
@@ -9,6 +9,8 @@ import { InventoryReportsService } from './inventory-reports.service';
 import { Lang } from './export-tables';
 import { renderCsv, renderPdf, renderXlsx } from './exporters';
 import { ComparisonQueryDto, KpiQueryDto, PaymentsReportQueryDto, PeriodGroup, PeriodReportQueryDto, SalesByDimensionQueryDto } from './dto/period-report-query.dto';
+import { CreateSavedReportDto } from './dto/saved-report.dto';
+import { SavedReportsService } from './saved-reports.service';
 import { KpisService } from './kpis.service';
 import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
@@ -34,7 +36,26 @@ export class ReportsController {
     private readonly trade: TradeReportsService,
     private readonly periods: PeriodReportsService,
     private readonly kpis: KpisService,
+    private readonly saved: SavedReportsService,
   ) {}
+
+  @Get('saved')
+  @RequirePermissions('reports:view')
+  listSaved(@CurrentUser() u: AuthUser) {
+    return this.saved.list(u.id);
+  }
+
+  @Post('saved')
+  @RequirePermissions('reports:view')
+  createSaved(@Body() dto: CreateSavedReportDto, @CurrentUser() u: AuthUser) {
+    return this.saved.create(u.id, dto);
+  }
+
+  @Delete('saved/:id')
+  @RequirePermissions('reports:view')
+  removeSaved(@Param('id') id: string, @CurrentUser() u: AuthUser) {
+    return this.saved.remove(u.id, id);
+  }
 
   @Get('kpis')
   @RequirePermissions('accounting:view', 'reports:view')

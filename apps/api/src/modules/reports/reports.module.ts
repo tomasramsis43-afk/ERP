@@ -3,6 +3,7 @@ import { AccountingModule } from '../accounting/accounting.module';
 import { AgingReportService } from './aging-report.service';
 import { DashboardService } from './dashboard.service';
 import { InventoryReportsService } from './inventory-reports.service';
+import { SavedReportsService } from './saved-reports.service';
 import { KpisService } from './kpis.service';
 import { PeriodReportsService } from './period-reports.service';
 import { ProfitabilityService } from './profitability.service';
@@ -14,6 +15,6 @@ import { TradeReportsService } from './trade-reports.service';
 @Module({
   imports: [AccountingModule],
   controllers: [ReportsController],
-  providers: [StatementsService, AgingReportService, DashboardService, ReportTablesService, ProfitabilityService, InventoryReportsService, TradeReportsService, PeriodReportsService, KpisService],
+  providers: [StatementsService, AgingReportService, DashboardService, ReportTablesService, ProfitabilityService, InventoryReportsService, TradeReportsService, PeriodReportsService, KpisService, SavedReportsService],
 })
 export class ReportsModule {}
