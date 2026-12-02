@@ -33,6 +33,7 @@ export default function AssetsPage() {
   const [disposing, setDisposing] = useState<Asset | null>(null);
   const [disposalType, setDisposalType] = useState<'SALE' | 'SCRAP'>('SALE');
   const [disposalDate, setDisposalDate] = useState(today());
+  const [disposalIdempotencyKey, setDisposalIdempotencyKey] = useState('');
   const [proceeds, setProceeds] = useState('');
   const [financialAccountId, setFinancialAccountId] = useState('');
   const [gainAccountId, setGainAccountId] = useState('');
@@ -80,6 +81,7 @@ export default function AssetsPage() {
     setDisposing(asset);
     setDisposalType('SALE');
     setDisposalDate(today());
+    setDisposalIdempotencyKey(uuid());
     setProceeds('');
     setFinancialAccountId('');
     setGainAccountId('');
@@ -94,6 +96,7 @@ export default function AssetsPage() {
       await patch(`accounting/assets/${disposing.id}/dispose`, {
         disposalDate,
         disposalType,
+        idempotencyKey: disposalIdempotencyKey,
         proceeds: disposalType === 'SCRAP' ? '0.00' : proceeds,
         ...(disposalType === 'SALE' ? { financialAccountId } : {}),
         ...(gainAccountId ? { gainAccountId } : {}),
