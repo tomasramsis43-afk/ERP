@@ -34,7 +34,11 @@ export class VouchersService {
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.voucher.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (existing) return existing;
+        if (existing) {
+          const branch = typeof actor === 'string' ? null : branchScope(actor);
+          if (branch && existing.branchId !== branch) throw new NotFoundException('Voucher not found');
+          return existing;
+        }
       }
       throw e;
     }
