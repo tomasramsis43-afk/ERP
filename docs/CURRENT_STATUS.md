@@ -95,3 +95,10 @@ The aging, statement, trade-report, and dashboard services were reviewed in this
 GitHub Actions CI run **531** completed successfully on commit `89807ed1cc3b95e00aebd6234b0753579415d38e`. The workflow conclusion is `success`. This run validates the repository status-documentation update on the current maintenance head. The preceding report-precision validation in CI runs **529** and **530** also completed successfully, including the Decimal aggregation regression test and API/web Docker image builds.
 
 The maintenance pull request remains open and unmerged. No production deployment, database migration, or change to financial source records was performed. Production-like integration testing and manual review of all business workflows remain outstanding.
+
+
+## Latest tenant-isolation review — 2026-12-02
+
+A further review of raw SQL inventory paths found that the low-stock list endpoint filtered `StockBalance.organizationId` but did not explicitly constrain the joined `Product.organizationId`. The query now applies the active tenant to both tables and retains the active-branch and selected-warehouse filters. A focused `InventoryService` regression test asserts the tenant and branch predicates are present in the generated SQL.
+
+Latest change: `2278654b72642a07652126d6b4433566ddaddb59` (includes the preceding SQL fix). This change has **not yet been validated by a GitHub Actions run**. Do not treat it as CI-passed until a run for the exact PR head succeeds. No schema, migration, accounting formula, or production data was changed.
