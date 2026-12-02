@@ -266,3 +266,8 @@ A race was found between editing an account's opening balance and a journal post
 
 
 The shared lock order is explicitly fiscal period first, then chart accounts. Manual draft posting was aligned with automatic posting, and year-end close already holds the period lock before posting its closing journals. This prevents an account-lock/period-lock inversion between ordinary postings and year-end closing.
+
+
+## CI failure corrections — 2026-12-02
+
+The latest available CI run at the time of review stopped during API type-check/build with three TypeScript errors: nullable disposal journal entry in the audit payload, invalid `PURCHASE` enum literal in a stock-service test (correct value `PURCHASE_IN`), and an incorrectly referenced `$queryRaw` variable in a voucher-cancellation test. All three were corrected on `maintenance/repository-cleanup`. The workflow had not yet produced a run for the corrected branch head when this status was updated; do not treat the earlier failed run as validation of the fixes.
