@@ -176,7 +176,23 @@ export class FixedAssetsService {
       if (!locked.length) throw new NotFoundException('Fixed asset not found');
       const asset = await tx.fixedAsset.findUnique({ where: { id } });
       if (!asset) throw new NotFoundException('Fixed asset not found');
-      if (asset.status !== 'ACTIVE') throw new ConflictException('Asset is already disposed');
+      if (asset.status === 'DISPOSED') {
+        const sameRequest = asset.disposalEntryId &&
+          asset.disposalType === dto.disposalType &&
+          asset.disposalDate?.getTime() === disposalDate.getTime() &&
+          dec(asset.disposalProceeds.toString()).eq(proceeds);
+        if (sameRequest) {
+          return {
+            asset,
+            entry: null,
+            carryingAmount: dec(asset.cost.toString()).minus(asset.accumulatedDepreciation.toString()),
+            difference: proceeds.minus(dec(asset.cost.toString()).minus(asset.accumulatedDepreciation.toString())),
+            created: false,
+          };
+        }
+        throw new ConflictException('Asset is already disposed');
+      }
+      if (asset.status !== 'ACTIVE') throw new ConflictException('Asset cannot be disposed in its current status');
       if (disposalDate < asset.purchaseDate) throw new BadRequestException('Disposal date cannot precede the purchase date');
 
       const lastDepreciation = await tx.assetDepreciation.findFirst({
@@ -250,9 +266,9 @@ export class FixedAssetsService {
           disposalEntryId: entry.id,
         },
       });
-      return { asset: updated, entry, carryingAmount, difference };
+      return { asset: updated, entry, carryingAmount, difference, created: true };
     });
-    await this.audit.record({
+    if (result.created) await this.audit.record({
       userId: actorId,
       action: 'DISPOSE_ASSET',
       entity: 'FixedAsset',
