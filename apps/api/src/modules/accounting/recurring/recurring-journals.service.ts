@@ -136,21 +136,21 @@ export class RecurringJournalsService implements OnModuleInit {
   }
 
   private nextDate(from: Date, frequency: string, dayOfMonth: number | null, dayOfWeek: number | null): Date {
-    const d = new Date(from);
-    d.setHours(0, 0, 0, 0);
+    // Persisted dates are UTC calendar dates. UTC arithmetic avoids host timezone
+    // shifts and avoids Date#setMonth overflow (e.g. Jan 31 rolling into March).
+    const year = from.getUTCFullYear();
+    const month = from.getUTCMonth();
+    const day = from.getUTCDate();
     if (frequency === 'DAILY') {
-      d.setDate(d.getDate() + 1);
-      return d;
+      return new Date(Date.UTC(year, month, day + 1));
     }
     if (frequency === 'WEEKLY') {
-      d.setDate(d.getDate() + 7);
-      const target = dayOfWeek ?? d.getDay();
-      d.setDate(d.getDate() + ((target - d.getDay() + 7) % 7));
-      return d;
+      const target = dayOfWeek ?? from.getUTCDay();
+      const delta = ((target - from.getUTCDay() + 7) % 7) || 7;
+      return new Date(Date.UTC(year, month, day + delta));
     }
-    d.setMonth(d.getMonth() + 1);
-    const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(Math.min(dayOfMonth ?? d.getDate(), daysInMonth));
-    return d;
+    const nextMonth = month + 1;
+    const daysInMonth = new Date(Date.UTC(year, nextMonth + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, nextMonth, Math.min(dayOfMonth ?? day, daysInMonth)));
   }
 }
