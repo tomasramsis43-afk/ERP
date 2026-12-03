@@ -40,7 +40,7 @@ describe('JournalPostingService account locking', () => {
       'lock-row', 'read-accounts', 'create-entry',
     ]);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
-    expect(tx.fiscalPeriod.findFirst.mock.calls[0][0].where).toMatchObject({ organizationId: 'org-1' });
+    expect((tx.fiscalPeriod.findFirst.mock.calls as unknown as { where: object }[][])[0][0].where).toMatchObject({ organizationId: 'org-1' });
   });
 
   it('rejects accounts from more than one organization before attempting to post', async () => {

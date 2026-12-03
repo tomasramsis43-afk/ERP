@@ -38,7 +38,7 @@ function build(
           attempts.set(where.email, record);
           return record;
         }),
-        update: jest.fn(async ({ where, data }: { where: { email: string }; data: object }) => {
+        update: jest.fn(async ({ where, data }: { where: { email: string }; data: Record<string, unknown> }) => {
           const record = { ...attempts.get(where.email), ...data };
           attempts.set(where.email, record);
           return record;
@@ -111,7 +111,7 @@ describe('AuthService', () => {
       { 'a@b.c': { email: 'a@b.c', failedCount: 5, lockedUntil: new Date(Date.now() - 1000) } },
     );
     await expect(service.login('a@b.c', 'wrong-password', {})).rejects.toThrow(UnauthorizedException);
-    const first = prisma.loginAttempt.upsert.mock.calls[0][0] as {
+    const first = prisma.loginAttempt.upsert.mock.calls[0][0] as unknown as {
       update: { failedCount: number; lockedUntil: Date | null };
     };
     expect(first.update.failedCount).toBe(1);
