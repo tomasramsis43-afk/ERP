@@ -63,7 +63,9 @@ Still open (decisions or verification needed; none were changed):
 2. **Three high-severity production advisories remain** (`@xmldom/xmldom`, `image-size`, `postcss`). `@xmldom/xmldom` needs a major `expo` upgrade; schedule it separately with mobile testing.
 3. **Migration history:** two migrations share the `0002` prefix and `0009` is absent. Ordering is deterministic (lexicographic), and applied migrations must not be renamed. Do not renumber.
 4. **Audit records are written after the business transaction commits**, through the shared client rather than the transaction client (for example journal posting and reversal in `journal.service.ts`). If the audit insert failed after the commit, the financial change would exist without its audit row. Writing the audit row inside the same transaction is the stricter design, but it needs confirmation that tenant defaults for `AuditLog.organizationId` behave the same on a transaction client, so change it together with a run against a real PostgreSQL.
-5. Page-by-page behaviour of buttons and forms has not been exercised; only web-to-API route and DTO consistency was checked (204 calls, 0 mismatches).
+5. **Aging report memory use:** `AgingReportService.report` loads every posted party journal line up to the as-of date into memory and ages it in application code. It is correct but grows with total history. Reducing it (open items only, or SQL-side bucketing) changes how credits are applied to invoices, which is an accounting decision, so it was not changed.
+6. **`StockBalance` keys:** the database still has the baseline primary key on `(warehouseId, productId)`, while the Prisma model declares uniqueness on `(warehouseId, productId, binId)`. The `ON CONFLICT ("warehouseId","productId")` used by `lockBalances` relies on that primary key. With it in place, one balance row per product per warehouse is possible, so bin-level balances need a decision before they are relied on.
+7. Page-by-page behaviour of buttons and forms has not been exercised; only web-to-API route and DTO consistency was checked (204 calls, 0 mismatches).
 
 ## Maintenance rules
 
