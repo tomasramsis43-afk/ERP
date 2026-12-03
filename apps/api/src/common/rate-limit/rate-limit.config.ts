@@ -14,7 +14,7 @@ export interface ConcurrencyLimit {
 export type RateTierName = 'default' | 'auth' | 'sync' | 'report' | 'export' | 'webhook';
 
 /** Where a pre-auth per-account identifier comes from in the request body. */
-export type IdentifierSource = 'email' | 'token';
+export type IdentifierSource = 'email' | 'token' | 'customerCode';
 
 export interface TierLimits {
   /** Pre-auth: per client IP. */
@@ -58,6 +58,8 @@ export function limitsFor(spec: TierSpec): TierLimits {
         'forgot-password': { ip: 5, account: 5 },
         'reset-password': { ip: 5, account: 5 },
         logout: { ip: 30, account: 30 },
+        // Public portal self-registration proves identity with customer code + phone only, so it is throttled hard.
+        register: { ip: 5, account: 5 },
       };
       const key = spec.name.toUpperCase().replace(/-/g, '_');
       const defaults = base[spec.name] ?? { ip: 10, account: 10 };

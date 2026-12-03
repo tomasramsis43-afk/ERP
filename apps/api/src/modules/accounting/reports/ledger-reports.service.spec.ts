@@ -27,7 +27,10 @@ describe('LedgerReportsService tenant isolation', () => {
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
     const call = queryRaw.mock.calls[0];
-    const query = { sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) };
+    // The service nests Prisma.sql fragments (tenant/branch filters) inside the tagged template, so the outer
+    // strings array alone does not contain them. Re-render the call to get the full SQL and flattened values.
+    const rendered = Prisma.sql(call[0], ...call.slice(1));
+    const query = { sql: rendered.sql, values: rendered.values };
     const sql = query.sql;
     expect(sql).toContain('l."organizationId"');
     expect(sql).toContain('e."organizationId"');

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { InventoryService } from './inventory.service';
 
 describe('InventoryService low-stock tenant isolation', () => {
@@ -24,7 +25,9 @@ describe('InventoryService low-stock tenant isolation', () => {
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
     const call = queryRaw.mock.calls[0];
-    const query = { sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) };
+    // Tenant/branch predicates are nested Prisma.sql fragments; re-render the call to see the full SQL and values.
+    const rendered = Prisma.sql(call[0], ...call.slice(1));
+    const query = { sql: rendered.sql, values: rendered.values };
     const sql = query.sql;
     expect(sql).toContain('b."organizationId"');
     expect(sql).toContain('p."organizationId"');

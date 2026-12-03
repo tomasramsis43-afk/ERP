@@ -1,4 +1,5 @@
 import { dec } from '@erp/accounting-engine';
+import { Prisma } from '@prisma/client';
 import { StockService } from './stock.service';
 
 describe('StockService tenant-safe stock aggregates', () => {
@@ -36,7 +37,7 @@ describe('StockService tenant-safe stock aggregates', () => {
     await service.lockBalances(tx as any, [{ warehouseId: 'warehouse-a', productId: 'product-a' }]);
 
     const productLockQuery = queryRaw.mock.calls
-      .map((call: any[]) => ({ sql: Array.isArray(call[0]) ? call[0].join('') : String(call[0]), values: call.slice(1) }))
+      .map((call: any[]) => { const rendered = Prisma.sql(call[0], ...call.slice(1)); return { sql: rendered.sql, values: rendered.values }; })
        .find((query: any) => String(query.sql).includes('FROM "Product" p')) as { sql: string; values: any[] } | undefined;
     expect(productLockQuery).toBeDefined();
     if (!productLockQuery) throw new Error('Expected product row-lock query');
@@ -44,7 +45,12 @@ describe('StockService tenant-safe stock aggregates', () => {
     expect(sql).toContain('FROM "Warehouse" w');
     expect(sql).toContain('COALESCE(w."organizationId", default_org_id())');
     expect(sql).toContain('COALESCE(p."organizationId", default_org_id())');
-    expect(productLockQuery.values).toContain('tenant-a');
+    // Ownership is enforced inside the SQL (warehouse org = product org), not by a tenant parameter: the lock
+    // must be limited to the requested products and warehouses, and the balance insert must carry the
+    // warehouse's organization.
+    expect(productLockQuery.values).toEqual(expect.arrayContaining(['product-a', 'warehouse-a']));
+    const insertCall = tx.$executeRaw.mock.calls[0];
+    expect(Prisma.sql(insertCall[0], ...insertCall.slice(1)).values).toContain('tenant-a');
   });
 
   it('does not lock or read a product outside the warehouse organization', async () => {

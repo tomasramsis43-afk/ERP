@@ -33,11 +33,14 @@ describe('JournalPostingService account locking', () => {
     });
 
     expect(result.entry.id).toBe('entry-1');
+    // A plain (lock-free) account read resolves the organization first; then the period is locked and
+    // re-read; only then are account rows locked. The period -> accounts lock order is unchanged.
     expect(events).toEqual([
-      'read-period', 'lock-row', 'read-period',
-      'read-accounts', 'lock-row', 'read-accounts', 'create-entry',
+      'read-accounts', 'read-period', 'lock-row', 'read-period',
+      'lock-row', 'read-accounts', 'create-entry',
     ]);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(tx.fiscalPeriod.findFirst.mock.calls[0][0].where).toMatchObject({ organizationId: 'org-1' });
   });
 
   it('rejects accounts from more than one organization before attempting to post', async () => {
@@ -63,6 +66,7 @@ describe('JournalPostingService account locking', () => {
         { accountId: 'account-b', debit: '0.00', credit: '100.00' },
       ],
     })).rejects.toThrow('Journal lines must use accounts from one organization');
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // Invalid input is rejected before any row lock is taken.
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 });

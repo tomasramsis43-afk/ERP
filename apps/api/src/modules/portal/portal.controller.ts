@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/auth.decorators';
+import { RateLimit } from '../../common/rate-limit/rate-limit.decorators';
 import { AuthUser, CurrentUser, RequirePermissions } from '../../common/decorators/auth.decorators';
 import { PortalService } from './portal.service';
 import { PortalRegisterDto } from './dto/portal.dto';
@@ -13,6 +14,7 @@ export class PortalController {
 
   @Post('register')
   @Public()
+  @RateLimit('auth', 'register', 'customerCode')
   register(@Body() dto: PortalRegisterDto) {
     return this.portal.register(dto.email, dto.password, dto.customerCode, dto.phone ?? '');
   }
