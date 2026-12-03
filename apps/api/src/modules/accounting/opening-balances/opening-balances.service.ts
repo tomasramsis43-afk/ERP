@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Decimal, JournalLineInput, dec, roundMoney } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
 import { AuditService } from '../../audit/audit.service';
@@ -23,9 +24,11 @@ export class OpeningBalancesService {
 
   async create(dto: CreateOpeningBalancesDto, actorId: string) {
     const date = toDate(dto.date);
-    const key = dto.idempotencyKey ? `opening-balances:${dto.idempotencyKey}` : undefined;
+    const key = `opening-balances:${dto.idempotencyKey}`;
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    let result: { entry: Prisma.JournalEntryGetPayload<{ include: { lines: true } }>; created: boolean };
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
       const acc = await this.accounts.resolve(['RECEIVABLES', 'PAYABLES', 'OPENING_EQUITY'], tx);
       const lines: JournalLineInput[] = [];
       let customerTotal = new Decimal(0);
@@ -70,7 +73,19 @@ export class OpeningBalancesService {
         },
         tx,
       );
-    });
+      });
+    } catch (error) {
+      // Concurrent requests with the same key can both pass the initial lookup;
+      // return the committed winner rather than turning a safe retry into a 500.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existing = await this.prisma.journalEntry.findUnique({
+          where: { idempotencyKey: key },
+          include: { lines: true },
+        });
+        if (existing) return existing;
+      }
+      throw error;
+    }
 
     if (result.created) {
       await this.audit.record({

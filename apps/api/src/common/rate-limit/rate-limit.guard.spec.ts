@@ -94,6 +94,20 @@ describe('rate-limit guards', () => {
     expect(await status(make(PreAuthRateLimitGuard, other).canActivate(other.ctx))).toBe(200);
   });
 
+  it('portal register: limits guesses per customer code even when every request comes from a different IP', async () => {
+    process.env.RATE_LIMIT_AUTH_REGISTER_ACCOUNT = '2';
+    const { make } = guards();
+    const spec = { tier: 'auth', name: 'register', identifierFrom: 'customerCode' };
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const f = build({ spec }, { ip: `10.1.0.${i}`, headers: {}, body: { customerCode: 'C-0001 ', email: `a${i}@x.test` } });
+      codes.push(await status(make(PreAuthRateLimitGuard, f).canActivate(f.ctx)));
+    }
+    expect(codes).toEqual([200, 200, 429, 429]);
+    const other = build({ spec }, { ip: '10.1.0.99', headers: {}, body: { customerCode: 'C-0002' } });
+    expect(await status(make(PreAuthRateLimitGuard, other).canActivate(other.ctx))).toBe(200);
+  });
+
   it('webhook tier: limits per connection and per IP independently', async () => {
     process.env.RATE_LIMIT_WEBHOOK_CONNECTION = '2';
     const { make } = guards();

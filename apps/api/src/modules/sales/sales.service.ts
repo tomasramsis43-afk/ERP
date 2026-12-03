@@ -280,7 +280,12 @@ export class SalesService {
 
   async cancel(id: string, reason: string, user: AuthUser) {
     const invoice = await this.prisma.$transaction(async (tx) => {
-      const inv = await tx.salesInvoice.findUnique({ where: { id } });
+      let inv = await tx.salesInvoice.findUnique({ where: { id } });
+      if (!inv) throw new NotFoundException('Invoice not found');
+      await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
+      // Share the same row lock as loadOriginal(): a return cannot race a sale cancellation.
+      await tx.$queryRaw`SELECT "id" FROM "SalesInvoice" WHERE "id" = ${inv.id} FOR UPDATE`;
+      inv = await tx.salesInvoice.findUnique({ where: { id } });
       if (!inv) throw new NotFoundException('Invoice not found');
       await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
       if (inv.status !== 'POSTED') throw new ConflictException('Document is already cancelled');
@@ -426,7 +431,14 @@ export class SalesService {
   }
 
   private async loadOriginal(tx: Tx, dto: CreateSalesReturnDto) {
-    const original = await tx.salesInvoice.findUnique({ where: { id: dto.originalInvoiceId! }, include: { lines: true } });
+    // First resolve the invoice through tenant/branch-aware Prisma middleware, then lock it.
+    // This serializes concurrent returns against the same sale and against cancellation.
+    const visible = await tx.salesInvoice.findUnique({ where: { id: dto.originalInvoiceId! } });
+    if (!visible || visible.kind !== 'SALE' || visible.status !== 'POSTED') {
+      throw new BadRequestException('Original invoice not found or not returnable');
+    }
+    await tx.$queryRaw`SELECT "id" FROM "SalesInvoice" WHERE "id" = ${visible.id} FOR UPDATE`;
+    const original = await tx.salesInvoice.findUnique({ where: { id: visible.id }, include: { lines: true } });
     if (!original || original.kind !== 'SALE' || original.status !== 'POSTED') {
       throw new BadRequestException('Original invoice not found or not returnable');
     }

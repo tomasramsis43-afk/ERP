@@ -1,6 +1,6 @@
 ---
 name: inventory-management-ux
-description: Warehouse, stock, product and movement UX for Mizan ERP — stock balances, transfers, counts, batches, low-stock and goods documents. Use for any inventory or warehouse screen.
+description: Warehouse, stock, product and movement UX for ERP project — stock balances, transfers, counts, batches, low-stock and goods documents. Use for any inventory or warehouse screen.
 ---
 
 # Inventory Management UX
@@ -71,7 +71,7 @@ Activate when:
 - [ ] Irreversible actions guarded.
 - [ ] Real API data only.
 
-## Mizan examples
+## ERP examples
 
 - Stock count: table of product, system qty, counted qty, variance; post button gated.
 - Transfer: source → destination, lines with availability check.

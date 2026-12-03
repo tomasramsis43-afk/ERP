@@ -1,4 +1,4 @@
-# Mizan ERP — Skills Index
+# Repository Agent Skills Index
 
 All skills live in `.opencode/skills/<name>/SKILL.md` and use YAML frontmatter (`name`, `description`) so the coding agent can discover them natively.
 

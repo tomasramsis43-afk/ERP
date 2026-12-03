@@ -57,25 +57,53 @@ export class JournalService {
   }
 
   async postDraft(id: string, actorId: string) {
-    const entry = await this.prisma.journalEntry.findUnique({ where: { id }, include: { lines: true } });
-    if (!entry) throw new NotFoundException('Journal entry not found');
-    if (entry.status !== 'DRAFT') throw new ConflictException('Only draft entries can be posted');
-    if (entry.createdById && entry.createdById === actorId) {
-      await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
-    }
-
-    // Re-run the shared validation on stored lines before the entry becomes immutable.
-    try {
-      validateJournal(
-        entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit.toString(), credit: l.credit.toString() })),
-      );
-    } catch (e) {
-      if (e instanceof UnbalancedEntryError || e instanceof InvalidLineError) throw new BadRequestException(e.message);
-      throw e;
-    }
+    const initial = await this.prisma.journalEntry.findUnique({ where: { id }, include: { lines: true } });
+    if (!initial) throw new NotFoundException('Journal entry not found');
 
     const posted = await this.prisma.$transaction(async (tx) => {
-      await this.posting.assertPeriodOpen(tx, entry.entryDate);
+      // Serialize competing approvers and re-read the draft after acquiring its row lock.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "JournalEntry"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Journal entry not found');
+      const entry = await tx.journalEntry.findUnique({ where: { id }, include: { lines: true } });
+      if (!entry) throw new NotFoundException('Journal entry not found');
+      if (entry.status !== 'DRAFT') throw new ConflictException('Only draft entries can be posted');
+
+      if (entry.createdById && entry.createdById === actorId) {
+        await this.assertNotSelfPosting(entry.lines.reduce((a, l) => a.plus(dec(l.debit.toString())), dec('0')));
+      }
+
+      // Keep the same lock order as automatic posting and year-end close: period first, then accounts.
+      await this.posting.assertPeriodOpen(tx, entry.entryDate, entry.organizationId);
+
+      // Draft posting must share the same account locks as automatic posting;
+      // otherwise an account could be deactivated while this draft is being approved.
+      const accountIds = [...new Set(entry.lines.map((line) => line.accountId))];
+      let accounts = await tx.account.findMany({ where: { id: { in: accountIds } } });
+      if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      const organizationId = accounts[0]?.organizationId ?? null;
+      if (accounts.some((account) => (account.organizationId ?? null) !== organizationId)) {
+        throw new BadRequestException('Journal lines must use accounts from one organization');
+      }
+      const accountLocks = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
+        WHERE "id" IN (${Prisma.join(accountIds)}) AND "organizationId" IS NOT DISTINCT FROM ${organizationId}
+        ORDER BY "id" FOR UPDATE`;
+      if (accountLocks.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      accounts = await tx.account.findMany({ where: { id: { in: accountIds } } });
+      if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+      const badAccount = accounts.find((account) => !account.isActive || !account.isPostable);
+      if (badAccount) throw new BadRequestException(`Account ${badAccount.code} is inactive or not postable`);
+
+      try {
+        validateJournal(
+          entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit.toString(), credit: l.credit.toString() })),
+        );
+      } catch (e) {
+        if (e instanceof UnbalancedEntryError || e instanceof InvalidLineError) throw new BadRequestException(e.message);
+        throw e;
+      }
+
       return tx.journalEntry.update({
         where: { id },
         data: { status: 'POSTED', postedById: actorId, postedAt: new Date() },
@@ -93,6 +121,7 @@ export class JournalService {
     return posted;
   }
 
+
   /** Corrections never edit a posted entry: they add an equal and opposite one, linked and audited. */
   async reverse(id: string, dto: ReverseJournalDto, actorId: string) {
     const original = await this.prisma.journalEntry.findUnique({
@@ -100,6 +129,75 @@ export class JournalService {
       include: { lines: true, reversal: true },
     });
     if (!original) throw new NotFoundException('Journal entry not found');
+
+    // Reversing a disposal must restore the asset state in the same transaction
+    // as the reversing journal; otherwise the register and general ledger diverge.
+    if (original.source === 'FIXED_ASSET_DISPOSAL' && original.sourceId) {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const journalLock = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "JournalEntry"
+          WHERE "id" = ${id} AND "organizationId" = ${original.organizationId}
+          FOR UPDATE`;
+        if (!journalLock.length) throw new NotFoundException('Journal entry not found');
+        const entry = await tx.journalEntry.findUnique({ where: { id }, include: { lines: true, reversal: true } });
+        if (!entry) throw new NotFoundException('Journal entry not found');
+        if (entry.reversal) return { entry: entry.reversal, created: false };
+        if (entry.status !== 'POSTED') throw new BadRequestException('Only posted entries can be reversed');
+
+        const initialAsset = await tx.fixedAsset.findUnique({ where: { disposalEntryId: entry.id } });
+        if (!initialAsset) throw new ConflictException('Disposed asset linked to this journal was not found');
+        const assetLock = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FixedAsset"
+          WHERE "id" = ${initialAsset.id} AND "organizationId" = ${initialAsset.organizationId}
+          FOR UPDATE`;
+        if (!assetLock.length) throw new NotFoundException('Fixed asset not found');
+        const asset = await tx.fixedAsset.findUnique({ where: { id: initialAsset.id } });
+        if (!asset || asset.status !== 'DISPOSED' || asset.disposalEntryId !== entry.id) {
+          throw new ConflictException('Asset disposal state no longer matches the journal entry');
+        }
+
+        const posted = await this.posting.post({
+          entryDate: dto.entryDate ? toDate(dto.entryDate) : entry.entryDate,
+          description: `Reversal of #${entry.number}: ${dto.reason}`,
+          source: 'REVERSAL',
+          sourceId: entry.id,
+          idempotencyKey: `reversal:${entry.id}`,
+          reversesId: entry.id,
+          createdById: actorId,
+          lines: reverseLines(entry.lines.map((line) => ({
+            accountId: line.accountId,
+            debit: line.debit.toString(),
+            credit: line.credit.toString(),
+            description: line.description ?? undefined,
+            partyType: (line.partyType as 'CUSTOMER' | 'SUPPLIER' | null) ?? undefined,
+            partyId: line.partyId ?? undefined,
+          }))),
+        }, tx);
+
+        await tx.fixedAsset.update({
+          where: { id: asset.id },
+          data: {
+            status: 'ACTIVE',
+            disposalDate: null,
+            disposalType: null,
+            disposalProceeds: '0',
+            disposalEntryId: null,
+          },
+        });
+        return { entry: posted.entry, created: posted.created };
+      });
+
+      if (result.created) {
+        await this.audit.record({
+          userId: actorId,
+          action: 'REVERSE',
+          entity: 'JournalEntry',
+          entityId: original.id,
+          newData: { reversalId: result.entry.id, assetReopened: true },
+          reason: dto.reason,
+        });
+      }
+      return result.entry;
+    }
+
     if (original.status !== 'POSTED') throw new BadRequestException('Only posted entries can be reversed');
     if (original.reversal) throw new ConflictException('Entry has already been reversed');
 

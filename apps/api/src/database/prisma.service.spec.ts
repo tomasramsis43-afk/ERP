@@ -69,6 +69,11 @@ describe('PrismaService branch scoping', () => {
 
   it('inherits the branch through parent relations', () => {
     expect(service['branchWhere']('JournalLine', 'b1')).toEqual({ entry: { branchId: 'b1' } });
+    expect(service['branchWhere']('SalesInvoiceLine', 'b1')).toEqual({ invoice: { branchId: 'b1' } });
+    expect(service['branchWhere']('PurchaseInvoiceLine', 'b1')).toEqual({ invoice: { branchId: 'b1' } });
+    // Inventory balances and FIFO layers have no branchId of their own; their warehouse owns the branch.
+    expect(service['branchWhere']('StockBalance', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
+    expect(service['branchWhere']('StockLayer', 'b1')).toEqual({ warehouse: { branchId: 'b1' } });
     expect(service['branchWhere']('CashboxClosing', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
     expect(service['branchWhere']('BankReconciliation', 'b1')).toEqual({ financialAccount: { branchId: 'b1' } });
     expect(service['branchWhere']('ReconciledLine', 'b1')).toEqual({ reconciliation: { financialAccount: { branchId: 'b1' } } });

@@ -56,16 +56,23 @@ export class StockService {
     const unique = [...new Map(pairs.map((p) => [`${p.warehouseId}:${p.productId}`, p])).values()].sort((a, b) =>
       `${a.warehouseId}:${a.productId}`.localeCompare(`${b.warehouseId}:${b.productId}`),
     );
-    // Raw SQL bypasses the tenant middleware, so the organization is stamped explicitly from the
-    // warehouse. Without it a non-default tenant's balance would silently land in the default org
-    // and the stock would look empty to its owner.
-    // Product rows are locked first and in a fixed order (apply() locks the product before touching balances), so two
-    // documents with the same products in opposite line order cannot deadlock each other.
+    // Raw SQL bypasses tenant middleware. Resolve warehouse ownership first and only lock
+    // products belonging to one of the requested warehouse organizations.
+    const warehouseIds = [...new Set(unique.map((p) => p.warehouseId))];
+    const orgByWarehouse = await this.organizationByWarehouse(tx, warehouseIds);
+    // Product rows are locked in a fixed order to avoid deadlocks between multi-line documents.
     const productIds = [...new Set(unique.map((p) => p.productId))].sort();
-    if (productIds.length > 0) {
-      await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" IN (${Prisma.join(productIds)}) ORDER BY "id" FOR UPDATE`;
+    if (productIds.length > 0 && warehouseIds.length > 0) {
+      await tx.$queryRaw`SELECT p."id" FROM "Product" p
+        WHERE p."id" IN (${Prisma.join(productIds)})
+          AND EXISTS (
+            SELECT 1 FROM "Warehouse" w
+            WHERE w."id" IN (${Prisma.join(warehouseIds)})
+              AND COALESCE(w."organizationId", default_org_id()) =
+                  COALESCE(p."organizationId", default_org_id())
+          )
+        ORDER BY p."id" FOR UPDATE OF p`;
     }
-    const orgByWarehouse = await this.organizationByWarehouse(tx, unique.map((p) => p.warehouseId));
     for (const p of unique) {
       await tx.$executeRaw`INSERT INTO "StockBalance" ("organizationId", "warehouseId", "productId", "quantity")
         VALUES (${orgByWarehouse.get(p.warehouseId) ?? null}::text, ${p.warehouseId}, ${p.productId}, 0)
@@ -98,7 +105,11 @@ export class StockService {
     if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
 
     const rows = await tx.$queryRaw<{ avgCost: Prisma.Decimal }[]>`
-      SELECT "avgCost" FROM "Product" WHERE "id" = ${input.productId} FOR UPDATE`;
+      SELECT "avgCost" FROM "Product"
+      WHERE "id" = ${input.productId}
+        AND COALESCE("organizationId", default_org_id()) =
+            COALESCE(${warehouse.organizationId ?? null}::text, default_org_id())
+      FOR UPDATE`;
     if (rows.length === 0) throw new BadRequestException('Product not found');
     const avgCost = dec(rows[0].avgCost.toString());
 
@@ -244,13 +255,21 @@ export class StockService {
 
   private async totalOnHand(tx: Tx, productId: string): Promise<Decimal> {
     const [{ total }] = await tx.$queryRaw<{ total: Prisma.Decimal }[]>`
-      SELECT COALESCE(SUM("quantity"), 0) AS total FROM "StockBalance" WHERE "productId" = ${productId}`;
+      SELECT COALESCE(SUM(b."quantity"), 0) AS total
+      FROM "StockBalance" b
+      JOIN "Product" p ON p."id" = b."productId"
+      WHERE b."productId" = ${productId}
+        AND COALESCE(b."organizationId", default_org_id()) = COALESCE(p."organizationId", default_org_id())`;
     return dec(total.toString());
   }
 
   private async updateAverageCost(tx: Tx, productId: string, oldAvg: Decimal, inQty: Decimal, inCost: Decimal) {
     const [{ total }] = await tx.$queryRaw<{ total: Prisma.Decimal }[]>`
-      SELECT COALESCE(SUM("quantity"), 0) AS total FROM "StockBalance" WHERE "productId" = ${productId}`;
+      SELECT COALESCE(SUM(b."quantity"), 0) AS total
+      FROM "StockBalance" b
+      JOIN "Product" p ON p."id" = b."productId"
+      WHERE b."productId" = ${productId}
+        AND COALESCE(b."organizationId", default_org_id()) = COALESCE(p."organizationId", default_org_id())`;
     const onHand = dec(total.toString());
     const newQty = onHand.plus(inQty);
     // With no positive stock on hand (nothing, or an oversold negative balance) the old average carries no weight:

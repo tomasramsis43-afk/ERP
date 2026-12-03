@@ -1,13 +1,13 @@
 ---
 name: accessibility-audit
-description: WCAG-oriented accessibility for Mizan ERP — semantics, keyboard, focus, contrast, ARIA and screen-reader behavior. Use when building interactive components, reviewing a page, or fixing accessibility defects.
+description: WCAG-oriented accessibility for ERP project — semantics, keyboard, focus, contrast, ARIA and screen-reader behavior. Use when building interactive components, reviewing a page, or fixing accessibility defects.
 ---
 
 # Accessibility Audit
 
 ## Role and purpose
 
-Make Mizan ERP usable by keyboard-only users, screen-reader users, low-vision users, and people with motor or cognitive constraints — without sacrificing visual quality.
+Make ERP project usable by keyboard-only users, screen-reader users, low-vision users, and people with motor or cognitive constraints — without sacrificing visual quality.
 
 Target: **WCAG 2.2 AA** where practical.
 
@@ -76,7 +76,7 @@ Activate when:
 - [ ] Reduced motion respected.
 - [ ] Errors announced and linked.
 
-## Mizan examples
+## ERP examples
 
 - Invoice editor fully usable via keyboard; totals announced on change.
 - Icon-only sidebar collapse has Arabic `aria-label`.

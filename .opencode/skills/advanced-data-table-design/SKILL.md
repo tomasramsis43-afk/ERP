@@ -73,7 +73,7 @@ Activate when:
 - [ ] Numbers aligned and formatted centrally.
 - [ ] Accessible headers and row actions.
 
-## Mizan examples
+## ERP examples
 
 - Sales invoices: number, customer, date, total, paid, status, actions.
 - Stock movements: product, warehouse, type, qty in/out, balance, date.

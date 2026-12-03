@@ -1,6 +1,6 @@
-# Mizan ERP — Iconography & Logo
+# Iconography and Application Mark Guidance
 
----
+This document describes icon consistency and neutral application-mark usage. It does not assign a product name, wordmark, or final brand identity.
 
 ## 1. Icon system
 
@@ -28,66 +28,48 @@
 
 Implement with a `.icon-flip` class under `[dir='rtl']`.
 
----
-
 ## 2. Icon usage rules
 
 - One icon per action label; don't stack icons.
-- Icon-only buttons must have `aria-label` in Arabic.
+- Icon-only buttons must have an accessible Arabic `aria-label`.
 - Don't use an icon to replace a clear label for destructive actions.
 - Keep optical size consistent within a row.
 - No emoji as UI icons.
 
----
+## 3. Application mark
 
-## 3. Logo lockup
-
-- **Mark:** rounded square (`--r-sm`), gradient `--grad`, white glyph.
-- **Wordmark:** «ميزان» Cairo 800 + «لإدارة الأعمال» Cairo 500 in `--sub`.
-- **Compact:** mark only (collapsed sidebar, favicon, app icon).
-- **Full:** mark + wordmark (expanded sidebar, login).
-
-### Clear space & minimum size
-
-- Clear space ≥ height of «م».
-- Mark minimum 24px; full lockup minimum 120px wide.
-- Favicon: mark only, 32/180/512 exports.
-
----
+- Keep any existing app mark visually simple and legible at small sizes.
+- Use the existing semantic color tokens; do not hard-code a separate palette.
+- Do not add a product wordmark, product name, or Arabic business-name lockup until the repository owner explicitly confirms the identity.
+- Compact app surfaces may use an approved symbol only; do not invent a new symbol during unrelated maintenance.
 
 ## 4. Placement
 
-- Sidebar top, inline-start, with the org/branch context below.
-- Login: mark + wordmark on the art panel and/or card.
-- Print documents: small mark + document title; never dominate.
-- Never place the logo over a photo without a scrim.
-
----
+- Sidebar: inline-start, with organization/branch context below.
+- Login: keep identity treatment restrained and consistent with the approved app assets.
+- Print documents: small approved mark plus document title; never dominate.
+- Never place a mark over a photo without sufficient contrast.
 
 ## 5. Misuse
 
-- Stretching/skewing.
-- Recoloring the mark outside the gradient/white.
-- Adding drop shadows or outlines.
-- Rotating.
+- Stretching or skewing.
+- Recoloring outside approved theme tokens.
+- Adding unapproved shadows or outlines.
+- Rotating the mark.
 - Placing on low-contrast backgrounds.
-- Replacing the wordmark with a different typeface.
+- Introducing a new wordmark or product name without owner approval.
 
----
+## 6. App icons and PWA
 
-## 6. App icons & PWA
-
-- `manifest.json`: `theme_color #2f6bff`, `background_color #f5f7fd`.
-- Maskable icon should keep the mark within the safe zone (80%).
-- Dark mode icon may use the dark surface variant.
-
----
+- Keep manifest theme/background colors aligned with the application tokens.
+- Maskable icons must keep the symbol within the safe zone (80%).
+- Dark-mode assets must remain legible on dark surfaces.
 
 ## 7. Checklist
 
-- [ ] Consistent outline style.
+- [ ] Consistent outline icon style.
 - [ ] Correct size per context.
 - [ ] Directional icons flip in RTL.
-- [ ] Icon-only buttons labeled.
-- [ ] Logo clear space respected.
-- [ ] No misuse.
+- [ ] Icon-only buttons have accessible labels.
+- [ ] App mark is legible at required sizes.
+- [ ] No unapproved name or wordmark has been introduced.

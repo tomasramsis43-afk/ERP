@@ -8,40 +8,8 @@ import { download } from '@/lib/api';
 import { formatMoney, formatQty, queryString } from '@/lib/format';
 import { CompanyProfile, printReportDocument } from '@/components/PrintTemplates';
 
-interface Row { code: string; nameAr: string; nameEn: string; amount: string }
-interface Income {
-  from: string; to: string; revenue: Row[]; totalRevenue: string; costOfGoodsSold: Row[]; totalCostOfGoodsSold: string;
-  grossProfit: string; operatingExpenses: Row[]; totalOperatingExpenses: string; netProfit: string;
-}
-interface Balance {
-  asOf: string; assets: Row[]; totalAssets: string; liabilities: Row[]; totalLiabilities: string;
-  equity: Row[]; currentEarnings: string; totalEquity: string; totalLiabilitiesAndEquity: string; balanced: boolean;
-}
-interface CashFlow { openingCash: string; lines: { source: string; inflow: string; outflow: string; net: string }[]; totalInflow: string; totalOutflow: string; netChange: string; closingCash: string }
-interface VatDeclaration { from: string; to: string; outputVat: string; inputVat: string; netVat: string }
-interface SimpleOption { id: string; code?: string; nameAr: string; nameEn?: string | null }
-interface AgingRow { id: string; code: string; nameAr: string; nameEn: string; current: string; days1to30: string; days31to60: string; days61to90: string; over90: string; total: string; unappliedCredit: string }
-interface AgingReport { type: string; asOf: string; rows: AgingRow[]; totals: { current: string; days1to30: string; days31to60: string; days61to90: string; over90: string; total: string; unappliedCredit: string } }
-interface ProfitRow { key: string; code: string; nameAr: string; nameEn: string | null; quantity: string; revenue: string; cost: string; profit: string; marginPercent: string; invoices: number }
-interface ProfitReport { from: string; to: string; dimension: string; rows: ProfitRow[]; totals: { revenue: string; cost: string; profit: string; marginPercent: string } }
+import type { Row, Income, Balance, CashFlow, VatDeclaration, SimpleOption, AgingRow, AgingReport, ProfitRow, ProfitReport, ValRow, GlPair, ValuationReport, LowRow, OverRow, SlowRow, SlowReport, TradeProductRow, TradeCustomerRow, TradeAreaRow, TradeMatrixRow, TradePurchaseProductRow, TradePurchaseSupplierRow, TradeReport, TradeView } from './types';
 
-interface ValRow { warehouseId: string; warehouseNameAr: string; warehouseNameEn: string; productId: string; productCode: string; productNameAr: string; productNameEn: string; quantity: string; avgCost: string; valuationCost: string; value: string }
-interface GlPair { stockValue: string; glBalance: string; difference: string }
-interface ValuationReport { method: 'FIFO' | 'WEIGHTED_AVERAGE'; totalValue: string; rows: ValRow[]; glComparison: { inventory: GlPair; vehicleStock: GlPair } | null }
-interface LowRow { productId: string; code: string; nameAr: string; nameEn: string; onHand: string; reorderLevel: string; minLevel: string; shortfall: string; belowMin: boolean }
-interface OverRow { productId: string; code: string; nameAr: string; nameEn: string; onHand: string; maxLevel: string; excess: string; excessValue: string }
-interface SlowRow { productId: string; code: string; nameAr: string; nameEn: string; quantity: string; value: string; lastSaleDate: string | null }
-interface SlowReport { days: number; rows: SlowRow[] }
-
-interface TradeProductRow { productId: string; code: string; nameAr: string; nameEn: string; soldQty: string; returnedQty: string; netQty: string; netSales: string; cost: string; profit: string }
-interface TradeCustomerRow { customerId: string; code: string; nameAr: string; nameEn: string; areaNameAr: string; areaNameEn: string; invoiceCount: number; returnCount: number; netSales: string; vat: string; total: string; profit: string }
-interface TradeAreaRow { areaId: string; nameAr: string; nameEn: string; invoiceCount: number; netSales: string; vat: string; total: string; profit: string }
-interface TradeMatrixRow { productCode: string; productNameAr: string; productNameEn: string; dimCode: string; dimNameAr: string; dimNameEn: string; qty: string; netSales: string; profit: string }
-interface TradePurchaseProductRow { productId: string; code: string; nameAr: string; nameEn: string; purchasedQty: string; returnedQty: string; netQty: string; netAmount: string }
-interface TradePurchaseSupplierRow { supplierId: string; code: string; nameAr: string; nameEn: string; invoiceCount: number; returnCount: number; subtotal: string; vat: string; shipping: string; total: string }
-interface TradeReport { from: string; to: string; rows: Record<string, unknown>[] }
-
-type TradeView = 'sales-product' | 'sales-customer' | 'sales-area' | 'matrix' | 'purchase-product' | 'purchase-supplier';
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const sumOf = (rows: Record<string, unknown>[], key: string) => rows.reduce((acc, r) => acc + num(r[key]), 0);
 
@@ -122,7 +90,7 @@ export default function ReportsPage() {
   const topTradeRows = [...(trade.data?.rows ?? [])].sort((a, b) => num(b[tradeMetric]) - num(a[tradeMetric])).slice(0, 8);
   const maxTrade = Math.max(1, ...topTradeRows.map((r) => num(r[tradeMetric])));
 
-  const exportUrl = (name: string) => `reports/export/${name}?format=${exportFmt}&lang=${exportFmt === 'pdf' ? 'en' : exportLang}&${name.includes('balance') || name.includes('aging') ? `asOf=${asOf}` : `from=${from}&to=${to}`}`;
+  const exportUrl = (name: string) => `reports/export/${name}?format=${exportFmt}&lang=${exportLang}&${name.includes('balance') || name.includes('aging') ? `asOf=${asOf}` : `from=${from}&to=${to}`}`;
 
   const nameOf = (r: Row) => (lang === 'ar' ? r.nameAr : r.nameEn || r.nameAr);
   const money = (v: unknown) => formatMoney(String(v ?? '0'), lang);
@@ -194,6 +162,29 @@ export default function ReportsPage() {
         ],
         columns: [{ header: tr('المصدر', 'Source') }, { header: tr('وارد', 'Inflow'), align: 'end' }, { header: tr('صادر', 'Outflow'), align: 'end' }, { header: tr('الصافي', 'Net'), align: 'end' }],
         rows: d.lines.map((r) => [r.source, money(r.inflow), money(r.outflow), money(r.net)]),
+      },
+      printCompany,
+      lang,
+    );
+  }
+
+  function printVatDeclaration() {
+    if (!vat.data) return;
+    const d = vat.data;
+    printReportDocument(
+      {
+        title: tr('إقرار ضريبة القيمة المضافة', 'VAT declaration'),
+        subtitle: `${d.from} → ${d.to}`,
+        summary: [{ label: tr('صافي الضريبة', 'Net VAT'), value: money(d.netVat) }],
+        columns: [
+          { header: tr('البند', 'Item') },
+          { header: tr('المبلغ', 'Amount'), align: 'end' },
+        ],
+        rows: [
+          [tr('ضريبة المخرجات', 'Output VAT'), money(d.outputVat)],
+          [tr('ضريبة المدخلات', 'Input VAT'), money(d.inputVat)],
+          [tr('صافي الضريبة', 'Net VAT'), money(d.netVat)],
+        ],
       },
       printCompany,
       lang,
@@ -613,7 +604,7 @@ export default function ReportsPage() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} dir="ltr" />
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 150 }} dir="ltr" />
-          <Button variant="ghost" icon="printer" onClick={tab === 'income' ? printIncomeStatement : printCashFlow} disabled={tab === 'income' ? !income.data : !cashflow.data}>
+          <Button variant="ghost" icon="printer" onClick={tab === 'income' ? printIncomeStatement : tab === 'vat' ? printVatDeclaration : printCashFlow} disabled={tab === 'income' ? !income.data : tab === 'vat' ? !vat.data : !cashflow.data}>
             {tr('طباعة', 'Print')}
           </Button>
         </div>
@@ -1021,7 +1012,7 @@ export default function ReportsPage() {
               </Select>
             </Field>
             <Field label={tr('اللغة', 'Language')} className="col-3">
-              <Select value={exportFmt === 'pdf' ? 'en' : exportLang} disabled={exportFmt === 'pdf'} onChange={(e) => setExportLang(e.target.value as 'ar' | 'en')}>
+              <Select value={exportLang} onChange={(e) => setExportLang(e.target.value as 'ar' | 'en')}>
                 <option value="ar">العربية</option>
                 <option value="en">English</option>
               </Select>

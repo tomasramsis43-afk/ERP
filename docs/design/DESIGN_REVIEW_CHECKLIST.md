@@ -1,4 +1,4 @@
-# Mizan ERP — Design Review Checklist
+# Design Review Checklist
 
 Use before merging any visual/UI change. A reviewer marks each item pass / fail / n/a with evidence.
 
@@ -88,7 +88,7 @@ Use before merging any visual/UI change. A reviewer marks each item pass / fail 
 - [ ] No new unnecessary dependency.
 - [ ] No secrets or debug logs.
 - [ ] No build artifacts committed.
-- [ ] Docs/progress updated.
+- [ ] Relevant technical docs updated; project status changed only after verification.
 
 ---
 

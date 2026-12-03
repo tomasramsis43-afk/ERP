@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Decimal, dec } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
 import { toDate } from '../accounting/dto/journal.dto';
 
@@ -9,15 +10,16 @@ interface Bucket {
   code: string;
   nameAr: string;
   nameEn: string | null;
-  quantity: number;
-  revenue: number;
-  cost: number;
-  invoices: number;
+  quantity: Decimal;
+  revenue: Decimal;
+  cost: Decimal;
+  invoiceIds: Set<string>;
 }
 
 /**
  * Gross profitability from posted sales documents, net of returns.
- * Revenue and cost are taken from the invoice lines exactly as they were posted.
+ * Keep all accumulation in Decimal; converting to JS numbers can introduce
+ * rounding drift in financial totals when many invoice lines are aggregated.
  */
 @Injectable()
 export class ProfitabilityService {
@@ -55,11 +57,11 @@ export class ProfitabilityService {
       },
     });
 
-    const buckets = new Map<string, Bucket & { invoiceIds: Set<string> }>();
+    const buckets = new Map<string, Bucket>();
     const touch = (key: string, code: string, nameAr: string, nameEn: string | null) => {
       let b = buckets.get(key);
       if (!b) {
-        b = { key, code, nameAr, nameEn, quantity: 0, revenue: 0, cost: 0, invoices: 0, invoiceIds: new Set<string>() };
+        b = { key, code, nameAr, nameEn, quantity: dec(0), revenue: dec(0), cost: dec(0), invoiceIds: new Set<string>() };
         buckets.set(key, b);
       }
       return b;
@@ -67,27 +69,30 @@ export class ProfitabilityService {
 
     for (const line of lines) {
       const sign = line.invoice.kind === 'RETURN' ? -1 : 1;
-      let b: Bucket & { invoiceIds: Set<string> };
+      let b: Bucket;
       if (dimension === 'product') {
         b = touch(line.productId, line.product.code, line.product.nameAr, line.product.nameEn);
       } else if (dimension === 'customer') {
         const c = line.invoice.customer;
-        if (!c) continue;
-        b = touch(c.id, c.code, c.nameAr, c.nameEn);
+        b = c
+          ? touch(c.id, c.code, c.nameAr, c.nameEn)
+          : touch('CASH_WALK_IN', 'CASH', 'عميل نقدي', 'Cash Walk-in');
       } else {
         const r = line.invoice.customer?.region;
-        if (!r) continue;
-        b = touch(r.id, '', r.nameAr, r.nameEn);
+        b = r
+          ? touch(r.id, '', r.nameAr, r.nameEn)
+          : touch('UNASSIGNED', '', 'غير محدد / نقدي', 'Unassigned / Walk-in');
       }
-      b.quantity += Number(line.baseQty) * sign;
-      b.revenue += Number(line.lineNet) * sign;
-      b.cost += Number(line.baseQty) * Number(line.unitCost) * sign;
+      const signedQty = dec(line.baseQty.toString()).times(sign);
+      b.quantity = b.quantity.plus(signedQty);
+      b.revenue = b.revenue.plus(dec(line.lineNet.toString()).times(sign));
+      b.cost = b.cost.plus(dec(line.baseQty.toString()).times(line.unitCost.toString()).times(sign));
       b.invoiceIds.add(line.invoice.id);
     }
 
     const rows = [...buckets.values()]
       .map((b) => {
-        const profit = b.revenue - b.cost;
+        const profit = b.revenue.minus(b.cost);
         return {
           key: b.key,
           code: b.code,
@@ -97,21 +102,22 @@ export class ProfitabilityService {
           revenue: b.revenue.toFixed(2),
           cost: b.cost.toFixed(2),
           profit: profit.toFixed(2),
-          marginPercent: b.revenue === 0 ? '0.00' : ((profit / b.revenue) * 100).toFixed(2),
+          marginPercent: b.revenue.isZero() ? '0.00' : profit.div(b.revenue).times(100).toFixed(2),
           invoices: b.invoiceIds.size,
         };
       })
       .sort((a, b) => Number(b.profit) - Number(a.profit));
 
-    const totals = rows.reduce(
-      (a, r) => {
-        a.revenue += Number(r.revenue);
-        a.cost += Number(r.cost);
-        a.profit += Number(r.profit);
-        return a;
-      },
-      { revenue: 0, cost: 0, profit: 0 },
-    );
+    const totals = buckets.size
+      ? [...buckets.values()].reduce(
+          (a, b) => ({
+            revenue: a.revenue.plus(b.revenue),
+            cost: a.cost.plus(b.cost),
+            profit: a.profit.plus(b.revenue.minus(b.cost)),
+          }),
+          { revenue: dec(0), cost: dec(0), profit: dec(0) },
+        )
+      : { revenue: dec(0), cost: dec(0), profit: dec(0) };
 
     return {
       from: fromStr.slice(0, 10),
@@ -122,7 +128,7 @@ export class ProfitabilityService {
         revenue: totals.revenue.toFixed(2),
         cost: totals.cost.toFixed(2),
         profit: totals.profit.toFixed(2),
-        marginPercent: totals.revenue === 0 ? '0.00' : ((totals.profit / totals.revenue) * 100).toFixed(2),
+        marginPercent: totals.revenue.isZero() ? '0.00' : totals.profit.div(totals.revenue).times(100).toFixed(2),
       },
     };
   }

@@ -1,6 +1,6 @@
 ---
 name: empty-loading-error-state-design
-description: Design of empty, loading, error, offline and partial-data states for Mizan ERP. Use whenever a screen fetches data, a list can be empty, or a request can fail.
+description: Design of empty, loading, error, offline and partial-data states for the ERP system. Use whenever a screen fetches data, a list can be empty, or a request can fail.
 ---
 
 # Empty, Loading & Error States
@@ -70,7 +70,7 @@ Activate when:
 - [ ] Permission/offline handled.
 - [ ] No fake data.
 
-## Mizan examples
+## ERP examples
 
 - Sales list empty: "لا توجد فواتير بعد" + "إنشاء فاتورة".
 - Filtered empty: "لا نتائج لهذا البحث" + "مسح الفلاتر".

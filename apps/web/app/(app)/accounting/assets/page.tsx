@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp, useConfirm, useToast } from '@/components/Providers';
-import { Badge, Button, Card, CardHead, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Modal, Money, PageHeader } from '@/components/ui';
+import { useApp, useToast } from '@/components/Providers';
+import { Badge, Button, Card, CardHead, DataTable, EmptyState, ErrorNote, Field, Input, Loading, Modal, Money, PageHeader, Select } from '@/components/ui';
 import { useApi } from '@/lib/hooks';
 import { patch, post, uuid } from '@/lib/api';
 import { today } from '@/lib/format';
@@ -25,10 +25,19 @@ type Asset = {
 export default function AssetsPage() {
   const { tr, lang } = useApp();
   const toast = useToast();
-  const confirm = useConfirm();
+  const financialAccounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string; isActive?: boolean }[]>('financial-accounts');
+  const chartAccounts = useApi<{ id: string; code: string; nameAr: string; nameEn: string; type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'; isPostable: boolean; isActive: boolean }[]>('accounting/accounts');
   const assets = useApi<Asset[]>('accounting/assets');
   const [creating, setCreating] = useState(false);
   const [depreciating, setDepreciating] = useState<Asset | null>(null);
+  const [disposing, setDisposing] = useState<Asset | null>(null);
+  const [disposalType, setDisposalType] = useState<'SALE' | 'SCRAP'>('SALE');
+  const [disposalDate, setDisposalDate] = useState(today());
+  const [disposalIdempotencyKey, setDisposalIdempotencyKey] = useState('');
+  const [proceeds, setProceeds] = useState('');
+  const [financialAccountId, setFinancialAccountId] = useState('');
+  const [gainAccountId, setGainAccountId] = useState('');
+  const [lossAccountId, setLossAccountId] = useState('');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ code: '', nameAr: '', nameEn: '', category: '', purchaseDate: today(), cost: '', salvageValue: '0', usefulLifeMonths: '60' });
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
@@ -68,12 +77,33 @@ export default function AssetsPage() {
     }
   }
 
-  async function dispose(asset: Asset) {
-    if (!(await confirm({ title: tr('استبعاد الأصل', 'Dispose asset'), message: tr('لا يمكن التراجع عن استبعاد الأصل.', 'Asset disposal cannot be undone.'), danger: true }))) return;
+  function openDisposal(asset: Asset) {
+    setDisposing(asset);
+    setDisposalType('SALE');
+    setDisposalDate(today());
+    setDisposalIdempotencyKey(uuid());
+    setProceeds('');
+    setFinancialAccountId('');
+    setGainAccountId('');
+    setLossAccountId('');
+  }
+
+  async function dispose(e: React.FormEvent) {
+    e.preventDefault();
+    if (!disposing) return;
     setBusy(true);
     try {
-      await patch(`accounting/assets/${asset.id}/dispose`, { disposalDate: today() });
-      toast.success(tr('تم استبعاد الأصل', 'Asset disposed'));
+      await patch(`accounting/assets/${disposing.id}/dispose`, {
+        disposalDate,
+        disposalType,
+        idempotencyKey: disposalIdempotencyKey,
+        proceeds: disposalType === 'SCRAP' ? '0.00' : proceeds,
+        ...(disposalType === 'SALE' ? { financialAccountId } : {}),
+        ...(gainAccountId ? { gainAccountId } : {}),
+        ...(lossAccountId ? { lossAccountId } : {}),
+      });
+      toast.success(tr('تم استبعاد الأصل وترحيل القيد المحاسبي', 'Asset disposed and accounting entry posted'));
+      setDisposing(null);
       assets.reload();
     } catch (err) {
       toast.failure((err as Error).message);
@@ -110,7 +140,7 @@ export default function AssetsPage() {
               render: (r) => r.status === 'ACTIVE' ? (
                 <div className="row-actions">
                   <Button size="sm" variant="ghost" loading={busy} onClick={(e) => { e.stopPropagation(); setDepreciating(r); }}>{tr('إهلاك', 'Depreciate')}</Button>
-                  <Button size="sm" variant="ghost" loading={busy} onClick={(e) => { e.stopPropagation(); dispose(r); }}>{tr('استبعاد', 'Dispose')}</Button>
+                  <Button size="sm" variant="ghost" loading={busy} onClick={(e) => { e.stopPropagation(); openDisposal(r); }}>{tr('استبعاد', 'Dispose')}</Button>
                 </div>
               ) : null,
             },
@@ -153,6 +183,73 @@ export default function AssetsPage() {
           <div>{depreciating ? (lang === 'ar' ? depreciating.nameAr : depreciating.nameEn || depreciating.nameAr) : ''}</div>
           <Field label={tr('الفترة', 'Period')} required><Input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></Field>
         </div>
+      </Modal>
+
+      <Modal open={Boolean(disposing)} onClose={() => setDisposing(null)} title={tr('استبعاد أصل ثابت', 'Dispose fixed asset')} size="lg" footer={
+        <>
+          <Button variant="ghost" onClick={() => setDisposing(null)}>{tr('إلغاء', 'Cancel')}</Button>
+          <Button type="submit" form="asset-disposal-form" loading={busy} icon="check">{tr('ترحيل الاستبعاد', 'Post disposal')}</Button>
+        </>
+      }>
+        <form id="asset-disposal-form" onSubmit={dispose} style={{ display: 'grid', gap: 12 }}>
+          <div>{disposing ? (lang === 'ar' ? disposing.nameAr : disposing.nameEn || disposing.nameAr) : ''}</div>
+          <div className="row">
+            <Field label={tr('نوع الاستبعاد', 'Disposal type')} required className="col-6">
+              <Select value={disposalType} onChange={(e) => {
+                const value = e.target.value as 'SALE' | 'SCRAP';
+                setDisposalType(value);
+                if (value === 'SCRAP') { setProceeds('0.00'); setFinancialAccountId(''); }
+                else setProceeds('');
+              }}>
+                <option value="SALE">{tr('بيع', 'Sale')}</option>
+                <option value="SCRAP">{tr('خردة / بدون مقابل', 'Scrap / no proceeds')}</option>
+              </Select>
+            </Field>
+            <Field label={tr('تاريخ الاستبعاد', 'Disposal date')} required className="col-6">
+              <Input type="date" required value={disposalDate} onChange={(e) => setDisposalDate(e.target.value)} />
+            </Field>
+          </div>
+          {disposalType === 'SALE' ? (
+            <div className="row">
+              <Field label={tr('متحصلات البيع', 'Sale proceeds')} required className="col-6">
+                <Input type="number" min="0.01" step="0.01" required value={proceeds} onChange={(e) => setProceeds(e.target.value)} />
+              </Field>
+              <Field label={tr('حساب الصندوق / البنك المستلم', 'Receiving cash / bank account')} required className="col-6">
+                <Select value={financialAccountId} required onChange={(e) => setFinancialAccountId(e.target.value)}>
+                  <option value="">—</option>
+                  {(financialAccounts.data ?? []).filter((a) => a.isActive !== false).map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+                </Select>
+              </Field>
+            </div>
+          ) : (
+            <div className="muted">{tr('سيتم تحميل صافي القيمة الدفترية على حساب الخسائر المحدد أدناه.', 'The remaining net book value will be charged to the selected loss account below.')}</div>
+          )}
+          {disposalType === 'SALE' && (
+            <div className="row">
+              <Field label={tr('حساب أرباح بيع الأصول (عند وجود ربح)', 'Gain account (if sale produces a gain)')} className="col-6">
+                <Select value={gainAccountId} onChange={(e) => setGainAccountId(e.target.value)}>
+                  <option value="">—</option>
+                  {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'REVENUE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+                </Select>
+              </Field>
+              <Field label={tr('حساب خسائر البيع', 'Loss account (if sale produces a loss)')} className="col-6">
+                <Select value={lossAccountId} onChange={(e) => setLossAccountId(e.target.value)}>
+                  <option value="">—</option>
+                  {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'EXPENSE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+                </Select>
+              </Field>
+            </div>
+          )}
+          {disposalType === 'SCRAP' && (
+            <Field label={tr('حساب خسائر استبعاد الأصول', 'Asset disposal loss account')}>
+              <Select value={lossAccountId} onChange={(e) => setLossAccountId(e.target.value)}>
+                <option value="">—</option>
+                {(chartAccounts.data ?? []).filter((a) => a.isActive && a.isPostable && a.type === 'EXPENSE').map((a) => <option key={a.id} value={a.id}>{a.code} · {lang === 'ar' ? a.nameAr : a.nameEn}</option>)}
+              </Select>
+            </Field>
+          )}
+          <div className="muted">{tr('لن يتم ترحيل الاستبعاد إلا بعد اختيار الحسابات المطلوبة. يجب ترحيل الإهلاك المستحق حتى تاريخ الاستبعاد أولاً.', 'The disposal is posted only after selecting the appropriate gain or loss account for the result. Post depreciation due through the disposal date first.')}</div>
+        </form>
       </Modal>
     </>
   );

@@ -11,7 +11,7 @@ import { AuditService } from '../audit/audit.service';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
 import { PayPayrollDto } from './dto/hr.dto';
-import { absentDaysOf, computePayLine, endOfServiceGratuity } from './payroll-calc';
+import { absentDaysOf, advanceEligibilityFilter, computePayLine, endOfServiceGratuity } from './payroll-calc';
 
 @Injectable()
 export class PayrollService {
@@ -65,7 +65,7 @@ export class PayrollService {
           const [attendance, unpaid, open] = await Promise.all([
             tx.attendance.count({ where: { employeeId: e.id, status: 'ABSENT', date: { gte: monthStart, lte: monthEnd } } }),
             tx.leaveRequest.findMany({ where: { employeeId: e.id, type: 'UNPAID', status: 'APPROVED', fromDate: { lte: monthEnd }, toDate: { gte: monthStart } } }),
-            tx.employeeAdvance.findMany({ where: { employeeId: e.id, status: 'OPEN' }, orderBy: { advanceDate: 'asc' } }),
+            tx.employeeAdvance.findMany({ where: { employeeId: e.id, status: 'OPEN', ...advanceEligibilityFilter(monthEnd) }, orderBy: { advanceDate: 'asc' } }),
           ]);
           const absent = absentDaysOf(attendance, unpaid, monthStart, monthEnd);
           const calc = computePayLine({

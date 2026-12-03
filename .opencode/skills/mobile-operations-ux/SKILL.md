@@ -1,6 +1,6 @@
 ---
 name: mobile-operations-ux
-description: Field and mobile UX for Mizan ERP — representatives, routes, deliveries, visits, attendance and offline use. Use for apps/mobile and mobile web layouts used by field staff.
+description: Field and mobile UX for ERP project — representatives, routes, deliveries, visits, attendance and offline use. Use for apps/mobile and mobile web layouts used by field staff.
 ---
 
 # Mobile Operations UX
@@ -71,7 +71,7 @@ Activate when:
 - [ ] Numbers glanceable.
 - [ ] No data loss on failure.
 
-## Mizan examples
+## ERP examples
 
 - Rep visit: customer card, visit purpose, order/payment action, check-in.
 - Route day: ordered stops, status, next stop.

@@ -1,6 +1,6 @@
 ---
 name: financial-dashboard-design
-description: Financial reporting UX for Mizan ERP — revenue, profit, receivables, payables, cash, trial balance, P&L and balance sheet presentation. Use when designing accounting or treasury screens and executive finance summaries.
+description: Financial reporting UX for ERP project — revenue, profit, receivables, payables, cash, trial balance, P&L and balance sheet presentation. Use when designing accounting or treasury screens and executive finance summaries.
 ---
 
 # Financial Dashboard Design
@@ -71,7 +71,7 @@ Activate when:
 - [ ] Drill-down works.
 - [ ] Print/export considered.
 
-## Mizan examples
+## ERP examples
 
 - Executive strip: revenue, gross profit, receivables, cash — each with period + delta.
 - Trial balance: accounts, debit, credit, balance; totals enforced.

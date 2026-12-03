@@ -4,8 +4,10 @@ import { roundMoney } from '@erp/accounting-engine';
 import { PageParams } from '../../common/utils/pagination';
 import { AuthUser, branchScope } from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { currentTenant } from '../../database/tenant-context';
 import { SystemAccountsService } from '../accounting/accounts/system-accounts.service';
 import { AuditService } from '../audit/audit.service';
+import { toDate } from '../accounting/dto/journal.dto';
 import { VoucherTypeDto } from '../treasury/dto/treasury.dto';
 import { VouchersService } from '../treasury/vouchers.service';
 import { CreateAdvanceDto } from './dto/hr.dto';
@@ -47,6 +49,17 @@ export class AdvancesService {
 
         const employee = await tx.employee.findUnique({ where: { id: dto.employeeId } });
         if (!employee || !employee.isActive || (branch && employee.branchId !== branch)) throw new NotFoundException('Employee not found or inactive');
+
+        // Serialize advance creation with payroll for the advance's accounting month.
+        // A backdated advance must not be added after that month's payroll snapshot exists.
+        const advanceDate = toDate(dto.date);
+        const period = advanceDate.toISOString().slice(0, 7);
+        const organizationId = currentTenant()?.organizationId ?? null;
+        await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(1, hashtext(COALESCE(${organizationId}, default_org_id()) || ':' || ${period}))`;
+        if (await tx.payrollRun.findFirst({ where: { period } })) {
+          throw new BadRequestException('Cannot create an advance dated in a month whose payroll has already been run');
+        }
+
         if (branch) {
           const account = await tx.financialAccount.findUnique({ where: { id: dto.financialAccountId }, select: { branchId: true } });
           if (!account || account.branchId !== branch) throw new NotFoundException('Financial account not found');

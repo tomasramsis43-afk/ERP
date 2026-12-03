@@ -1,4 +1,4 @@
-# Mizan ERP — Typography System
+# Typography System
 
 ---
 

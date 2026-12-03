@@ -4,12 +4,13 @@ import { JournalPostingService } from './journal-posting.service';
 describe('JournalPostingService party subledger validation', () => {
   function setup() {
     const accounts = [
-      { id: 'ar', code: '12', isActive: true, isPostable: true },
-      { id: 'cash', code: '1101', isActive: true, isPostable: true },
+      { id: 'ar', code: '12', organizationId: 'org1', isActive: true, isPostable: true },
+      { id: 'cash', code: '1101', organizationId: 'org1', isActive: true, isPostable: true },
     ];
     const tx = {
       account: { findMany: jest.fn().mockResolvedValue(accounts) },
-      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', status: 'OPEN' }) },
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', organizationId: 'org1', status: 'OPEN' }) },
+      $queryRaw: jest.fn().mockImplementation((strings: TemplateStringsArray) => Promise.resolve(strings.join('').includes('FROM "Account"') ? [{ id: 'ar' }, { id: 'cash' }] : [{ id: 'p1' }])),
       customer: { findFirst: jest.fn().mockResolvedValue({ isActive: true }) },
       supplier: { findFirst: jest.fn().mockResolvedValue({ isActive: true }) },
       journalEntry: {
@@ -52,5 +53,48 @@ describe('JournalPostingService party subledger validation', () => {
     const { svc, tx } = setup();
     tx.customer.findFirst.mockResolvedValueOnce({ isActive: false });
     await expect(svc.post(input)).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('JournalPostingService fiscal-period locking', () => {
+  it('locks the period row and re-checks status before allowing a posting', async () => {
+    const tx = {
+      fiscalPeriod: {
+        findFirst: jest.fn()
+          .mockResolvedValueOnce({ id: 'p1', organizationId: 'org1', status: 'OPEN' })
+          .mockResolvedValueOnce({ id: 'p1', organizationId: 'org1', status: 'CLOSED' }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'p1' }]),
+    } as any;
+    const svc = new JournalPostingService({} as any, {} as any);
+
+    await expect(svc.assertPeriodOpen(tx, new Date('2026-01-15')))
+      .rejects.toThrow('The fiscal period is closed');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.fiscalPeriod.findFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it('scopes the period lookup to the posting organization', async () => {
+    const tx = {
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', organizationId: 'org1', status: 'OPEN' }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'p1' }]),
+    } as any;
+    const svc = new JournalPostingService({} as any, {} as any);
+
+    await expect(svc.assertPeriodOpen(tx, new Date('2026-01-15'), 'org1')).resolves.toBe('p1');
+    expect(tx.fiscalPeriod.findFirst.mock.calls[0][0].where).toMatchObject({ organizationId: 'org1' });
+  });
+
+  it('rejects when the organization-scoped period row cannot be locked', async () => {
+    const tx = {
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', organizationId: 'org1', status: 'OPEN' }) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    } as any;
+    const svc = new JournalPostingService({} as any, {} as any);
+
+    await expect(svc.assertPeriodOpen(tx, new Date('2026-01-15')))
+      .rejects.toThrow('No fiscal period covers this date');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.fiscalPeriod.findFirst).toHaveBeenCalledTimes(1);
   });
 });

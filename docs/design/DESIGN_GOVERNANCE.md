@@ -1,4 +1,4 @@
-# Mizan ERP — Design Governance
+# Design System Governance
 
 > Authority: `design-director`. Mechanics: `design-system-engineer`.
 > This document defines how design decisions are made, recorded, and enforced.
@@ -16,7 +16,6 @@
 | Navigation | `apps/web/components/AppShell.tsx` (`NAV`) |
 | Formatting | `apps/web/lib/format.ts` |
 | Agent rules | `AGENTS.md` |
-| Progress | `docs/design/EXECUTION_PROGRESS.md` |
 
 If two sources disagree, the CSS tokens win for values, the design-director wins for intent.
 
@@ -95,7 +94,7 @@ Current primitives live in `apps/web/components/ui.tsx`; the extended design-sys
 2. **Check** — search existing tokens/components first.
 3. **Implement** — smallest change; preserve behavior.
 4. **Verify** — typecheck + build + visual check (light/dark/RTL/responsive).
-5. **Record** — update registry/progress/decision log.
+5. **Record** — update the component registry and decision log.
 6. **Review** — run `DESIGN_REVIEW_CHECKLIST.md`.
 
 ---

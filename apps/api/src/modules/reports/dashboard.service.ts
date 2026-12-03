@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal, dec } from '@erp/accounting-engine';
 import { PrismaService } from '../../database/prisma.service';
@@ -32,10 +32,21 @@ export class DashboardService {
     const productTenant = tenantId ? Prisma.sql`AND p."organizationId" = ${tenantId}` : Prisma.empty;
     // Branch-scoped users must not see another branch's stock value in the dashboard either.
     const branchId = this.prisma.branchId();
-    const stockBranch = branchId
-      ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${branchId})`
+    if (branchId && q.branchId && branchId !== q.branchId) {
+      throw new ForbiddenException('A dashboard branch filter must match your assigned branch');
+    }
+    // Keep raw SQL inventory KPIs aligned with the branch filter used by Prisma queries.
+    // Raw SQL bypasses Prisma middleware, so the effective branch must be applied explicitly.
+    const effectiveBranchId = q.branchId ?? branchId;
+    const stockBranch = effectiveBranchId
+      ? Prisma.sql`AND b."warehouseId" IN (SELECT "id" FROM "Warehouse" WHERE "branchId" = ${effectiveBranchId})`
       : Prisma.empty;
     const stockBranchJoin = stockBranch;
+    // The low-stock query is raw SQL too; enforce tenant ownership on the joined balances,
+    // not only on Product, so malformed cross-tenant references cannot affect the count.
+    const stockBalanceTenant = tenantId
+      ? Prisma.sql`AND b."organizationId" = ${tenantId}`
+      : Prisma.empty;
 
     const [salesToday, salesMonth, purchasesMonth, trendRows, prevTrendRows, topCustomers, topProducts, cash, receivable, payable, inventory, lowStock, cheques, salesYesterday, salesPrevMonth, purchasesPrevMonth, paymentMix, topReps] =
       await Promise.all([
@@ -75,11 +86,11 @@ export class DashboardService {
         this.prisma.$queryRaw<{ value: string }[]>`
           SELECT COALESCE(SUM(b."quantity" * p."avgCost"), 0)::text AS value
           FROM "StockBalance" b JOIN "Product" p ON p."id" = b."productId"
-          WHERE TRUE ${stockTenant} ${stockBranch}`,
+          WHERE TRUE ${stockTenant} ${productTenant} ${stockBranch}`,
         this.prisma.$queryRaw<{ count: bigint }[]>`
           SELECT COUNT(*) AS count FROM (
             SELECT p."id" FROM "Product" p
-            LEFT JOIN "StockBalance" b ON b."productId" = p."id" ${stockBranchJoin}
+            LEFT JOIN "StockBalance" b ON b."productId" = p."id" ${stockBalanceTenant} ${stockBranchJoin}
             WHERE p."isActive" = true AND p."reorderLevel" > 0 ${productTenant}
             GROUP BY p."id", p."reorderLevel"
             HAVING COALESCE(SUM(b."quantity"), 0) < p."reorderLevel") t`,

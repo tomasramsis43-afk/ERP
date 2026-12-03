@@ -1,6 +1,6 @@
 ---
 name: usability-testing-and-quality-review
-description: Evaluation and QA of Mizan ERP usability — task-based testing, heuristic review, regression checks and release sign-off. Use before a release, after a redesign, or when validating a workflow.
+description: Evaluation and QA of ERP project usability — task-based testing, heuristic review, regression checks and release sign-off. Use before a release, after a redesign, or when validating a workflow.
 ---
 
 # Usability Testing & Quality Review
@@ -70,7 +70,7 @@ Activate when:
 - [ ] Findings prioritized and tracked.
 - [ ] Verdict recorded.
 
-## Mizan examples
+## ERP examples
 
 - Task: post a journal entry and see it in the ledger.
 - Task: create a purchase order and receive goods.

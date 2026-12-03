@@ -28,6 +28,10 @@ function identifierOf(req: Req, source: TierSpec['identifierFrom']): string | nu
     const token = body.refreshToken ?? body.token;
     return typeof token === 'string' && token.length > 0 && token.length <= 4096 ? digest(token) : null;
   }
+  if (source === 'customerCode') {
+    const code = body.customerCode;
+    return typeof code === 'string' && code.length > 0 && code.length <= 64 ? digest(code.trim().toLowerCase()) : null;
+  }
   return null;
 }
 

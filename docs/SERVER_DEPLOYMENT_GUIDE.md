@@ -1,15 +1,14 @@
 # ERP — Deployment Guide
 
-**Branch:** `feature/erp-complete-audit-and-repair`
-**Date:** 2026-12-01
+**Last reviewed:** 2026-12-02
 **Target country:** Egypt — currency EGP, locale Arabic (RTL)
 
 ---
 
 ## 1. Architecture
 
-- **API:** NestJS 10, Docker, deployed on Render as `erp-api` (Docker runtime, Frankfurt region, free plan).
-- **Web:** Next.js 14, Docker, deployed on Render as `erp-web` (Docker runtime, Frankfurt region, free plan).
+- **API:** NestJS 11, Prisma 5, Docker; Render service configuration is defined in `render.yaml`.
+- **Web:** Next.js 16 and React 19, Docker; Render service configuration is defined in `render.yaml`.
 - **Database:** PostgreSQL on Neon (Render blueprint asks for `DATABASE_URL`; a sleeping free Neon database needs a longer connect timeout).
 - **Cache/rate limiting:** Redis (optional; falls back to in-memory if unavailable).
 - **CI:** GitHub Actions (`ci.yml`) — build shared packages, generate Prisma client, apply migrations, verify schema drift, typecheck, lint, run tests, smoke-test the real server, backup/restore round-trip, build Docker images.
@@ -103,7 +102,7 @@ The CI job `verify` runs on every push/PR to `main`:
 
 ## 5. Migrations and rollback
 
-- Migrations are additive only (0001..0040). Never rewrite historical migrations.
+- Migrations are additive only (0001..0044 in the inspected repository tree). Never rewrite historical migrations.
 - `migration_lock.toml` present.
 - Before a production deploy, run `prisma migrate diff --exit-code` to confirm zero drift.
 - Recovery script: `apps/api/prisma/recover-failed-migration.js` and `migrate-deploy.js` (derives direct URL from `DATABASE_URL`).
@@ -135,7 +134,7 @@ See `.env.example` for the full list. Key categories:
 
 - No production deploy or merge into `main` is performed by this mission.
 - No production secrets or external infrastructure are modified without explicit authorization.
-- Web production build is blocked locally on Windows (SWC binary issue); it builds on Linux CI.
+- Use the Linux CI workflow as the build verification environment; do not assume a local platform-specific build result applies to CI.
 
 ---
 

@@ -1,4 +1,4 @@
-# Mizan ERP — Current Component Inventory
+# Current Component Inventory
 
 > Phase 0 deliverable. Describes **what exists today** (not aspirations), so the design system can extend rather than duplicate.
 > Source of truth: `apps/web/components/*`, `apps/web/app/globals.css`.
@@ -30,12 +30,12 @@
 | 3 | `Card` | `children`, `className`, `style` | — | no elevation/variant prop |
 | 4 | `CardHead` | `title`, `sub`, `children` (actions) | — | title always renders the gradient bar via CSS |
 | 5 | `PageHeader` | `title`, `sub`, `children` (actions) | — | no breadcrumbs slot |
-| 6 | `Field` | `label`, `required`, `hint`, `error`, `className` (default `col-4`), `children` | error XOR hint | no `htmlFor` wiring; label not linked to control id |
+| 6 | `Field` | `label`, `required`, `hint`, `error`, `className`, optional `id`, `children` | auto id, linked label, `aria-describedby`, `aria-invalid`, alert errors | single-child linking; multiple controls need explicit ids/labels |
 | 7 | `Input` | native input props, forwarded ref | focus ring, disabled | no error/invalid styling prop |
 | 8 | `Select` | native select props, forwarded ref | native option colors | no searchable/clearable |
 | 9 | `Textarea` | native textarea props | auto min-height | — |
 | 10 | `Check` | `checked`, `onChange`, `label`, `disabled` | controlled only | no indeterminate; no radio |
-| 11 | `Modal` | `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size: lg \| xl` | Escape closes, body scroll lock, backdrop click | **no focus trap, no `aria-labelledby`, no focus restore, no initial focus** |
+| 11 | `Modal` | `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size: lg \\| xl` | focus trap, initial focus, focus restore, Escape, body scroll lock, backdrop click, `aria-modal`, `aria-labelledby` | browser verification is still required for nested/complex dialogs |
 | 12 | `DataTable<T>` | `columns`, `rows`, `rowKey`, `onRowClick`, `loading`, `empty`, `footer`, `compact` | loading row, empty row, clickable rows, sticky header (CSS) | no sorting, filtering, selection, bulk actions, column visibility, resize, export |
 | 13 | `EmptyState` | `title`, `sub` | icon + text | no action/CTA slot |
 | 14 | `Loading` | `label` | spinner + text | no skeletons |
@@ -45,7 +45,7 @@
 | 18 | `DateText` | `value`, `time` | LTR mono | no relative time, no timezone label |
 | 19 | `Badge` | `tone: ok \| warn \| danger \| info \| primary \| muted` | dot + label | no icon-only, no removable |
 | 20 | `StatCard` | `label`, `value`, `hint`, `icon`, `tone`, `delta` | delta arrow + color inversion | no sparkline, no loading skeleton |
-| 21 | `Tabs<T>` | `tabs[{id,label,badge}]`, `value`, `onChange` | `role=tablist`, `aria-selected` | no keyboard arrow navigation, no panels |
+| 21 | `Tabs<T>` | `tabs[{id,label,badge}]`, `value`, `onChange` | `role=tablist`, `aria-selected`, RTL-aware arrow keys, Home/End, roving tabindex | tab panels are owned by the page; no built-in panel association |
 | 22 | `DetailGrid` | `items[{label,value}]` | responsive grid | — |
 | 23 | `SummaryStrip` | `items[{label,value}]` | segmented strip | — |
 | 24 | `Alert` | `tone: error \| ok \| info \| warn` | icon + message | no dismiss, no title/actions |
@@ -101,54 +101,52 @@
 
 ---
 
-## 5. Mapping to the required 40-component system
+## 5. Component coverage
 
-Legend: ✅ exists and usable · 🟡 partial / needs upgrade · ❌ missing
+Legend: ✅ available · 🟡 partial / requires adoption or additional behavior · ❌ not implemented
 
-| # | Required | Status | Notes |
+| # | Component area | Status | Current implementation / gap |
 |---|---|---|---|
-| 1 | Buttons | ✅ | Add loading/link/icon-only consistency |
-| 2 | Icon buttons | ✅ | Add sizes + tooltip |
-| 3 | Inputs | 🟡 | Needs invalid/disabled/loading and label association |
-| 4 | Search inputs | ❌ | Repeated ad-hoc `<input>` in toolbars |
-| 5 | Selects | 🟡 | Native only; needs searchable/clearable for large lists |
-| 6 | Multi-selects | ❌ | — |
-| 7 | Date pickers | ❌ | Native `type=date` used ad hoc |
-| 8 | Date ranges | ❌ | — |
-| 9 | Number inputs | 🟡 | Native number used ad hoc |
-| 10 | Currency inputs | ❌ | Money formatting exists, input does not |
-| 11 | Textareas | ✅ | — |
+| 1 | Buttons | ✅ | `Button` |
+| 2 | Icon buttons | ✅ | `IconButton` |
+| 3 | Inputs | 🟡 | `Input`; invalid styling and error integration should be verified per use |
+| 4 | Search inputs | ✅ | `SearchInput` |
+| 5 | Selects | 🟡 | Native `Select`; searchable single-select is still pending |
+| 6 | Multi-selects | ✅ | `MultiSelect` |
+| 7 | Date inputs | 🟡 | `DateInput` wraps the native date input; no custom calendar |
+| 8 | Date ranges | ✅ | `DateRange` |
+| 9 | Number inputs | ✅ | `NumberInput` |
+| 10 | Currency inputs | ✅ | `CurrencyInput` |
+| 11 | Textareas | ✅ | `Textarea` |
 | 12 | Checkboxes | ✅ | `Check` |
-| 13 | Radio buttons | ❌ | — |
-| 14 | Switches | ❌ | — |
-| 15 | Tabs | 🟡 | Needs keyboard arrows + panels |
-| 16 | Breadcrumbs | 🟡 | Plain text in topbar, not a component |
-| 17 | Badges | ✅ | — |
-| 18 | Status indicators | ✅ | `Badge` + `.dot` |
-| 19 | Tooltips | ❌ | `title` attributes only |
-| 20 | Dropdown menus | 🟡 | Quick-create menu is bespoke |
-| 21 | Context menus | ❌ | — |
-| 22 | Dialogs | 🟡 | Needs focus trap/aria |
-| 23 | Confirmation dialogs | ✅ | `useConfirm()` exists |
-| 24 | Drawers | ❌ | Mobile sidebar is a drawer, not reusable |
-| 25 | Toasts | ✅ | `useToast()` |
-| 26 | Alerts | ✅ | — |
-| 27 | Cards | ✅ | — |
-| 28 | KPI cards | ✅ | Add skeleton/sparkline options |
-| 29 | Data tables | 🟡 | Core table exists; advanced features missing |
-| 30 | Pagination | ✅ | Add jump/first/last |
-| 31 | Filters | 🟡 | Ad-hoc toolbar inputs |
-| 32 | Advanced filter builder | ❌ | — |
-| 33 | Empty states | ✅ | Add CTA |
-| 34 | Loading skeletons | 🟡 | CSS classes exist, no components |
-| 35 | Error states | ✅ | `Alert` + `ErrorNote` |
-| 36 | Progress indicators | 🟡 | Spinner only; no bar |
-| 37 | Charts | 🟡 | CSS bars only; no axis/tooltip/legend component |
-| 38 | Timelines | ❌ | — |
-| 39 | Activity feeds | ❌ | — |
-| 40 | File upload | ❌ | — |
-
----
+| 13 | Radio buttons | ✅ | `RadioGroup` |
+| 14 | Switches | ✅ | `Switch` |
+| 15 | Tabs | 🟡 | RTL-aware keyboard navigation exists; pages own their tab panels |
+| 16 | Breadcrumbs | ✅ | `Breadcrumbs` |
+| 17 | Badges | ✅ | `Badge` |
+| 18 | Status indicators | ✅ | `Badge` and semantic status styles |
+| 19 | Tooltips | ✅ | `Tooltip` |
+| 20 | Dropdown menus | 🟡 | `DropdownMenu`; context-menu behavior is not a separate component |
+| 21 | Context menus | ❌ | Not implemented |
+| 22 | Dialogs | ✅ | `Modal` with focus management and ARIA semantics |
+| 23 | Confirmation dialogs | ✅ | Existing `useConfirm()` flow |
+| 24 | Drawers | ✅ | `Drawer` |
+| 25 | Toasts | ✅ | Existing `useToast()` |
+| 26 | Alerts | ✅ | `Alert` |
+| 27 | Cards | ✅ | `Card` |
+| 28 | KPI cards | ✅ | `StatCard` |
+| 29 | Data tables | 🟡 | `DataTable`; sorting, selection, column visibility, and bulk actions remain pending |
+| 30 | Pagination | ✅ | `Pagination` |
+| 31 | Filters | 🟡 | `FilterBar`; filter controls are still page-specific |
+| 32 | Advanced filter builder | ❌ | Not implemented |
+| 33 | Empty states | ✅ | `EmptyState` with action slot |
+| 34 | Loading skeletons | ✅ | `Skeleton`, `SkeletonTable` |
+| 35 | Error states | ✅ | `ErrorState`, `ErrorNote` |
+| 36 | Progress indicators | ✅ | `Progress` |
+| 37 | Charts | 🟡 | `ChartCard`, `BarChart`, `LineChart`, `Legend`; advanced charting remains limited |
+| 38 | Timelines | ✅ | `Timeline` |
+| 39 | Activity feeds | ✅ | `ActivityFeed` |
+| 40 | File upload | ✅ | `FileUpload`; verify integration and validation per workflow |
 
 ## 6. Duplication & drift observations
 
@@ -172,18 +170,13 @@ Legend: ✅ exists and usable · 🟡 partial / needs upgrade · ❌ missing
 
 ---
 
-## 8. Priority upgrades for Phase 3
+## 8. Remaining priorities
 
-1. Modal accessibility (focus trap, aria, restore).
-2. `Field` label/control association + invalid states.
-3. `DataTable` sorting, selection, bulk actions, column visibility.
-4. `SearchInput`, `FilterBar`, `DateRange`, `Select` (searchable), `MultiSelect`.
-5. `Switch`, `Radio`, `CurrencyInput`, `NumberInput`.
-6. `Tooltip`, `DropdownMenu`, `Drawer`, `ConfirmDialog` (reuse `useConfirm`).
-7. `Skeleton`, `Progress`, `Timeline`, `ActivityFeed`, `FileUpload`.
-8. Chart primitives (`ChartCard`, `BarChart`, `LineChart`, `Legend`) using tokens.
-
----
+1. `DataTable`: server-compatible sorting, selection, column visibility, and bulk actions.
+2. Searchable single `Select` and advanced filter builder where real workflows need them.
+3. DOM-based component tests for the shared primitives.
+4. Browser verification of modal focus handling, dropdowns, drawers, and file-upload keyboard behavior.
+5. Gradual adoption of shared components across existing pages without changing routes, DTOs, or permissions.
 
 ## 9. Design-system layer added (`components/system.tsx`)
 

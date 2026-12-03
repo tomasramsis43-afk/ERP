@@ -74,7 +74,10 @@ export class PurchasesService {
           where: { idempotencyKey: dto.idempotencyKey },
           include: INCLUDE,
         });
-        if (existing) return existing;
+        if (existing) {
+          await this.assertInvoiceInBranch(this.prisma, existing.warehouseId, user);
+          return existing;
+        }
       }
       throw e;
     }
@@ -274,7 +277,12 @@ export class PurchasesService {
 
   async cancel(id: string, reason: string, user: AuthUser) {
     const invoice = await this.prisma.$transaction(async (tx) => {
-      const inv = await tx.purchaseInvoice.findUnique({ where: { id } });
+      let inv = await tx.purchaseInvoice.findUnique({ where: { id } });
+      if (!inv) throw new NotFoundException('Invoice not found');
+      await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
+      // Serialize concurrent cancellations before reversing stock and the journal entry.
+      await tx.$queryRaw`SELECT "id" FROM "PurchaseInvoice" WHERE "id" = ${inv.id} FOR UPDATE`;
+      inv = await tx.purchaseInvoice.findUnique({ where: { id } });
       if (!inv) throw new NotFoundException('Invoice not found');
       await this.assertInvoiceInBranch(tx, inv.warehouseId, user);
       if (inv.status !== 'POSTED') throw new ConflictException('Document is already cancelled');

@@ -1,6 +1,6 @@
 ---
 name: design-consistency-auditor
-description: Systematic audit of Mizan ERP screens for visual and interaction consistency. Use before merging a visual change, after a module redesign, or when screens drift apart.
+description: Systematic audit of ERP project screens for visual and interaction consistency. Use before merging a visual change, after a module redesign, or when screens drift apart.
 ---
 
 # Design Consistency Auditor
@@ -57,7 +57,7 @@ Reference checklist:
 | Mistake | Correction |
 |---|---|
 | Auditing only the happy path | Include empty/error/loading |
-| Comparing to a generic template | Compare to Mizan system |
+| Comparing to a generic template | Compare to current design system |
 | Listing 100 nits | Prioritize systemic issues |
 | Missing nested routes | Crawl the route tree |
 
@@ -70,7 +70,7 @@ Reference checklist:
 - [ ] Prioritized fix list.
 - [ ] Re-audit after fixes.
 
-## Mizan examples
+## ERP examples
 
 - Detects a page using `border-radius: 12px` instead of `--r`.
 - Detects two different status colors for "posted".

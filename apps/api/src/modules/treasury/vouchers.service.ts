@@ -34,7 +34,11 @@ export class VouchersService {
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const existing = await this.prisma.voucher.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-        if (existing) return existing;
+        if (existing) {
+          const branch = typeof actor === 'string' ? null : branchScope(actor);
+          if (branch && existing.branchId !== branch) throw new NotFoundException('Voucher not found');
+          return existing;
+        }
       }
       throw e;
     }
@@ -122,7 +126,11 @@ export class VouchersService {
     const actorId = actor.id;
     const branch = branchScope(actor);
     const voucher = await this.prisma.$transaction(async (tx) => {
-      const v = await tx.voucher.findUnique({ where: { id } });
+      let v = await tx.voucher.findUnique({ where: { id } });
+      if (!v || (branch && v.branchId !== branch)) throw new NotFoundException('Voucher not found');
+      // Serialize concurrent cancellations before reversing the voucher journal entry.
+      await tx.$queryRaw`SELECT "id" FROM "Voucher" WHERE "id" = ${v.id} FOR UPDATE`;
+      v = await tx.voucher.findUnique({ where: { id } });
       if (!v || (branch && v.branchId !== branch)) throw new NotFoundException('Voucher not found');
       if (v.status !== 'POSTED') throw new ConflictException('Voucher is already cancelled');
       await CashboxClosingService.assertDayOpen(

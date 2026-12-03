@@ -73,12 +73,22 @@ export class RecurringJournalsService implements OnModuleInit {
 
   /** Posts a template once for its due date; replaying the same date is idempotent. */
   async run(id: string, dateStr: string | undefined, actorId: string) {
-    const template = await this.prisma.recurringJournal.findUnique({ where: { id }, include: { lines: true } });
-    if (!template) throw new NotFoundException('Recurring journal not found');
-    if (!template.isActive) throw new BadRequestException('Recurring journal is inactive');
-
-    const date = dateStr ? toDate(dateStr) : template.nextRunDate;
+    const requestedDate = dateStr ? toDate(dateStr) : undefined;
     const result = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.recurringJournal.findUnique({ where: { id } });
+      if (!initial) throw new NotFoundException('Recurring journal not found');
+
+      // Serialize runs of the same template, including different dates, so concurrent
+      // manual/scheduled executions cannot overwrite nextRunDate from a stale snapshot.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "RecurringJournal"
+        WHERE "id" = ${id} AND "organizationId" = ${initial.organizationId}
+        FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Recurring journal not found');
+      const template = await tx.recurringJournal.findUnique({ where: { id }, include: { lines: true } });
+      if (!template) throw new NotFoundException('Recurring journal not found');
+      if (!template.isActive) throw new BadRequestException('Recurring journal is inactive');
+
+      const date = requestedDate ?? template.nextRunDate;
       const lines: JournalLineInput[] = template.lines.map((l) => ({
         accountId: l.accountId,
         debit: dec(l.debit.toString()),
@@ -97,13 +107,14 @@ export class RecurringJournalsService implements OnModuleInit {
         },
         tx,
       );
-      if (posted.created) {
+      // A backdated manual run must not rewind the scheduler's current pointer.
+      if (posted.created && date >= template.nextRunDate) {
         await tx.recurringJournal.update({
           where: { id },
           data: { lastRunDate: date, nextRunDate: this.nextDate(date, template.frequency, template.dayOfMonth, template.dayOfWeek) },
         });
       }
-      return posted;
+      return { ...posted, date };
     });
 
     if (result.created) {
@@ -112,7 +123,7 @@ export class RecurringJournalsService implements OnModuleInit {
         action: 'RUN_RECURRING_JOURNAL',
         entity: 'RecurringJournal',
         entityId: id,
-        newData: { entryId: result.entry.id, date: dateKey(date) },
+        newData: { entryId: result.entry.id, date: dateKey(result.date) },
       });
     }
     return result.entry;
@@ -136,21 +147,21 @@ export class RecurringJournalsService implements OnModuleInit {
   }
 
   private nextDate(from: Date, frequency: string, dayOfMonth: number | null, dayOfWeek: number | null): Date {
-    const d = new Date(from);
-    d.setHours(0, 0, 0, 0);
+    // Persisted dates are UTC calendar dates. UTC arithmetic avoids host timezone
+    // shifts and avoids Date#setMonth overflow (e.g. Jan 31 rolling into March).
+    const year = from.getUTCFullYear();
+    const month = from.getUTCMonth();
+    const day = from.getUTCDate();
     if (frequency === 'DAILY') {
-      d.setDate(d.getDate() + 1);
-      return d;
+      return new Date(Date.UTC(year, month, day + 1));
     }
     if (frequency === 'WEEKLY') {
-      d.setDate(d.getDate() + 7);
-      const target = dayOfWeek ?? d.getDay();
-      d.setDate(d.getDate() + ((target - d.getDay() + 7) % 7));
-      return d;
+      const target = dayOfWeek ?? from.getUTCDay();
+      const delta = ((target - from.getUTCDay() + 7) % 7) || 7;
+      return new Date(Date.UTC(year, month, day + delta));
     }
-    d.setMonth(d.getMonth() + 1);
-    const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(Math.min(dayOfMonth ?? d.getDate(), daysInMonth));
-    return d;
+    const nextMonth = month + 1;
+    const daysInMonth = new Date(Date.UTC(year, nextMonth + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, nextMonth, Math.min(dayOfMonth ?? day, daysInMonth)));
   }
 }

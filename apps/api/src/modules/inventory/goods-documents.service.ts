@@ -61,6 +61,7 @@ export class GoodsDocumentsService {
       if (existing) return { document: existing, created: false };
     }
     const date = toDate(dto.date);
+    let created = true;
     const doc = await this.prisma.$transaction(async (tx) => {
       await this.assertWarehouse(tx, dto.warehouseId);
       const lines = await this.resolveLines(tx, dto.lines, 'RECEIPT', dto.source);
@@ -77,15 +78,24 @@ export class GoodsDocumentsService {
         },
         include: { lines: true },
       });
+    }).catch(async (e) => {
+      if (key && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const existing = await this.prisma.goodsReceipt.findUnique({ where: { idempotencyKey: key }, include: { lines: true } });
+        if (existing) {
+          created = false;
+          return existing;
+        }
+      }
+      throw e;
     });
-    await this.audit.record({
+    if (created) await this.audit.record({
       userId: actorId,
       action: 'CREATE_GOODS_RECEIPT',
       entity: 'GoodsReceipt',
       entityId: doc.id,
       newData: { number: doc.number, source: dto.source, warehouseId: dto.warehouseId, lines: doc.lines.length },
     });
-    return { document: doc, created: true };
+    return { document: doc, created };
   }
 
   async setReceiptLines(id: string, dto: SetGoodsLinesDto, actorId: string) {
@@ -253,6 +263,7 @@ export class GoodsDocumentsService {
       if (existing) return { document: existing, created: false };
     }
     const date = toDate(dto.date);
+    let created = true;
     const doc = await this.prisma.$transaction(async (tx) => {
       await this.assertWarehouse(tx, dto.warehouseId);
       const lines = await this.resolveLines(tx, dto.lines, 'ISSUE', dto.source);
@@ -269,15 +280,24 @@ export class GoodsDocumentsService {
         },
         include: { lines: true },
       });
+    }).catch(async (e) => {
+      if (key && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const existing = await this.prisma.goodsIssue.findUnique({ where: { idempotencyKey: key }, include: { lines: true } });
+        if (existing) {
+          created = false;
+          return existing;
+        }
+      }
+      throw e;
     });
-    await this.audit.record({
+    if (created) await this.audit.record({
       userId: actorId,
       action: 'CREATE_GOODS_ISSUE',
       entity: 'GoodsIssue',
       entityId: doc.id,
       newData: { number: doc.number, source: dto.source, warehouseId: dto.warehouseId, lines: doc.lines.length },
     });
-    return { document: doc, created: true };
+    return { document: doc, created };
   }
 
   async setIssueLines(id: string, dto: SetGoodsLinesDto, actorId: string) {

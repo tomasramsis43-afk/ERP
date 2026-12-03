@@ -32,6 +32,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Dependency audit (production dependencies must have no critical vulnerabilities)
+        # High-severity findings that need a framework major upgrade are tracked in docs, not gated here.
+        run: npm audit --omit=dev --audit-level=critical
       - name: Build shared packages
         run: npm run build --workspace @erp/shared-types --workspace @erp/accounting-engine
       - name: Generate Prisma client

@@ -62,13 +62,26 @@ export class JournalPostingService {
     }
   }
 
-  async assertPeriodOpen(client: Tx, date: Date): Promise<string> {
+  async assertPeriodOpen(client: Tx, date: Date, organizationId?: string | null): Promise<string> {
+    // Fiscal periods are per organization (unique on organizationId + dates), so the lookup must be
+    // scoped to the posting organization; otherwise another tenant's period could be picked.
     const period = await client.fiscalPeriod.findFirst({
-      where: { startDate: { lte: date }, endDate: { gte: date } },
+      where: { startDate: { lte: date }, endDate: { gte: date }, ...(organizationId ? { organizationId } : {}) },
     });
     if (!period) throw new BadRequestException('No fiscal period covers this date');
-    if (period.status !== 'OPEN') throw new BadRequestException('The fiscal period is closed');
-    return period.id;
+
+    // Serialize posting with close/reopen. The period row lock is held until the
+    // caller's transaction commits, so closePeriod cannot pass its draft check
+    // while a posting is still in flight (and vice versa).
+    const lockedRows = await client.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "FiscalPeriod"
+      WHERE "id" = ${period.id} AND "organizationId" = ${period.organizationId}
+      FOR UPDATE`;
+    if (!lockedRows.length) throw new BadRequestException('No fiscal period covers this date');
+    const lockedPeriod = await client.fiscalPeriod.findFirst({ where: { id: period.id } });
+    if (!lockedPeriod || lockedPeriod.status !== 'OPEN') {
+      throw new BadRequestException('The fiscal period is closed');
+    }
+    return lockedPeriod.id;
   }
 
   /**
@@ -120,14 +133,33 @@ export class JournalPostingService {
       throw e;
     }
 
+    // Plain (non-locking) read to learn the posting organization, so the period lookup below is
+    // tenant-scoped. No row locks are taken here, so the period -> accounts lock order is unchanged.
     const accountIds = [...new Set(validated.lines.map((l) => l.accountId))];
-    const accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
+    let accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
+    if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+    const organizationId = accounts[0]?.organizationId ?? null;
+    if (accounts.some((account) => (account.organizationId ?? null) !== organizationId)) {
+      throw new BadRequestException('Journal lines must use accounts from one organization');
+    }
+
+    // Acquire the fiscal-period lock before account locks. Year-end close uses
+    // this same order (period -> accounts), preventing a posting/close deadlock.
+    const periodId = await this.assertPeriodOpen(client, input.entryDate, organizationId);
+
+    // Lock every account in deterministic order. Account maintenance uses the same
+    // lock before changing opening balances or active/postable state, so a posting
+    // cannot race an opening-balance edit or use an account being deactivated.
+    const lockedAccounts = await client.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Account"
+      WHERE "id" IN (${Prisma.join(accountIds)}) AND "organizationId" IS NOT DISTINCT FROM ${organizationId}
+      ORDER BY "id" FOR UPDATE`;
+    if (lockedAccounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
+    accounts = await client.account.findMany({ where: { id: { in: accountIds } } });
     if (accounts.length !== accountIds.length) throw new BadRequestException('Unknown account in journal lines');
     const bad = accounts.find((a) => !a.isActive || !a.isPostable);
     if (bad) throw new BadRequestException(`Account ${bad.code} is inactive or not postable`);
     await this.assertPartyTags(client, validated.lines);
 
-    const periodId = await this.assertPeriodOpen(client, input.entryDate);
     const status = input.status ?? 'POSTED';
     const exchangeRate = dec(input.exchangeRate ?? '1');
     if (exchangeRate.lte(0)) throw new BadRequestException('Exchange rate must be positive');
