@@ -62,7 +62,8 @@ Still open (decisions or verification needed; none were changed):
 1. **`StockService.lockBalances`** inserts a zero `StockBalance` row without re-checking that the product belongs to the warehouse organization. All ten callers pass product ids that were already resolved through tenant-scoped reads, so no leak was found, but the guard belongs inside the method. Change it only together with a run against a real PostgreSQL (the e2e suite), because a mistake in that INSERT would affect every stock operation.
 2. **Three high-severity production advisories remain** (`@xmldom/xmldom`, `image-size`, `postcss`). `@xmldom/xmldom` needs a major `expo` upgrade; schedule it separately with mobile testing.
 3. **Migration history:** two migrations share the `0002` prefix and `0009` is absent. Ordering is deterministic (lexicographic), and applied migrations must not be renamed. Do not renumber.
-4. Page-by-page behaviour of buttons and forms has not been exercised; only web-to-API route and DTO consistency was checked (204 calls, 0 mismatches).
+4. **Audit records are written after the business transaction commits**, through the shared client rather than the transaction client (for example journal posting and reversal in `journal.service.ts`). If the audit insert failed after the commit, the financial change would exist without its audit row. Writing the audit row inside the same transaction is the stricter design, but it needs confirmation that tenant defaults for `AuditLog.organizationId` behave the same on a transaction client, so change it together with a run against a real PostgreSQL.
+5. Page-by-page behaviour of buttons and forms has not been exercised; only web-to-API route and DTO consistency was checked (204 calls, 0 mismatches).
 
 ## Maintenance rules
 
