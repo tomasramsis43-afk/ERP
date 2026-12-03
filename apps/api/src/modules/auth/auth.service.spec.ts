@@ -26,8 +26,20 @@ function build(
       const attempts = new Map<string, Record<string, unknown>>(Object.entries(initialAttempts ?? {}));
       return {
         findUnique: jest.fn(async ({ where }: { where: { email: string } }) => attempts.get(where.email) ?? null),
-        upsert: jest.fn(async ({ where, update, create }: { where: { email: string }; update: object; create: object }) => {
-          const record = { ...create, ...update };
+        upsert: jest.fn(async ({ where, update, create }: { where: { email: string }; update: Record<string, unknown>; create: object }) => {
+          const existing = attempts.get(where.email);
+          const record: Record<string, unknown> = existing ? { ...existing } : { ...create };
+          if (existing) {
+            for (const [field, value] of Object.entries(update)) {
+              const inc = value && typeof value === 'object' && 'increment' in value ? (value as { increment: number }).increment : null;
+              record[field] = inc === null ? value : (existing[field] as number) + inc;
+            }
+          }
+          attempts.set(where.email, record);
+          return record;
+        }),
+        update: jest.fn(async ({ where, data }: { where: { email: string }; data: object }) => {
+          const record = { ...attempts.get(where.email), ...data };
           attempts.set(where.email, record);
           return record;
         }),
@@ -74,11 +86,21 @@ describe('AuthService', () => {
       await expect(service.login('a@b.c', 'wrong-password', {})).rejects.toThrow(UnauthorizedException);
     }
     expect(prisma.loginAttempt.upsert).toHaveBeenCalledTimes(5);
-    const last = prisma.loginAttempt.upsert.mock.calls[4][0] as {
-      update: { failedCount: number; lockedUntil: Date | null };
-    };
-    expect(last.update.failedCount).toBe(5);
-    expect(last.update.lockedUntil).toBeInstanceOf(Date);
+    // The fifth failure sets the lock; earlier ones only increment.
+    expect(prisma.loginAttempt.update).toHaveBeenCalledTimes(1);
+    expect(prisma.loginAttempt.update.mock.calls[0][0].data.lockedUntil).toBeInstanceOf(Date);
+    await expect(service.login('a@b.c', 'correct-password', {})).rejects.toThrow('Account locked');
+  });
+
+  it('counts concurrent wrong guesses atomically and still locks the account', async () => {
+    const hash = await bcrypt.hash('correct-password', 4);
+    const { service, prisma } = build({ id: 'u1', email: 'a@b.c', passwordHash: hash, isActive: true });
+    // Five guesses in flight at once all see "no prior attempts"; a read-then-write counter would stay at 1.
+    await Promise.all(
+      Array.from({ length: 5 }, () => expect(service.login('a@b.c', 'wrong-password', {})).rejects.toThrow(UnauthorizedException)),
+    );
+    expect(prisma.loginAttempt.update).toHaveBeenCalledTimes(1);
+    await expect(service.login('a@b.c', 'correct-password', {})).rejects.toThrow('Account locked');
   });
 
   it('restarts the counter after the lockout window expires', async () => {

@@ -78,17 +78,23 @@ export class AuthService {
     const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     const ok = user?.isActive && passwordOk;
     if (!user || !ok) {
-      // An expired lockout starts a fresh counter; a live one cannot be reached here.
-      const priorCount = lockUntil ? 0 : (state?.failedCount ?? 0);
-      const failedCount = priorCount + 1;
-      const nextLock = failedCount >= AuthService.MAX_ATTEMPTS ? new Date(Date.now() + AuthService.LOCKOUT_MS) : null;
-      await this.withoutTenant(async () => {
-        await this.prisma.loginAttempt.upsert({
+      // An expired lockout starts a fresh counter; a live one cannot be reached here. The increment is a single
+      // atomic statement, so concurrent guesses cannot all read the same count and under-report.
+      const attempt = await this.withoutTenant(() =>
+        this.prisma.loginAttempt.upsert({
           where: { email: key },
-          update: { failedCount, lockedUntil: nextLock },
-          create: { email: key, failedCount, lockedUntil: nextLock },
-        });
-      });
+          update: lockUntil ? { failedCount: 1, lockedUntil: null } : { failedCount: { increment: 1 } },
+          create: { email: key, failedCount: 1, lockedUntil: null },
+        }),
+      );
+      if (attempt.failedCount >= AuthService.MAX_ATTEMPTS && !attempt.lockedUntil) {
+        await this.withoutTenant(() =>
+          this.prisma.loginAttempt.update({
+            where: { email: key },
+            data: { lockedUntil: new Date(Date.now() + AuthService.LOCKOUT_MS) },
+          }),
+        );
+      }
       await this.audit.record({ action: 'LOGIN_FAILED', entity: 'User', newData: { email }, ...client });
       throw new UnauthorizedException('Invalid credentials');
     }
