@@ -48,6 +48,7 @@ export class AttendanceService {
     const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 0));
     const rows = await this.prisma.attendance.findMany({
       where: { ...(employeeId ? { employeeId } : {}), ...(branch ? { employee: { branchId: branch } } : {}), date: { gte: from, lte: to } },
+      include: { employee: { select: { id: true, code: true, nameAr: true, nameEn: true } } },
       orderBy: [{ employeeId: 'asc' }, { date: 'asc' }],
     });
     const summary: Record<string, number> = { PRESENT: 0, LATE: 0, ABSENT: 0, ON_LEAVE: 0 };
