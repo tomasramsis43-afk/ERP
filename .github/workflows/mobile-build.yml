@@ -22,7 +22,7 @@ jobs:
 
   apk:
     # Builds locally with Gradle, so no Expo token or EAS account is required.
-    # Runs only on manual dispatch and publishes to the v0.1.0-mobile-apk release.
+    # Runs only on manual dispatch and publishes to the mobile-v<version> release (version from app.json).
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: verify
     permissions:
@@ -56,10 +56,13 @@ jobs:
           test -s "$BUILT"
           APK="$RUNNER_TEMP/ERP-Mobile.apk"
           cp "$BUILT" "$APK"
-          if gh release view v0.1.0-mobile-apk >/dev/null 2>&1; then
-            gh release upload v0.1.0-mobile-apk "$APK" --clobber
+          VERSION=$(node -p "require('./apps/mobile/app.json').expo.version")
+          TAG="mobile-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create v0.1.0-mobile-apk "$APK" \
-              --title "ERP Mobile (Representative) APK" \
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "ERP Mobile (Representative) $VERSION" \
               --notes "Installable Android APK built from main"
           fi
