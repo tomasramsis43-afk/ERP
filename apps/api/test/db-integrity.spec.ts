@@ -35,8 +35,8 @@ d('database integrity (requires seeded PostgreSQL)', () => {
     });
   }
 
-  it('seeds the eight roles and EGP as base currency', async () => {
-    expect(await prisma.role.count({ where: { isSystem: true } })).toBe(8);
+  it('seeds the nine system roles and EGP as base currency', async () => {
+    expect(await prisma.role.count({ where: { isSystem: true } })).toBe(9);
     const egp = await prisma.currency.findUniqueOrThrow({ where: { code: 'EGP' } });
     expect(egp.isBase).toBe(true);
   });
