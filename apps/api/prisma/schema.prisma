@@ -505,6 +505,10 @@ model Customer {
   /// Order of the customer within the route's visit plan (1 = first stop).
   routeSequence    Int?
 
+  tickets    CrmTicket[]
+  leads      CrmLead[]
+  activities CrmActivity[]
+
   region         GeoArea?        @relation(fields: [regionId], references: [id])
   route          Route?          @relation(fields: [routeId], references: [id])
   representative Representative? @relation(fields: [representativeId], references: [id])
@@ -2278,5 +2282,142 @@ model EmployeeDocument {
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([employeeId])
   @@index([expiryDate])
+  @@index([organizationId])
+}
+
+enum CrmTicketType {
+  COMPLAINT
+  INQUIRY
+  SERVICE_REQUEST
+  DELIVERY
+  PRODUCT_QUALITY
+  BILLING
+}
+
+enum CrmPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum CrmTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING
+  RESOLVED
+  CLOSED
+}
+
+enum CrmLeadSource {
+  REPRESENTATIVE
+  PHONE
+  WHATSAPP
+  WEBSITE
+  REFERRAL
+  OTHER
+}
+
+enum CrmLeadStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum CrmActivityType {
+  CALL
+  WHATSAPP
+  VISIT
+  MEETING
+  TASK
+  NOTE
+}
+
+model CrmTicket {
+  id             String          @id @default(uuid())
+  number         Int             @unique @default(autoincrement())
+  customerId     String
+  subject        String
+  description    String?
+  type           CrmTicketType
+  priority       CrmPriority     @default(MEDIUM)
+  status         CrmTicketStatus @default(OPEN)
+  assignedToId   String?
+  dueAt          DateTime
+  resolvedAt     DateTime?
+  resolution     String?
+  rating         Int?
+  createdById    String
+  branchId       String?
+  organizationId String?         @default(dbgenerated("default_org_id()"))
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  customer   Customer      @relation(fields: [customerId], references: [id])
+  activities CrmActivity[]
+
+  @@index([customerId])
+  @@index([status, dueAt])
+  @@index([branchId])
+  @@index([organizationId])
+}
+
+model CrmLead {
+  id             String        @id @default(uuid())
+  name           String
+  contactName    String?
+  phone          String?
+  source         CrmLeadSource @default(OTHER)
+  stage          CrmLeadStage  @default(NEW)
+  expectedValue  Decimal       @default(0) @db.Decimal(18, 2)
+  notes          String?
+  lostReason     String?
+  customerId     String?
+  assignedToId   String?
+  createdById    String
+  branchId       String?
+  organizationId String?       @default(dbgenerated("default_org_id()"))
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  activities CrmActivity[]
+
+  @@index([stage])
+  @@index([customerId])
+  @@index([branchId])
+  @@index([organizationId])
+}
+
+model CrmActivity {
+  id             String          @id @default(uuid())
+  type           CrmActivityType
+  subject        String
+  notes          String?
+  dueAt          DateTime
+  doneAt         DateTime?
+  outcome        String?
+  customerId     String?
+  leadId         String?
+  ticketId       String?
+  assignedToId   String?
+  createdById    String
+  branchId       String?
+  organizationId String?         @default(dbgenerated("default_org_id()"))
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  customer Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lead     CrmLead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  ticket   CrmTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([doneAt, dueAt])
+  @@index([customerId])
+  @@index([leadId])
+  @@index([ticketId])
+  @@index([branchId])
   @@index([organizationId])
 }

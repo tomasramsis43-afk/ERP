@@ -7,6 +7,7 @@ export const RESOURCES = [
   'roles',
   'accounting',
   'customers',
+  'crm',
   'suppliers',
   'products',
   'inventory',
@@ -88,6 +89,7 @@ export const ROLE_CODES = [
   'WAREHOUSE_KEEPER',
   'SALES_MANAGER',
   'PURCHASING_MANAGER',
+  'CUSTOMER_SERVICE',
   'REPRESENTATIVE',
   'HR',
 ] as const;

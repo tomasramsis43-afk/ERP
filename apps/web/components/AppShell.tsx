@@ -41,6 +41,17 @@ const NAV: NavGroup[] = [
     ],
   },
   {
+    ar: 'خدمة وإدارة العملاء',
+    en: 'Customer service & CRM',
+    items: [
+      { href: '/crm', ar: 'لوحة خدمة العملاء', en: 'Service dashboard', icon: 'dashboard', perm: 'crm:view', exact: true },
+      { href: '/crm/tickets', ar: 'الشكاوى وطلبات الخدمة', en: 'Tickets', icon: 'alert', perm: 'crm:view' },
+      { href: '/crm/follow-ups', ar: 'المتابعات', en: 'Follow-ups', icon: 'clock', perm: 'crm:view' },
+      { href: '/crm/opportunities', ar: 'العملاء المحتملون', en: 'Opportunities', icon: 'trending', perm: 'crm:view' },
+      { href: '/crm/customers', ar: 'ملف العميل الشامل', en: 'Customer 360', icon: 'id', perm: 'crm:view' },
+    ],
+  },
+  {
     ar: 'المشتريات',
     en: 'Purchasing',
     items: [
@@ -155,6 +166,11 @@ const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/purchases/orders', ar: 'أوامر الشراء', en: 'Purchase orders' },
   { prefix: '/purchases', ar: 'المشتريات', en: 'Purchases' },
   { prefix: '/customers', ar: 'العملاء', en: 'Customers' },
+  { prefix: '/crm/tickets', ar: 'الشكاوى وطلبات الخدمة', en: 'Tickets' },
+  { prefix: '/crm/follow-ups', ar: 'المتابعات', en: 'Follow-ups' },
+  { prefix: '/crm/opportunities', ar: 'العملاء المحتملون', en: 'Opportunities' },
+  { prefix: '/crm/customers', ar: 'ملف العميل الشامل', en: 'Customer 360' },
+  { prefix: '/crm', ar: 'خدمة العملاء', en: 'Customer service' },
   { prefix: '/suppliers', ar: 'الموردون', en: 'Suppliers' },
   { prefix: '/products', ar: 'الأصناف', en: 'Products' },
   { prefix: '/catalog', ar: 'الوحدات والتصنيفات', en: 'Units & categories' },
@@ -400,6 +416,7 @@ function roleText(code: string, tr: (a: string, e: string) => string): string {
     WAREHOUSE_KEEPER: ['أمين المخزن', 'Warehouse keeper'],
     SALES_MANAGER: ['مسؤول المبيعات', 'Sales manager'],
     PURCHASING_MANAGER: ['مسؤول المشتريات', 'Purchasing manager'],
+    CUSTOMER_SERVICE: ['خدمة العملاء', 'Customer service'],
     REPRESENTATIVE: ['المندوب', 'Representative'],
     HR: ['الموارد البشرية', 'Human resources'],
   };

@@ -21,6 +21,12 @@ This file lists limitations that still need validation or implementation. The ma
 - Organization opening balances are not automatically partitioned across branches. Branch-scoped statements must be interpreted with this limitation in mind; shared accounts can show branch movements without a matching branch-specific opening balance.
 - Continue to verify branch scoping on raw SQL/report queries as new queries are introduced, even where the current reviewed dashboard and ledger/inventory queries apply branch predicates.
 
+## Customer service and CRM
+
+- Tickets are entered by staff; there is no email, chat, WhatsApp or customer-portal intake, and no automatic notifications or escalation.
+- Ticket response times are fixed per priority (urgent 4h, high 24h, medium 48h, low 96h) and counted in calendar hours.
+- Campaigns, a knowledge base, and the mobile app screens for CRM are not implemented.
+
 ## External integrations
 
 - ETA e-invoicing, WhatsApp, OCR, and e-commerce integrations require real sandbox access, platform approval, and credentials before live operation can be claimed.
