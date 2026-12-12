@@ -1,5 +1,6 @@
 import { ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import { RedisService } from '../../infra/redis/redis.service';
 import { OperationalSignals } from '../observability/operational-signals.service';
 import { RATE_LIMIT_KEY, SKIP_RATE_LIMIT_KEY } from './rate-limit.decorators';
@@ -58,6 +59,30 @@ async function status(promise: Promise<boolean>): Promise<number> {
 }
 
 describe('rate-limit guards', () => {
+  it('resolves both guards through Nest dependency injection', async () => {
+    const store = {
+      hit: jest.fn().mockResolvedValue({ count: 1, ttlMs: 60_000 }),
+      acquire: jest.fn().mockResolvedValue({ acquired: true, inFlight: 1, release: jest.fn() }),
+    };
+    const signals = { recordRateLimited: jest.fn() };
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        { provide: Reflector, useValue: new Reflector() },
+        { provide: RateLimitStore, useValue: store },
+        { provide: OperationalSignals, useValue: signals },
+        PreAuthRateLimitGuard,
+        PostAuthRateLimitGuard,
+      ],
+    }).compile();
+
+    const preAuth = moduleRef.get(PreAuthRateLimitGuard);
+    const postAuth = moduleRef.get(PostAuthRateLimitGuard);
+    expect(preAuth).toBeInstanceOf(PreAuthRateLimitGuard);
+    expect(postAuth).toBeInstanceOf(PostAuthRateLimitGuard);
+
+    await moduleRef.close();
+  });
+
   const original = { ...process.env };
   afterEach(() => {
     process.env = { ...original };
