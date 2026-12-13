@@ -7,6 +7,7 @@ export const ROLE_NAMES: Record<RoleCode, { ar: string; en: string }> = {
   WAREHOUSE_KEEPER: { ar: 'أمين المخزن', en: 'Warehouse Keeper' },
   SALES_MANAGER: { ar: 'مسؤول المبيعات', en: 'Sales Manager' },
   PURCHASING_MANAGER: { ar: 'مسؤول المشتريات', en: 'Purchasing Manager' },
+  CUSTOMER_SERVICE: { ar: 'موظف خدمة العملاء', en: 'Customer Service' },
   REPRESENTATIVE: { ar: 'المندوب', en: 'Sales Representative' },
   HR: { ar: 'الموارد البشرية', en: 'Human Resources' },
 };
@@ -51,6 +52,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
   SALES_MANAGER: [
     ...crud('sales', ['view', 'create', 'update', 'approve', 'cancel']),
     ...crud('customers'),
+    ...crud('crm'),
     ...crud('products', ['view']),
     ...crud('representatives', ['view', 'update', 'create', 'approve']),
     ...crud('vehicles'),
@@ -69,6 +71,14 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...crud('products', ['view']),
     ...crud('inventory', ['view']),
     ...crud('reports', ['view']),
+    ...crud('branches', ['view']),
+  ],
+  CUSTOMER_SERVICE: [
+    ...crud('crm'),
+    ...crud('customers', ['view', 'create', 'update']),
+    ...crud('products', ['view']),
+    ...crud('sales', ['view']),
+    ...crud('routes', ['view']),
     ...crud('branches', ['view']),
   ],
   REPRESENTATIVE: [

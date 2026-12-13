@@ -24,6 +24,7 @@ import { PurchasesModule } from './modules/purchases/purchases.module';
 import { HrModule } from './modules/hr/hr.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { SearchModule } from './modules/search/search.module';
 import { RepresentativesModule } from './modules/representatives/representatives.module';
 import { RoutesModule } from './modules/routes/routes.module';
@@ -70,6 +71,7 @@ import { UsersModule } from './modules/users/users.module';
     HrModule,
     SyncModule,
     SearchModule,
+    CrmModule,
     AdminModule,
   ],
   controllers: [HealthController],
