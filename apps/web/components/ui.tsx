@@ -174,6 +174,11 @@ export function Modal({
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  // Keep the latest onClose in a ref so inline callbacks (new identity on every
+  // render) do not re-run the focus effect on each keystroke, which used to
+  // steal focus from the field being typed in and jump to the close button.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -191,12 +196,19 @@ export function Modal({
       ).filter((el) => el.offsetParent !== null);
     };
 
-    const timer = window.setTimeout(() => focusables()[0]?.focus(), 0);
+    const timer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel || panel.contains(document.activeElement)) return;
+      const firstField = panel.querySelector<HTMLElement>(
+        '.modal-body input:not([disabled]):not([type="hidden"]),.modal-body textarea:not([disabled]),.modal-body select:not([disabled])',
+      );
+      (firstField ?? focusables()[0])?.focus();
+    }, 0);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -220,7 +232,7 @@ export function Modal({
       window.removeEventListener('keydown', onKey);
       restoreRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
