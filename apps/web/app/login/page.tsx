@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/components/Providers';
 import { Button, Field, Input } from '@/components/ui';
+import { TrovaMark } from '@/components/TrovaMark';
 
 export default function LoginPage() {
   const { tr, lang, toggleLang } = useApp();
@@ -64,11 +65,11 @@ export default function LoginPage() {
       <div className="login-art">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 1 }}>
           <div className="brand-mark" style={{ width: 42, height: 42, flexBasis: 42 }}>
-            <Icon name="chart" size={23} />
+            <TrovaMark size={40} light />
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 17 }}>{tr('نظام الإدارة المتكامل', 'Business Suite')}</div>
-            <div style={{ fontSize: 11.5, color: '#9db0d4' }}>ERP · {tr('توزيع وتجارة', 'Distribution & trade')}</div>
+            <div style={{ fontWeight: 700, fontSize: 17 }}>TROVA ERP</div>
+            <div style={{ fontSize: 11.5, color: 'rgba(255, 255, 255, .8)' }}>{tr('توزيع وتجارة', 'Distribution & trade')}</div>
           </div>
         </div>
 
@@ -98,8 +99,8 @@ export default function LoginPage() {
       <div className="login-form-wrap">
         <form className="login-card" onSubmit={submit}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
-            <div className="brand-mark" style={{ background: 'var(--primary-soft)', color: 'var(--primary)', boxShadow: 'none' }}>
-              <Icon name="chart" size={20} />
+            <div className="brand-mark">
+              <TrovaMark size={34} />
             </div>
             <button type="button" className="btn ghost sm" onClick={toggleLang}>
               <Icon name="globe" size={14} />

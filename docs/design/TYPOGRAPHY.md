@@ -6,18 +6,20 @@
 
 | Role | Family | Source |
 |---|---|---|
-| UI / Arabic + Latin | **Cairo** | self-hosted `public/fonts/ftc2/` |
-| Arabic fallback | **IBM Plex Sans Arabic** | self-hosted |
+| UI / Arabic, headings | **Almarai** (Trova Design System) | self-hosted `public/fonts/almarai/` (`app/almarai.css`) |
+| UI / English (`lang="en"`) | System UI (SF Pro, Segoe UI) | the platform |
 | Numerals / codes | **IBM Plex Mono** | self-hosted |
 | Mono fallback | **JetBrains Mono** | self-hosted |
 
 CSS tokens:
 ```css
---font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+--font-ar: 'Almarai', -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif;
+--font-en: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Almarai', sans-serif;
+--font-display: var(--font-ar); /* var(--font-en) when <html lang="en"> */
 --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
 ```
 
-Why Cairo: excellent Arabic shaping, strong Latin companion, wide weight range, screen-optimized at small sizes.
+Why Almarai: it is the Trova Design System typeface shared with Trova Hospital, so every Trova product reads the same; clean Arabic shapes at small sizes.
 
 ---
 
@@ -28,14 +30,16 @@ Why Cairo: excellent Arabic shaping, strong Latin companion, wide weight range, 
 | Page title | 24–30px | 800 | 1.25 | `--text` |
 | Section title | 17–20px | 700 | 1.35 | `--text` |
 | Card title | 15–17px | 700 | 1.4 | `--text` |
-| Body | 13.5–15px | 500 | 1.6 | `--text` |
+| Body | 14–15px | 500 | 1.6 | `--text` |
 | Label | 12–13px | 600 | 1.4 | `--sub` |
 | Hint / caption | 11.5–12px | 500 | 1.5 | `--sub` |
 | KPI value | 26–32px | 800 | 1.1 | `--text` (mono) |
 | Table cell | 13px | 500 | 1.4 | `--text` |
 | Mono / code | 12.5–13px | 500 | 1.5 | `--text` |
 
-Base body size in the app is **13.5px** to support high information density without fatigue.
+Base body size in the app is **14px** (tables 13px, hints and badges at least 11.5px) to keep dense screens readable.
+
+Almarai ships four weights: 300, 400, 700 and 800. Weights 500 and 600 in the CSS render as 400 and 700. The files in `public/fonts/almarai/` must be real WOFF2 (they start with the bytes `wOF2`) and stay outside the login redirect in `middleware.ts`; otherwise the browser silently falls back to a system font. The older Cairo files in `public/fonts/ftc2/` are no longer used by the UI.
 
 ---
 

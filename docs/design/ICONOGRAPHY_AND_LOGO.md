@@ -40,7 +40,7 @@ Implement with a `.icon-flip` class under `[dir='rtl']`.
 
 - Keep any existing app mark visually simple and legible at small sizes.
 - Use the existing semantic color tokens; do not hard-code a separate palette.
-- Do not add a product wordmark, product name, or Arabic business-name lockup until the repository owner explicitly confirms the identity.
+- The approved mark is the Trova four-petals symbol (`components/TrovaMark.tsx`) with the name TROVA ERP, confirmed by the owner on 2026-12-16. Do not add other wordmarks or lockups.
 - Compact app surfaces may use an approved symbol only; do not invent a new symbol during unrelated maintenance.
 
 ## 4. Placement

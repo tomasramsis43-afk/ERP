@@ -8,6 +8,7 @@ import { useApp } from './Providers';
 import { Breadcrumbs, SearchInput } from './system';
 import { useApi, useDebounced, useMe, can } from '@/lib/hooks';
 import { initials } from '@/lib/format';
+import { TrovaMark } from './TrovaMark';
 
 interface NavItem {
   href: string;
@@ -284,10 +285,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className={`sidebar${open ? ' open' : ''}${collapsed ? ' collapsed' : ''}`}>
         <div className="side-brand">
           <div className="brand-mark">
-            <Icon name="chart" size={21} />
+            <TrovaMark size={34} />
           </div>
           <div>
-            <div className="brand-text">{tr('نظام ERP', 'ERP')}</div>
+            <div className="brand-text">{'TROVA ERP'}</div>
             <div className="brand-sub">{tr('إدارة الأعمال والتوزيع', 'BUSINESS MANAGEMENT')}</div>
           </div>
           <button type="button" className="icon-btn sidebar-collapse" onClick={() => setCollapsed((value) => !value)} title={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')} aria-label={collapsed ? tr('توسيع القائمة', 'Expand sidebar') : tr('تصغير القائمة', 'Collapse sidebar')}>
