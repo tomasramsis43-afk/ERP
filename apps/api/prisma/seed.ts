@@ -55,7 +55,7 @@ async function seedMainBranch(): Promise<string> {
     create: { name: 'Default Organization', slug: 'default', plan: 'FREE', status: 'ACTIVE' },
   });
   const branch = await prisma.branch.upsert({
-    where: { code: 'MAIN' },
+    where: { organizationId_code: { organizationId: org.id, code: 'MAIN' } },
     update: { nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', isActive: true, organizationId: org.id },
     create: { code: 'MAIN', nameAr: 'الفرع الرئيسي', nameEn: 'Main Branch', organizationId: org.id },
   });
@@ -74,7 +74,7 @@ async function seedAdmin(): Promise<void> {
     return;
   }
   const role = await prisma.role.findUniqueOrThrow({ where: { code: 'SYSTEM_ADMIN' } });
-  const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const branch = await prisma.branch.findFirstOrThrow({ where: { code: 'MAIN', organization: { slug: 'default' } } });
   const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   const portalRole = await prisma.role.upsert({
     where: { code: 'PORTAL_CUSTOMER' },
@@ -129,10 +129,11 @@ async function seedCurrencyAndSettings(organizationId: string): Promise<void> {
 
 async function seedChartOfAccounts(): Promise<void> {
   const ids = new Map<string, string>();
+  const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   for (const a of CHART_OF_ACCOUNTS) {
     const normalBalance = a.type === 'ASSET' || a.type === 'EXPENSE' ? 'DEBIT' : 'CREDIT';
     const account = await prisma.account.upsert({
-      where: { code: a.code },
+      where: { organizationId_code: { organizationId: org.id, code: a.code } },
       update: {},
       create: {
         code: a.code,
@@ -149,9 +150,9 @@ async function seedChartOfAccounts(): Promise<void> {
 }
 
 async function seedMainCashbox(): Promise<void> {
-  const gl = await prisma.account.findUniqueOrThrow({ where: { code: '1101' } });
+  const gl = await prisma.account.findFirstOrThrow({ where: { code: '1101', organizationId: (await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } })).id } });
   await prisma.financialAccount.upsert({
-    where: { code: 'MAIN' },
+    where: { organizationId_code: { organizationId: gl.organizationId as string, code: 'MAIN' } },
     update: {},
     create: { code: 'MAIN', kind: 'CASHBOX', nameAr: 'الخزينة الرئيسية', nameEn: 'Main Cash Box', glAccountId: gl.id },
   });

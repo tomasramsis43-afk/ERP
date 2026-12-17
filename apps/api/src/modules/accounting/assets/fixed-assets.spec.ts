@@ -12,7 +12,7 @@ describe('FixedAssetsService.create', () => {
     };
     const prisma = {
       // The outer client deliberately cannot see the uncommitted row.
-      fixedAsset: { findUnique: jest.fn().mockResolvedValue(null) },
+      fixedAsset: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn(async (cb: any) => cb(tx)),
     } as any;
     const accounts = { resolve: jest.fn().mockResolvedValue({ FIXED_ASSETS: 'fa', DEPRECIATION_EXPENSE: 'de', ACCUMULATED_DEPRECIATION: 'ad' }) } as any;

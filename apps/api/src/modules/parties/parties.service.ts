@@ -174,8 +174,8 @@ export class PartiesService {
   private async assertUniqueCode(kind: 'customer' | 'supplier', code: string): Promise<void> {
     const found =
       kind === 'customer'
-        ? await this.prisma.customer.findUnique({ where: { code } })
-        : await this.prisma.supplier.findUnique({ where: { code } });
+        ? await this.prisma.customer.findFirst({ where: { code } })
+        : await this.prisma.supplier.findFirst({ where: { code } });
     if (found) throw new ConflictException('Code already exists');
   }
 }

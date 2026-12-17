@@ -8,7 +8,7 @@ function money(n: number) { return n.toFixed(2); }
 
 async function main() {
   const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
-  const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const branch = await prisma.branch.findFirstOrThrow({ where: { code: 'MAIN', organizationId: org.id } });
   const admin = await prisma.user.findFirstOrThrow({ where: { email: process.env.SEED_ADMIN_EMAIL?.toLowerCase() } });
   const roles = await prisma.role.findMany();
   const roleByCode = new Map(roles.map((r) => [r.code, r.id]));
@@ -49,7 +49,7 @@ async function main() {
   // --- 20 Employees (HR) ---
   const employees: string[] = [];
   for (let i = 0; i < 20; i++) {
-    let e = await prisma.employee.findUnique({ where: { code: `EMP-${i}` } });
+    let e = await prisma.employee.findFirst({ where: { code: `EMP-${i}`, organizationId: org.id } });
     if (!e) e = await prisma.employee.create({ data: { code: `EMP-${i}`, nameAr: `موظف ${i}`, nameEn: `Employee ${i}`, hireDate: new Date('2024-01-01'), baseSalary: money(500 + i * 50), allowance: money(i * 10), isActive: true, organizationId: org.id, branchId: defaultBranch.id } });
     employees.push(e.id);
   }

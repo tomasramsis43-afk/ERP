@@ -86,7 +86,7 @@ export class ClosingService {
       }
       await this.assertInOrder(tx, rep, date);
 
-      const main = await tx.financialAccount.findUnique({ where: { code: 'MAIN' } });
+      const main = await tx.financialAccount.findFirst({ where: { code: 'MAIN' } });
       if (!main) throw new BadRequestException('The main cash box (code MAIN) is not configured');
       // Lock in id order, the same order vouchers use, so closings and transfers cannot deadlock.
       for (const id of [rep.financialAccountId, main.id].sort()) await this.financial.lock(tx, id);

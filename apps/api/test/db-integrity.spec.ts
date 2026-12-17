@@ -42,8 +42,8 @@ d('database integrity (requires seeded PostgreSQL)', () => {
   });
 
   it('seeds the chart of accounts with natural balances', async () => {
-    const cash = await prisma.account.findUniqueOrThrow({ where: { code: '1101' } });
-    const sales = await prisma.account.findUniqueOrThrow({ where: { code: '41' } });
+    const cash = await prisma.account.findFirstOrThrow({ where: { code: '1101' } });
+    const sales = await prisma.account.findFirstOrThrow({ where: { code: '41' } });
     expect(cash.normalBalance).toBe('DEBIT');
     expect(sales.normalBalance).toBe('CREDIT');
   });

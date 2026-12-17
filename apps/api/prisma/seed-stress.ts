@@ -10,7 +10,7 @@ function money(n: number) {
 async function main() {
   const org = await prisma.organization.findUniqueOrThrow({ where: { slug: 'default' } });
   const admin = await prisma.user.findFirstOrThrow({ where: { email: process.env.SEED_ADMIN_EMAIL?.toLowerCase() } });
-  const branch = await prisma.branch.findUniqueOrThrow({ where: { code: 'MAIN' } });
+  const branch = await prisma.branch.findFirstOrThrow({ where: { code: 'MAIN', organizationId: org.id } });
   let mainWarehouse = await prisma.warehouse.findFirst({ where: { type: 'MAIN' } });
   if (!mainWarehouse) {
     mainWarehouse = await prisma.warehouse.create({

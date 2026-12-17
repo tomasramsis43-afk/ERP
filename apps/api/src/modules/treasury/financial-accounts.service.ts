@@ -169,7 +169,7 @@ export class FinancialAccountsService {
   async create(dto: CreateFinancialAccountDto, actor: AuthUser | string) {
     const actorId = typeof actor === 'string' ? actor : actor.id;
     const branchId = typeof actor === 'string' ? undefined : branchScope(actor) ?? undefined;
-    if (await this.prisma.financialAccount.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.financialAccount.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Code already exists');
     }
     const fa = await this.prisma.$transaction((tx) => this.createInTx(tx, dto, actorId, { branchId }));
@@ -269,7 +269,7 @@ export class FinancialAccountsService {
     if (dto.kind === 'BANK' && !dto.bankName) throw new BadRequestException('bankName is required for bank accounts');
     const opening = roundMoney(dto.openingBalance ?? '0');
     const prefix = opts.glPrefix ?? (dto.kind === 'BANK' ? '1102' : '1101');
-    const parent = await tx.account.findUniqueOrThrow({ where: { code: opts.glParentCode ?? '11' } });
+    const parent = await tx.account.findFirstOrThrow({ where: { code: opts.glParentCode ?? '11' } });
     const gl = await tx.account.create({
       data: {
         code: `${prefix}.${dto.code}`,
