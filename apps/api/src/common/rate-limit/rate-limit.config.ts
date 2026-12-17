@@ -60,6 +60,7 @@ export function limitsFor(spec: TierSpec): TierLimits {
         logout: { ip: 30, account: 30 },
         // Public portal self-registration proves identity with customer code + phone only, so it is throttled hard.
         register: { ip: 5, account: 5 },
+        signup: { ip: 5, account: 3 },
       };
       const key = spec.name.toUpperCase().replace(/-/g, '_');
       const defaults = base[spec.name] ?? { ip: 10, account: 10 };

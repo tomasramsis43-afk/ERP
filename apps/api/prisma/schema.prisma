@@ -2008,8 +2008,13 @@ model Organization {
   id        String   @id @default(uuid())
   name      String
   slug      String   @unique
+  /// FREE (the original company), TRIAL (self-service signup), PAID.
   plan      String   @default("FREE")
   status    String   @default("ACTIVE")
+  /// A TRIAL organization becomes read-only after this moment until it is activated (plan = PAID).
+  trialEndsAt DateTime?
+  country   String?
+  currency  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -40,6 +40,8 @@ import { PortalModule } from './modules/portal/portal.module';
 import { EtaModule } from './modules/eta/eta.module';
 import { HealthController } from './modules/health/health.controller';
 import { UsersModule } from './modules/users/users.module';
+import { SignupModule } from './modules/signup/signup.module';
+import { TrialGuard } from './modules/signup/trial.guard';
 
 @Module({
   imports: [
@@ -54,6 +56,7 @@ import { UsersModule } from './modules/users/users.module';
     CatalogModule,
     WarehousesModule,
     OrganizationsModule,
+    SignupModule,
     AiModule,
     EcommerceModule,
     WhatsAppModule,
@@ -83,6 +86,8 @@ import { UsersModule } from './modules/users/users.module';
     { provide: APP_GUARD, useClass: PreAuthRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PostAuthRateLimitGuard },
+    // An organization whose trial ended can read but not write.
+    { provide: APP_GUARD, useClass: TrialGuard },
     { provide: APP_GUARD, useClass: ResourceScopeGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     // Request context wraps everything; tenant context must run after the guards so req.user is available.

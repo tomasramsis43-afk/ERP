@@ -175,7 +175,7 @@ async function seedFiscalPeriod(organizationId: string): Promise<void> {
 // A fingerprint of everything the seed depends on. When it matches the stored one the seed is skipped,
 // so a restart (for example waking a sleeping free-tier instance) does not repeat minutes of upserts.
 function seedFingerprint(): string {
-  const files = ['seed.ts', 'seed-data.ts'].map((f) => {
+  const files = ['seed.ts', 'seed-data.ts', '../src/config/chart-of-accounts.ts'].map((f) => {
     try {
       return readFileSync(join(__dirname, f), 'utf8');
     } catch {
