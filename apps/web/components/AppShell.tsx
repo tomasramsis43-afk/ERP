@@ -9,6 +9,7 @@ import { Breadcrumbs, SearchInput } from './system';
 import { useApi, useDebounced, useMe, can } from '@/lib/hooks';
 import { initials } from '@/lib/format';
 import { TrovaMark } from './TrovaMark';
+import { TrialBanner } from './TrialBanner';
 
 interface NavItem {
   href: string;
@@ -401,6 +402,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="logout" size={17} />
           </button>
         </header>
+        <TrialBanner />
         <main className="content" id="main-content">{children}</main>
       </div>
 
