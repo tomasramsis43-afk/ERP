@@ -228,8 +228,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [navQ, setNavQ] = useState('');
+  const [dockOpen, setDockOpen] = useState<string | null>(null);
 
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setOpen(false); setDockOpen(null); }, [path]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -346,6 +347,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button className="icon-btn menu-toggle" onClick={() => setOpen(true)} aria-label="القائمة">
             <Icon name="menu" />
           </button>
+          <div className="topbar-brand">
+            <div className="brand-mark"><TrovaMark size={30} /></div>
+            <span className="brand-text">TROVA ERP</span>
+          </div>
           <div>
             <div className="topbar-title">{title ? tr(title.ar, title.en) : tr('نظام الإدارة', 'Business Suite')}</div>
             <Breadcrumbs
@@ -405,6 +410,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <TrialBanner />
         <main className="content" id="main-content">{children}</main>
       </div>
+
+      {/* Floating bottom dock (Trova Hospital shell) — desktop only; phones keep the drawer. */}
+      <nav className="dock" aria-label={tr('القائمة الرئيسية', 'Main menu')}>
+        {dockOpen ? <div className="dock-scrim" onClick={() => setDockOpen(null)} /> : null}
+        <div className="dock-inner">
+          {visibleNav.map((group) => {
+            const groupActive = group === activeGroup;
+            const single = group.items.length === 1;
+            const open = dockOpen === group.ar;
+            const label = tr(group.ar, group.en);
+            const ico = <Icon name={group.items[0].icon} />;
+            if (single) {
+              return (
+                <Link key={group.ar} href={group.items[0].href} className="dock-btn" aria-current={groupActive ? 'page' : undefined}>
+                  {ico}
+                  <span className="dock-label">{label}</span>
+                </Link>
+              );
+            }
+            return (
+              <div className="dock-slot" key={group.ar}>
+                {open ? (
+                  <div className="dock-pop" role="menu">
+                    {group.items.map((item) => {
+                      const active = isNavItemActive(item);
+                      return (
+                        <Link key={item.href} href={item.href} role="menuitem" className={`dock-pop-item${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+                          <Icon name={item.icon} size={16} />
+                          <span>{tr(item.ar, item.en)}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <button type="button" className="dock-btn" aria-haspopup="menu" aria-expanded={open} aria-current={groupActive ? 'page' : undefined} onClick={() => setDockOpen(open ? null : group.ar)}>
+                  {ico}
+                  <span className="dock-label">{label}</span>
+                </button>
+              </div>
+            );
+          })}
+          <span className="dock-sep" aria-hidden="true" />
+          <button type="button" className="dock-btn" onClick={() => setSearchOpen(true)} aria-label={tr('بحث سريع', 'Quick search')}>
+            <Icon name="search" />
+            <span className="dock-label">{tr('بحث', 'Search')}</span>
+          </button>
+        </div>
+      </nav>
 
       <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} canSearchEmployees={!!me && can(me, 'hr:view')} />
     </div>
