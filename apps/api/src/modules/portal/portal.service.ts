@@ -12,7 +12,7 @@ export class PortalService {
   async register(email: string, password: string, customerCode: string, phone: string) {
     // Public registration must resolve the tenant from the customer code before any scoped query.
     const customer = await tenantStorage.run({ organizationId: null, bypass: true }, async () =>
-      this.prisma.customer.findUnique({ where: { code: customerCode } }),
+      this.prisma.customer.findFirst({ where: { code: customerCode } }),
     );
     // Public endpoint: the customer code alone is guessable, so the phone on file must match too. A customer
     // without a phone cannot self-register (the office has to add one first). One generic message for every

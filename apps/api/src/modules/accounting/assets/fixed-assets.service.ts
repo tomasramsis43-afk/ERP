@@ -45,7 +45,7 @@ export class FixedAssetsService {
     const salvage = dec(dto.salvageValue ?? '0');
     if (cost.lte(0)) throw new BadRequestException('Cost must be positive');
     if (salvage.gte(cost)) throw new BadRequestException('Salvage value must be lower than cost');
-    if (await this.prisma.fixedAsset.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.fixedAsset.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Asset code already exists');
     }
 

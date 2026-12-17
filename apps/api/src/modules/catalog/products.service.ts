@@ -46,7 +46,7 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto, actorId: string) {
-    if (await this.prisma.product.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.product.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Product code already exists');
     }
     this.assertUnits(dto.baseUnitId, dto.units);

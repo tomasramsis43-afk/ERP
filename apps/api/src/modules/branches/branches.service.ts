@@ -40,7 +40,7 @@ export class BranchesService {
 
   async create(dto: CreateBranchDto, actor: AuthUser) {
     if (branchScope(actor)) throw new ForbiddenException('Branch-scoped users cannot create branches');
-    if (await this.prisma.branch.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.branch.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Branch code already exists');
     }
     const branch = await this.prisma.branch.create({ data: dto });

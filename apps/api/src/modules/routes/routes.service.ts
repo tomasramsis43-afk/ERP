@@ -71,7 +71,7 @@ export class RoutesService {
   }
 
   async createRoute(dto: CreateRouteDto, actorId: string) {
-    if (await this.prisma.route.findUnique({ where: { code: dto.code } })) throw new ConflictException('Route code already exists');
+    if (await this.prisma.route.findFirst({ where: { code: dto.code } })) throw new ConflictException('Route code already exists');
     await this.assertArea(dto.geoAreaId);
     const route = await this.prisma.route.create({ data: dto });
     await this.audit.record({ userId: actorId, action: 'CREATE', entity: 'Route', entityId: route.id, newData: { code: route.code } });

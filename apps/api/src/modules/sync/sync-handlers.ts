@@ -189,7 +189,7 @@ export class SyncHandlers {
         // The code is derived from the operation id, so a replay finds the customer it already created instead of failing.
         const p = await parse(NewCustomerPayload, payload);
         const code = `${rep.repCode}-${opId.replace(/-/g, '').slice(0, 8)}`.slice(0, 30);
-        const existing = await this.prisma.customer.findUnique({ where: { code }, select: { id: true } });
+        const existing = await this.prisma.customer.findFirst({ where: { code }, select: { id: true } });
         if (existing) return existing.id;
         const c = await this.parties.createCustomer(
           { code, nameAr: p.nameAr.trim(), nameEn: p.nameEn?.trim() || undefined, phone: p.phone?.trim() || undefined, address: p.address?.trim() || undefined, representativeId: rep.repId, routeId: rep.routeId ?? undefined },

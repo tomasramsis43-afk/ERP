@@ -4,8 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 export function middleware(req: NextRequest) {
   const loggedIn = req.cookies.has('erp_refresh');
   const { pathname } = req.nextUrl;
-  if (!loggedIn && !pathname.startsWith('/login')) return NextResponse.redirect(new URL('/login', req.url));
-  if (loggedIn && pathname.startsWith('/login')) return NextResponse.redirect(new URL('/dashboard', req.url));
+  if (!loggedIn && !pathname.startsWith('/login') && !pathname.startsWith('/signup')) return NextResponse.redirect(new URL('/login', req.url));
+  if (loggedIn && (pathname.startsWith('/login') || pathname.startsWith('/signup'))) return NextResponse.redirect(new URL('/dashboard', req.url));
   return NextResponse.next();
 }
 

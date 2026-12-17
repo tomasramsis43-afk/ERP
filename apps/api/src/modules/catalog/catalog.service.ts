@@ -19,7 +19,7 @@ export class CatalogService {
   }
 
   async createUnit(dto: CreateUnitDto, actorId: string) {
-    if (await this.prisma.unit.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.unit.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Unit code already exists');
     }
     const unit = await this.prisma.unit.create({ data: dto });

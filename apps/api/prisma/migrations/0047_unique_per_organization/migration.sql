@@ -1,0 +1,41 @@
+-- Codes, barcodes and plate numbers become unique per organization instead of globally,
+-- so every company can keep its own chart of accounts, SKUs and customer codes.
+
+DROP INDEX IF EXISTS "Branch_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Branch_organizationId_code_key" ON "Branch"("organizationId", "code");
+DROP INDEX IF EXISTS "Account_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Account_organizationId_code_key" ON "Account"("organizationId", "code");
+DROP INDEX IF EXISTS "RecurringJournal_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "RecurringJournal_organizationId_code_key" ON "RecurringJournal"("organizationId", "code");
+DROP INDEX IF EXISTS "Unit_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Unit_organizationId_code_key" ON "Unit"("organizationId", "code");
+DROP INDEX IF EXISTS "Product_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Product_organizationId_code_key" ON "Product"("organizationId", "code");
+DROP INDEX IF EXISTS "Product_barcode_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Product_organizationId_barcode_key" ON "Product"("organizationId", "barcode");
+DROP INDEX IF EXISTS "ProductUnit_barcode_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "ProductUnit_organizationId_barcode_key" ON "ProductUnit"("organizationId", "barcode");
+DROP INDEX IF EXISTS "Customer_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Customer_organizationId_code_key" ON "Customer"("organizationId", "code");
+DROP INDEX IF EXISTS "Supplier_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Supplier_organizationId_code_key" ON "Supplier"("organizationId", "code");
+DROP INDEX IF EXISTS "Warehouse_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Warehouse_organizationId_code_key" ON "Warehouse"("organizationId", "code");
+DROP INDEX IF EXISTS "StorageZone_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "StorageZone_organizationId_code_key" ON "StorageZone"("organizationId", "code");
+DROP INDEX IF EXISTS "StorageShelf_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "StorageShelf_organizationId_code_key" ON "StorageShelf"("organizationId", "code");
+DROP INDEX IF EXISTS "StorageBin_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "StorageBin_organizationId_code_key" ON "StorageBin"("organizationId", "code");
+DROP INDEX IF EXISTS "FinancialAccount_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "FinancialAccount_organizationId_code_key" ON "FinancialAccount"("organizationId", "code");
+DROP INDEX IF EXISTS "Route_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Route_organizationId_code_key" ON "Route"("organizationId", "code");
+DROP INDEX IF EXISTS "Vehicle_plateNumber_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Vehicle_organizationId_plateNumber_key" ON "Vehicle"("organizationId", "plateNumber");
+DROP INDEX IF EXISTS "Representative_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Representative_organizationId_code_key" ON "Representative"("organizationId", "code");
+DROP INDEX IF EXISTS "Employee_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "Employee_organizationId_code_key" ON "Employee"("organizationId", "code");
+DROP INDEX IF EXISTS "FixedAsset_code_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "FixedAsset_organizationId_code_key" ON "FixedAsset"("organizationId", "code");

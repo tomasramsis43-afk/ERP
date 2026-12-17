@@ -20,7 +20,7 @@ export class RepresentativesService {
 
   /** Creating a representative also opens their cash custody account under "Custodies" (1401.REP-<code>). */
   async create(dto: CreateRepresentativeDto, actorId: string) {
-    if (await this.prisma.representative.findUnique({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
+    if (await this.prisma.representative.findFirst({ where: { code: dto.code } })) throw new ConflictException('Code already exists');
     await this.assertLinks(dto.userId, dto.routeId, dto.vehicleId);
 
     const rep = await this.prisma.$transaction(async (tx) => {

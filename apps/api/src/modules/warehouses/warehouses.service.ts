@@ -57,7 +57,7 @@ export class WarehousesService {
     if (branchId && !(await this.prisma.branch.findUnique({ where: { id: branchId } }))) {
       throw new NotFoundException('Branch not found');
     }
-    if (await this.prisma.warehouse.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.warehouse.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Warehouse code already exists');
     }
     const w = await this.prisma.warehouse.create({ data: { ...dto, branchId } });

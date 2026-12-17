@@ -77,7 +77,7 @@ model Branch {
   auditLogs         AuditLog[]
   cheques           Cheque[]
   id        String   @id @default(uuid())
-  code      String   @unique
+  code      String
   nameAr    String
   nameEn    String
   address   String?
@@ -91,6 +91,7 @@ model Branch {
   organization Organization? @relation(fields: [organizationId], references: [id])
 
   @@index([isActive])
+  @@unique([organizationId, code])
 }
 
 model Role {
@@ -242,7 +243,7 @@ enum NormalBalance {
 
 model Account {
   id            String        @id @default(uuid())
-  code          String        @unique
+  code          String
   nameAr        String
   nameEn        String
   type          AccountType
@@ -267,6 +268,7 @@ model Account {
   @@index([type])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 enum EntryStatus {
@@ -336,7 +338,7 @@ model JournalLine {
 /// A reusable balanced entry template posted on a schedule (rent, salaries, accruals...).
 model RecurringJournal {
   id           String    @id @default(uuid())
-  code         String    @unique
+  code         String
   description  String
   frequency    String    // DAILY | WEEKLY | MONTHLY
   dayOfMonth   Int?      // 1..28 for MONTHLY
@@ -352,6 +354,7 @@ model RecurringJournal {
   @@index([isActive, nextRunDate])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model RecurringJournalLine {
@@ -376,7 +379,7 @@ model RecurringJournalLine {
 
 model Unit {
   id     String @id @default(uuid())
-  code   String @unique
+  code   String
   nameAr String
   nameEn String
 
@@ -388,6 +391,7 @@ model Unit {
   issueLines GoodsIssueLine[] @relation("GoodsIssueUnit")
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model ProductCategory {
@@ -407,8 +411,8 @@ model ProductCategory {
 
 model Product {
   id             String   @id @default(uuid())
-  code           String   @unique
-  barcode        String?  @unique
+  code           String
+  barcode        String?
   nameAr         String
   nameEn         String
   imageUrl       String?
@@ -449,6 +453,8 @@ model Product {
   salesOrderLines SalesOrderLine[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
+  @@unique([organizationId, barcode])
 }
 
 /// Additional selling/buying units. factor = number of BASE units in one of this unit
@@ -458,7 +464,7 @@ model ProductUnit {
   productId String
   unitId    String
   factor    Decimal @db.Decimal(18, 4)
-  barcode   String? @unique
+  barcode   String?
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   unit    Unit    @relation(fields: [unitId], references: [id])
@@ -466,6 +472,7 @@ model ProductUnit {
   @@unique([productId, unitId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, barcode])
 }
 
 model CustomerPrice {
@@ -488,7 +495,7 @@ model CustomerPrice {
 
 model Customer {
   id               String   @id @default(uuid())
-  code             String   @unique
+  code             String
   nameAr           String
   nameEn           String?
   phone            String?
@@ -523,11 +530,12 @@ model Customer {
   salesOrders SalesOrder[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model Supplier {
   id               String   @id @default(uuid())
-  code             String   @unique
+  code             String
   nameAr           String
   nameEn           String?
   phone            String?
@@ -543,6 +551,7 @@ model Supplier {
   purchaseOrders PurchaseOrder[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 // ---------------------------------------------------------------
@@ -557,7 +566,7 @@ enum WarehouseType {
 
 model Warehouse {
   id        String        @id @default(uuid())
-  code      String        @unique
+  code      String
   nameAr    String
   nameEn    String
   type      WarehouseType @default(MAIN)
@@ -594,13 +603,14 @@ model Warehouse {
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
   @@index([managerId])
+  @@unique([organizationId, code])
 }
 
 /// Storage areas within a warehouse (e.g. "Freezer", "Dry Goods", "Hazmat").
 model StorageZone {
   id          String   @id @default(uuid())
   warehouseId String
-  code        String   @unique
+  code        String
   nameAr      String
   nameEn      String
   description String?
@@ -612,13 +622,14 @@ model StorageZone {
   @@index([warehouseId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 /// Storage shelf/rack within a zone.
 model StorageShelf {
   id          String   @id @default(uuid())
   zoneId      String
-  code        String   @unique
+  code        String
   nameAr      String
   nameEn      String
   level       Int      @default(1) // floor level / rack row
@@ -630,13 +641,14 @@ model StorageShelf {
   @@index([zoneId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 /// Storage bin / location — the most granular storage address.
 model StorageBin {
   id          String   @id @default(uuid())
   shelfId     String
-  code        String   @unique
+  code        String
   nameAr      String?
   nameEn      String?
   capacityQty Decimal? @db.Decimal(18, 4) // optional max base units
@@ -654,6 +666,7 @@ model StorageBin {
   @@index([shelfId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model StockBalance {
@@ -1180,7 +1193,7 @@ enum FinancialAccountKind {
 /// always comes from posted journal lines.
 model FinancialAccount {
   id            String               @id @default(uuid())
-  code          String               @unique
+  code          String
   kind          FinancialAccountKind
   nameAr        String
   nameEn        String
@@ -1203,6 +1216,7 @@ model FinancialAccount {
   @@index([branchId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 /// End-of-day cash count of a cash box against the ledger balance. Differences are posted and need a reason.
@@ -1377,7 +1391,7 @@ model GeoArea {
 
 model Route {
   id        String  @id @default(uuid())
-  code      String  @unique
+  code      String
   nameAr    String
   nameEn    String
   geoAreaId String?
@@ -1390,6 +1404,7 @@ model Route {
   visits          RouteVisit[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 enum VisitOutcome {
@@ -1427,7 +1442,7 @@ model RouteVisit {
 
 model Vehicle {
   id              String    @id @default(uuid())
-  plateNumber     String    @unique
+  plateNumber     String
   model           String
   driverName      String?
   routeId         String?
@@ -1442,11 +1457,12 @@ model Vehicle {
   representative Representative?
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, plateNumber])
 }
 
 model Representative {
   id                 String   @id @default(uuid())
-  code               String   @unique
+  code               String
   nameAr             String
   nameEn             String?
   phone              String?
@@ -1471,6 +1487,7 @@ model Representative {
   visits           RouteVisit[]
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 enum CommissionBasis {
@@ -1605,7 +1622,7 @@ enum PayrollStatus {
 
 model Employee {
   id         String   @id @default(uuid())
-  code       String   @unique
+  code       String
   nameAr     String
   nameEn     String?
   jobTitle   String?
@@ -1642,6 +1659,7 @@ model Employee {
   @@index([branchId])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model Attendance {
@@ -1990,8 +2008,13 @@ model Organization {
   id        String   @id @default(uuid())
   name      String
   slug      String   @unique
+  /// FREE (the original company), TRIAL (self-service signup), PAID.
   plan      String   @default("FREE")
   status    String   @default("ACTIVE")
+  /// A TRIAL organization becomes read-only after this moment until it is activated (plan = PAID).
+  trialEndsAt DateTime?
+  country   String?
+  currency  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2029,7 +2052,7 @@ enum FixedAssetStatus {
 
 model FixedAsset {
   id                        String          @id @default(uuid())
-  code                      String          @unique
+  code                      String
   nameAr                    String
   nameEn                    String?
   category                  String?
@@ -2058,6 +2081,7 @@ model FixedAsset {
   @@index([status, purchaseDate])
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
+  @@unique([organizationId, code])
 }
 
 model AssetDepreciation {

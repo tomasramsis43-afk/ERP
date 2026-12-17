@@ -23,7 +23,7 @@ export class AccountsService {
   }
 
   async create(dto: CreateAccountDto, actorId: string) {
-    if (await this.prisma.account.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.account.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Account code already exists');
     }
     if (dto.parentId) {

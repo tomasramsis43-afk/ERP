@@ -29,7 +29,7 @@ export class VehiclesService {
   /** Creating a vehicle also creates its own stock location (a VEHICLE warehouse). */
   async create(dto: CreateVehicleDto, actorId: string) {
     const plate = dto.plateNumber.trim().toUpperCase();
-    if (await this.prisma.vehicle.findUnique({ where: { plateNumber: plate } })) throw new ConflictException('Plate number already exists');
+    if (await this.prisma.vehicle.findFirst({ where: { plateNumber: plate } })) throw new ConflictException('Plate number already exists');
     if (dto.routeId && !(await this.prisma.route.findUnique({ where: { id: dto.routeId }, select: { id: true } }))) {
       throw new BadRequestException('Route not found');
     }
@@ -132,7 +132,7 @@ export class VehiclesService {
   async recordExpense(vehicleId: string, dto: VehicleExpenseDto, actorId: string) {
     const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId } });
     if (!vehicle) throw new NotFoundException('Vehicle not found');
-    const account = await this.prisma.account.findUnique({ where: { code: EXPENSE_ACCOUNT[dto.category] } });
+    const account = await this.prisma.account.findFirst({ where: { code: EXPENSE_ACCOUNT[dto.category] } });
     if (!account) throw new BadRequestException('Expense account is not configured');
     return this.vouchers.create(
       {

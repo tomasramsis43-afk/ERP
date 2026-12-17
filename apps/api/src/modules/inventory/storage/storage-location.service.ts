@@ -58,7 +58,7 @@ export class StorageLocationService {
     const warehouse = await this.prisma.warehouse.findUnique({ where: { id: dto.warehouseId } });
     if (!warehouse || !warehouse.isActive) throw new BadRequestException('Warehouse not found or inactive');
 
-    if (await this.prisma.storageZone.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.storageZone.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Zone code already exists');
     }
 
@@ -141,7 +141,7 @@ export class StorageLocationService {
     const zone = await this.prisma.storageZone.findUnique({ where: { id: dto.zoneId } });
     if (!zone || !zone.isActive) throw new BadRequestException('Storage zone not found or inactive');
 
-    if (await this.prisma.storageShelf.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.storageShelf.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Shelf code already exists');
     }
 
@@ -226,7 +226,7 @@ export class StorageLocationService {
     const shelf = await this.prisma.storageShelf.findUnique({ where: { id: dto.shelfId } });
     if (!shelf || !shelf.isActive) throw new BadRequestException('Storage shelf not found or inactive');
 
-    if (await this.prisma.storageBin.findUnique({ where: { code: dto.code } })) {
+    if (await this.prisma.storageBin.findFirst({ where: { code: dto.code } })) {
       throw new ConflictException('Bin code already exists');
     }
 

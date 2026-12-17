@@ -15,8 +15,11 @@ d('database integrity (requires seeded PostgreSQL)', () => {
     return p.id;
   }
 
+  // The suite shares one database with tests that create extra companies, so pick the original company's accounts.
+  const defaultOrgId = async () => (await prisma.organization.findFirstOrThrow({ orderBy: { createdAt: 'asc' } })).id;
+
   async function newEntry(status: 'DRAFT' | 'POSTED', key: string) {
-    const [a, b] = await prisma.account.findMany({ where: { isPostable: true }, take: 2 });
+    const [a, b] = await prisma.account.findMany({ where: { isPostable: true, organizationId: await defaultOrgId() }, take: 2 });
     return prisma.journalEntry.create({
       data: {
         entryDate: new Date(),
@@ -42,8 +45,8 @@ d('database integrity (requires seeded PostgreSQL)', () => {
   });
 
   it('seeds the chart of accounts with natural balances', async () => {
-    const cash = await prisma.account.findUniqueOrThrow({ where: { code: '1101' } });
-    const sales = await prisma.account.findUniqueOrThrow({ where: { code: '41' } });
+    const cash = await prisma.account.findFirstOrThrow({ where: { code: '1101', organizationId: await defaultOrgId() } });
+    const sales = await prisma.account.findFirstOrThrow({ where: { code: '41', organizationId: await defaultOrgId() } });
     expect(cash.normalBalance).toBe('DEBIT');
     expect(sales.normalBalance).toBe('CREDIT');
   });
