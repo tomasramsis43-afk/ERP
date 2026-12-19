@@ -83,6 +83,25 @@ d('full business cycle and cross-module invariants (requires seeded PostgreSQL)'
     await post('/sales/returns', { idempotencyKey: `r-${uid()}`, invoiceDate: today, paymentKind: 'CREDIT', customerId, warehouseId: mainId, condition: 'GOOD', lines: [{ productId, quantity: '3' }] }).expect(201);
   });
 
+  it('invoice collection status is derived from the customer ledger (FIFO) and adds up to each total', async () => {
+    const items = (await get(`/sales/invoices?customerId=${customerId}&pageSize=100`).expect(200)).body.items as Array<{
+      kind: string; status: string; paymentKind: string; total: string;
+      collection: null | { status: string; collected: string; remaining: string; total: string };
+    }>;
+    for (const inv of items) {
+      if (!inv.collection) continue;
+      expect(n(inv.collection.collected) + n(inv.collection.remaining)).toBeCloseTo(n(inv.total), 2);
+    }
+    // Credit sales: the 150 receipt settles the oldest 100 (van sale) and 50 of the 400 (warehouse sale).
+    const creditSales = items.filter((i) => i.kind === 'SALE' && i.status === 'POSTED' && i.paymentKind === 'CREDIT');
+    expect(creditSales.map((i) => i.collection!.status).sort()).toEqual(['PAID', 'PARTIAL']);
+    const partial = creditSales.find((i) => i.collection!.status === 'PARTIAL')!;
+    expect(n(partial.collection!.collected)).toBeCloseTo(150, 2);
+    // Cash sale collected at posting, cancelled invoices and returns carry no collection status.
+    expect(items.filter((i) => i.paymentKind === 'CASH' && i.kind === 'SALE').every((i) => i.collection?.status === 'PAID')).toBe(true);
+    expect(items.filter((i) => i.status === 'CANCELLED' || i.kind !== 'SALE').every((i) => i.collection === null)).toBe(true);
+  });
+
   it("closes the representative's day with a one-unit shortage", async () => {
     const preview = (await get(`/representatives/${repId}/closing-preview?date=${today}`, repToken).expect(200)).body;
     const expectedQty = n(preview.lines[0].expectedQty);
