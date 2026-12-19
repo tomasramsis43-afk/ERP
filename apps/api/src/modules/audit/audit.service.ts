@@ -20,11 +20,16 @@ export interface AuditEvent {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(event: AuditEvent): Promise<void> {
+  /**
+   * Pass `client` (the transaction client) when the audit row must commit or roll back
+   * together with the business change it describes.
+   */
+  async record(event: AuditEvent, client?: Prisma.TransactionClient): Promise<void> {
     // Every audited change gets the request's IP/user-agent even when the calling
     // service does not pass them explicitly (auth passes its own values).
     const request = currentRequest();
-    await this.prisma.auditLog.create({
+    const db = client ?? this.prisma;
+    await db.auditLog.create({
       data: {
         userId: event.userId ?? null,
         action: event.action,

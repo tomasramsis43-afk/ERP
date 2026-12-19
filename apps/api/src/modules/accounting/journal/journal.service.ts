@@ -106,19 +106,24 @@ export class JournalService {
         throw e;
       }
 
-      return tx.journalEntry.update({
+      const updated = await tx.journalEntry.update({
         where: { id },
         data: { status: 'POSTED', postedById: actorId, postedAt: new Date() },
         include: { lines: true },
       });
-    });
-    await this.audit.record({
-      userId: actorId,
-      action: 'POST',
-      entity: 'JournalEntry',
-      entityId: id,
-      oldData: { status: 'DRAFT' },
-      newData: { status: 'POSTED' },
+      // Audit inside the same transaction: a posted entry must never exist without its audit row.
+      await this.audit.record(
+        {
+          userId: actorId,
+          action: 'POST',
+          entity: 'JournalEntry',
+          entityId: id,
+          oldData: { status: 'DRAFT' },
+          newData: { status: 'POSTED' },
+        },
+        tx,
+      );
+      return updated;
     });
     return posted;
   }
