@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import { Decimal, InvalidLineError, MoneyInput, UnbalancedEntryError, dec, reverseLines, validateJournal } from '@erp/accounting-engine';
 import { PrismaService } from '../../../database/prisma.service';
-import { AuditService } from '../../audit/audit.service';
+import { AuditEvent, AuditService } from '../../audit/audit.service';
 import { requiresApproval } from '../approvals/approval-policy';
 import { ApprovalPolicyService } from '../approvals/approval-policy.service';
 import { CreateJournalDto, ReverseJournalDto, toDate } from '../dto/journal.dto';
@@ -33,28 +33,54 @@ export class JournalService {
     }
   }
 
+  /**
+   * Posts an entry and writes its audit row in one transaction, so the entry never exists
+   * without its audit record. A concurrent duplicate (same idempotency key) returns the winner.
+   */
+  private async postAudited<E extends { id: string }>(
+    input: Parameters<JournalPostingService['post']>[0],
+    auditFor: (entry: E) => AuditEvent,
+  ): Promise<{ entry: E; created: boolean }> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const result = await this.posting.post(input, tx);
+        if (result.created) await this.audit.record(auditFor(result.entry as unknown as E), tx);
+        return { entry: result.entry as unknown as E, created: result.created };
+      });
+    } catch (e) {
+      if (input.idempotencyKey && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const existing = await this.prisma.journalEntry.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+          include: { lines: true },
+        });
+        if (existing) return { entry: existing as unknown as E, created: false };
+      }
+      throw e;
+    }
+  }
+
   async create(dto: CreateJournalDto, actorId: string) {
     if (dto.post) await this.assertNotSelfPosting(dto.lines.reduce((a, l) => a.plus(dec(l.debit ?? '0')), dec('0')));
-    const { entry, created } = await this.posting.post({
-      entryDate: toDate(dto.entryDate),
-      description: dto.description,
-      source: 'MANUAL',
-      status: dto.post ? 'POSTED' : 'DRAFT',
-      currency: dto.currency,
-      exchangeRate: dto.exchangeRate,
-      idempotencyKey: dto.idempotencyKey,
-      createdById: actorId,
-      lines: dto.lines,
-    });
-    if (created) {
-      await this.audit.record({
+    const { entry } = await this.postAudited(
+      {
+        entryDate: toDate(dto.entryDate),
+        description: dto.description,
+        source: 'MANUAL',
+        status: dto.post ? 'POSTED' : 'DRAFT',
+        currency: dto.currency,
+        exchangeRate: dto.exchangeRate,
+        idempotencyKey: dto.idempotencyKey,
+        createdById: actorId,
+        lines: dto.lines,
+      },
+      (saved: { id: string; number: number; description: string }) => ({
         userId: actorId,
         action: dto.post ? 'CREATE_POST' : 'CREATE_DRAFT',
         entity: 'JournalEntry',
-        entityId: entry.id,
-        newData: { number: entry.number, description: entry.description },
-      });
-    }
+        entityId: saved.id,
+        newData: { number: saved.number, description: saved.description },
+      }),
+    );
     return entry;
   }
 
@@ -189,54 +215,57 @@ export class JournalService {
             disposalEntryId: null,
           },
         });
+        if (posted.created) {
+          await this.audit.record(
+            {
+              userId: actorId,
+              action: 'REVERSE',
+              entity: 'JournalEntry',
+              entityId: original.id,
+              newData: { reversalId: posted.entry.id, assetReopened: true },
+              reason: dto.reason,
+            },
+            tx,
+          );
+        }
         return { entry: posted.entry, created: posted.created };
       });
 
-      if (result.created) {
-        await this.audit.record({
-          userId: actorId,
-          action: 'REVERSE',
-          entity: 'JournalEntry',
-          entityId: original.id,
-          newData: { reversalId: result.entry.id, assetReopened: true },
-          reason: dto.reason,
-        });
-      }
       return result.entry;
     }
 
     if (original.status !== 'POSTED') throw new BadRequestException('Only posted entries can be reversed');
     if (original.reversal) throw new ConflictException('Entry has already been reversed');
 
-    const { entry, created } = await this.posting.post({
-      entryDate: dto.entryDate ? toDate(dto.entryDate) : original.entryDate,
-      description: `Reversal of #${original.number}: ${dto.reason}`,
-      source: 'REVERSAL',
-      sourceId: original.id,
-      idempotencyKey: `reversal:${original.id}`,
-      reversesId: original.id,
-      createdById: actorId,
-      lines: reverseLines(
-        original.lines.map((l) => ({
-          accountId: l.accountId,
-          debit: l.debit.toString(),
-          credit: l.credit.toString(),
-          description: l.description ?? undefined,
-          partyType: (l.partyType as 'CUSTOMER' | 'SUPPLIER' | null) ?? undefined,
-          partyId: l.partyId ?? undefined,
-        })),
-      ),
-    });
-    if (created) {
-      await this.audit.record({
+    const { entry } = await this.postAudited(
+      {
+        entryDate: dto.entryDate ? toDate(dto.entryDate) : original.entryDate,
+        description: `Reversal of #${original.number}: ${dto.reason}`,
+        source: 'REVERSAL',
+        sourceId: original.id,
+        idempotencyKey: `reversal:${original.id}`,
+        reversesId: original.id,
+        createdById: actorId,
+        lines: reverseLines(
+          original.lines.map((l) => ({
+            accountId: l.accountId,
+            debit: l.debit.toString(),
+            credit: l.credit.toString(),
+            description: l.description ?? undefined,
+            partyType: (l.partyType as 'CUSTOMER' | 'SUPPLIER' | null) ?? undefined,
+            partyId: l.partyId ?? undefined,
+          })),
+        ),
+      },
+      (saved: { id: string; number: number }) => ({
         userId: actorId,
         action: 'REVERSE',
         entity: 'JournalEntry',
         entityId: original.id,
-        newData: { reversalId: entry.id, reversalNumber: entry.number },
+        newData: { reversalId: saved.id, reversalNumber: saved.number },
         reason: dto.reason,
-      });
-    }
+      }),
+    );
     return entry;
   }
 
