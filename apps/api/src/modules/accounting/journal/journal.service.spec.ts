@@ -111,6 +111,6 @@ describe('JournalService.reverse fixed-asset disposal', () => {
       entity: 'JournalEntry',
       entityId: entry.id,
       newData: expect.objectContaining({ assetReopened: true }),
-    }));
+    }), tx);
   });
 });

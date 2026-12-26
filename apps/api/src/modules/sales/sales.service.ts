@@ -14,6 +14,7 @@ import { UnitConversionService } from '../catalog/unit-conversion.service';
 import { StockService } from '../inventory/stock.service';
 import { PartyLedgerService } from '../parties/party-ledger.service';
 import { CashboxClosingService } from '../treasury/cashbox-closing.service';
+import { CollectionResult, invoiceCollection } from './collection-status';
 import { FinancialAccountsService } from '../treasury/financial-accounts.service';
 import { CreateSalesInvoiceDto, CreateSalesReturnDto } from './dto/sales.dto';
 import { SalesOrdersService } from './sales-orders.service';
@@ -370,7 +371,71 @@ export class SalesService {
       }),
       this.prisma.salesInvoice.count({ where }),
     ]);
-    return { items, total, page: p.page, pageSize: p.pageSize };
+    const collections = await this.collectionStatusFor(items);
+    return {
+      items: items.map((item) => ({ ...item, collection: collections.get(item.id) ?? null })),
+      total,
+      page: p.page,
+      pageSize: p.pageSize,
+    };
+  }
+
+  /**
+   * Read-only collection status of posted sales invoices, derived from the customer ledger (FIFO).
+   * Returns null for returns, cancelled invoices and invoices without a journal entry.
+   */
+  async collectionStatusFor(
+    invoices: {
+      id: string;
+      kind: SalesDocKind;
+      status: string;
+      customerId: string | null;
+      total: { toString(): string };
+      paidAmount: { toString(): string };
+      journalEntryId: string | null;
+    }[],
+  ): Promise<Map<string, CollectionResult | null>> {
+    const out = new Map<string, CollectionResult | null>();
+    const eligible = invoices.filter((i) => i.kind === 'SALE' && i.status === 'POSTED' && i.journalEntryId);
+    for (const i of invoices) if (!eligible.includes(i)) out.set(i.id, null);
+    if (eligible.length === 0) return out;
+
+    const entryIds = [...new Set(eligible.map((i) => i.journalEntryId!))];
+    const entries = await this.prisma.journalEntry.findMany({ where: { id: { in: entryIds } }, select: { id: true, number: true } });
+    const numberOf = new Map(entries.map((e) => [e.id, String(e.number)]));
+
+    // Receivable each invoice created: the customer-tagged debit posted in its own entry.
+    const receivables = await this.prisma.journalLine.groupBy({
+      by: ['entryId'],
+      where: { entryId: { in: entryIds }, partyType: 'CUSTOMER', entry: { status: 'POSTED' } },
+      _sum: { debit: true },
+    });
+    const receivableOf = new Map(receivables.map((r) => [r.entryId, r._sum.debit?.toString() ?? '0']));
+
+    // Open charges per customer after FIFO settlement, keyed by the charge's entry number.
+    const customerIds = [...new Set(eligible.map((i) => i.customerId).filter((id): id is string => !!id))];
+    const openByCustomer = new Map<string, Map<string, Decimal>>();
+    for (const customerId of customerIds) {
+      const { charges } = await this.parties.openCharges('CUSTOMER', customerId);
+      const byRef = new Map<string, Decimal>();
+      for (const c of charges) byRef.set(c.ref, (byRef.get(c.ref) ?? new Decimal(0)).plus(dec(c.remaining)));
+      openByCustomer.set(customerId, byRef);
+    }
+
+    for (const i of eligible) {
+      const entryNumber = numberOf.get(i.journalEntryId!);
+      const open = i.customerId && entryNumber ? openByCustomer.get(i.customerId)?.get(entryNumber)?.toFixed(2) ?? '0' : '0';
+      out.set(
+        i.id,
+        invoiceCollection({
+          total: i.total.toString(),
+          paidAtPosting: i.paidAmount.toString(),
+          receivable: receivableOf.get(i.journalEntryId!) ?? '0',
+          openReceivable: open,
+        }),
+      );
+    }
+    return out;
   }
 
   async stockAvailability(warehouseId: string, user: AuthUser) {
@@ -393,7 +458,8 @@ export class SalesService {
     if (!inv) throw new NotFoundException('Invoice not found');
     await this.assertInvoiceInBranch(this.prisma, inv.warehouseId, user);
     assertOwnRep(await repScope(this.prisma, user), inv.representativeId);
-    return inv;
+    const collection = (await this.collectionStatusFor([inv])).get(inv.id) ?? null;
+    return { ...inv, collection };
   }
 
   /** Branch users receive a 404 for another branch's invoice, including direct-ID reads and cancellations. */
