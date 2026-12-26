@@ -19,6 +19,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { ManufacturingModule } from './modules/manufacturing/manufacturing.module';
 import { PartiesModule } from './modules/parties/parties.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
 import { HrModule } from './modules/hr/hr.module';
@@ -63,6 +64,7 @@ import { TrialGuard } from './modules/signup/trial.guard';
     PortalModule,
     EtaModule,
     InventoryModule,
+    ManufacturingModule,
     PartiesModule,
     SalesModule,
     PurchasesModule,

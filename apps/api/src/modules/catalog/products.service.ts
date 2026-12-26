@@ -5,7 +5,7 @@ import { isReferencedError } from '../../common/utils/delete-guard';
 import { PageParams } from '../../common/utils/pagination';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateProductDto, ProductUnitDto, UpdateProductDto } from './dto/catalog.dto';
+import { CreateProductDto, ITEM_TYPES, ProductUnitDto, UpdateProductDto } from './dto/catalog.dto';
 
 const INCLUDE = {
   baseUnit: true,
@@ -17,9 +17,10 @@ const INCLUDE = {
 export class ProductsService {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
-  async list(p: PageParams, f: { q?: string; categoryId?: string; active?: string }) {
+  async list(p: PageParams, f: { q?: string; categoryId?: string; active?: string; itemType?: string }) {
     const where: Prisma.ProductWhereInput = {
       ...(f.categoryId ? { categoryId: f.categoryId } : {}),
+      ...(ITEM_TYPES.some((t) => t === f.itemType) ? { itemType: f.itemType as (typeof ITEM_TYPES)[number] } : {}),
       ...(f.active === 'true' ? { isActive: true } : f.active === 'false' ? { isActive: false } : {}),
       ...(f.q
         ? {

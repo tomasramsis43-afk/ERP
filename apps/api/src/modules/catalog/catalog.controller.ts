@@ -54,8 +54,9 @@ export class CatalogController {
     @Query('q') q?: string,
     @Query('categoryId') categoryId?: string,
     @Query('active') active?: string,
+    @Query('itemType') itemType?: string,
   ) {
-    return this.products.list(parsePage(page, pageSize), { q: q?.trim() || undefined, categoryId, active });
+    return this.products.list(parsePage(page, pageSize), { q: q?.trim() || undefined, categoryId, active, itemType });
   }
 
   @Get('products/:id')

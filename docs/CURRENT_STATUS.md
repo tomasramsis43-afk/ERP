@@ -67,6 +67,10 @@ Still open (decisions or verification needed; none were changed):
 6. **`StockBalance` keys:** the database still has the baseline primary key on `(warehouseId, productId)`, while the Prisma model declares uniqueness on `(warehouseId, productId, binId)`. The `ON CONFLICT ("warehouseId","productId")` used by `lockBalances` relies on that primary key. With it in place, one balance row per product per warehouse is possible, so bin-level balances need a decision before they are relied on.
 7. Page-by-page behaviour of buttons and forms has not been exercised; only web-to-API route and DTO consistency was checked (204 calls, 0 mismatches).
 
+## Manufacturing (2026-12-26, branch `claude/manufacturing`, not merged or deployed)
+
+API module `manufacturing` (recipes, production orders, labour/overhead costs, report), web screens under `/manufacturing`, permission resource `manufacturing`, product `itemType`, accounts 181/631/632, migration `0049_manufacturing`, e2e spec `apps/api/test/manufacturing.e2e.spec.ts`. Finished goods continue through the existing vehicle transfer and sales screens. Design: [manufacturing design](superpowers/specs/2026-12-26-manufacturing-design.md). Verified locally on PostgreSQL 16 and by running recipe -> shortage -> issue -> costs -> receipt -> report in a browser. Not included: machines, quality control, scheduling, mobile screens.
+
 ## Customer service and CRM — added 2026-12-12
 
 API module `crm` (tickets, follow-ups, leads, customer profile, dashboard), web screens under `/crm`, role `CUSTOMER_SERVICE`, permission resource `crm`, migration `0046_crm`, e2e spec `apps/api/test/crm.e2e.spec.ts`. Web typecheck, tests, build and the web/API route audit passed locally; database-backed checks run in CI. The screens were not exercised in a browser against a live API.

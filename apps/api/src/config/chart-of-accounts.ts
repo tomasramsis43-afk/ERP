@@ -23,6 +23,7 @@ export const CHART_OF_ACCOUNTS: SeedAccount[] = [
   { code: '15', nameAr: 'الأصول الثابتة', nameEn: 'Fixed Assets', type: 'ASSET', parent: '1', postable: false },
   { code: '16', nameAr: 'ضريبة القيمة المضافة المدخلة', nameEn: 'VAT Receivable (Input)', type: 'ASSET', parent: '1', postable: true },
   { code: '17', nameAr: 'سلف الموظفين', nameEn: 'Employee Advances', type: 'ASSET', parent: '1', postable: true },
+  { code: '181', nameAr: 'إنتاج تحت التشغيل', nameEn: 'Work in Progress', type: 'ASSET', parent: '1', postable: true },
   { code: '1501', nameAr: 'السيارات', nameEn: 'Vehicles', type: 'ASSET', parent: '15', postable: true },
   { code: '1599', nameAr: 'مجمع الإهلاك', nameEn: 'Accumulated Depreciation', type: 'ASSET', parent: '15', postable: true },
   { code: '2', nameAr: 'الخصوم', nameEn: 'Liabilities', type: 'LIABILITY', postable: false },
@@ -55,5 +56,7 @@ export const CHART_OF_ACCOUNTS: SeedAccount[] = [
   { code: '60', nameAr: 'فروقات الجرد', nameEn: 'Inventory Adjustments', type: 'EXPENSE', parent: '5', postable: true },
   { code: '61', nameAr: 'التأمينات الاجتماعية (صاحب العمل)', nameEn: 'Employer Social Insurance', type: 'EXPENSE', parent: '5', postable: true },
   { code: '62', nameAr: 'مكافآت نهاية الخدمة', nameEn: 'End-of-Service Gratuity', type: 'EXPENSE', parent: '5', postable: true },
+  { code: '631', nameAr: 'أجور إنتاج محمّلة على المنتجات', nameEn: 'Production Labour Absorbed', type: 'EXPENSE', parent: '5', postable: true },
+  { code: '632', nameAr: 'مصاريف تشغيل محمّلة على المنتجات', nameEn: 'Production Overhead Absorbed', type: 'EXPENSE', parent: '5', postable: true },
   { code: '34', nameAr: 'أرصدة افتتاحية', nameEn: 'Opening Balance Equity', type: 'EQUITY', parent: '3', postable: true },
 ];
