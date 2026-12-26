@@ -25,7 +25,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import { ProductPicker, ProductLite } from '@/components/ProductPicker';
-import { useApi, usePaged } from '@/lib/hooks';
+import { useApi, usePaged, useUrlParam } from '@/lib/hooks';
 import { post, uuid } from '@/lib/api';
 import { queryString, today } from '@/lib/format';
 
@@ -60,6 +60,8 @@ const MOVE_LABEL: Record<string, [string, string, 'ok' | 'warn' | 'info' | 'dang
   TRANSFER_IN: ['تحويل وارد', 'Transfer in', 'info'],
   ADJUSTMENT_IN: ['تسوية إضافة', 'Adjustment in', 'ok'],
   ADJUSTMENT_OUT: ['تسوية خصم', 'Adjustment out', 'danger'],
+  PRODUCTION_IN: ['وارد إنتاج', 'Production in', 'ok'],
+  PRODUCTION_OUT: ['صرف للإنتاج', 'Production out', 'warn'],
 };
 
 export default function InventoryPage() {
@@ -73,6 +75,8 @@ export default function InventoryPage() {
   const [to, setTo] = useState('');
   const [op, setOp] = useState<'transfer' | 'opening' | 'adjustment' | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const opFromUrl = useUrlParam('op');
+  useEffect(() => { if (opFromUrl === 'transfer') setOp('transfer'); }, [opFromUrl]);
 
   const warehouses = useApi<Warehouse[]>('warehouses');
 

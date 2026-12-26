@@ -16,8 +16,8 @@
 - A retry with the same key -> no duplicate cost.
 
 ## Tasks
-- [ ] 1. Schema, migration, accounts, permissions, seed roles
-- [ ] 2. API: recipes, orders, issue, costs, complete, cancel, report — `test/manufacturing.e2e.spec.ts`
-- [ ] 3. Products: `itemType` in DTOs, list filter, form
-- [ ] 4. Web: recipes, orders, report, navigation, movement labels
-- [ ] 5. Full checks, browser run, status docs
+- [x] 1. Schema, migration, accounts, permissions, seed roles
+- [x] 2. API: recipes, orders, issue, costs, complete, cancel, report — `test/manufacturing.e2e.spec.ts`
+- [x] 3. Products: `itemType` in DTOs, list filter, form
+- [x] 4. Web: recipes, orders, report, navigation, movement labels
+- [x] 5. Full checks, browser run, status docs

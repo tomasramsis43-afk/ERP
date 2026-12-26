@@ -76,6 +76,15 @@ const NAV: NavGroup[] = [
     ],
   },
   {
+    ar: 'التصنيع',
+    en: 'Manufacturing',
+    items: [
+      { href: '/manufacturing', ar: 'أوامر الإنتاج', en: 'Production orders', icon: 'settings', perm: 'manufacturing:view', exact: true },
+      { href: '/manufacturing/boms', ar: 'تركيبات المنتجات', en: 'Product recipes', icon: 'layers', perm: 'manufacturing:view' },
+      { href: '/manufacturing/report', ar: 'تقرير الإنتاج', en: 'Production report', icon: 'chart', perm: 'manufacturing:view' },
+    ],
+  },
+  {
     ar: 'التوزيع والمناديب',
     en: 'Distribution',
     items: [
@@ -180,6 +189,9 @@ const TITLES: { prefix: string; ar: string; en: string }[] = [
   { prefix: '/inventory/batches', ar: 'الباتشات والصلاحية', en: 'Batches & expiry' },
   { prefix: '/inventory/counts', ar: 'الجرد المخزني', en: 'Stock counts' },
   { prefix: '/inventory', ar: 'المخزون', en: 'Inventory' },
+  { prefix: '/manufacturing/boms', ar: 'تركيبات المنتجات', en: 'Product recipes' },
+  { prefix: '/manufacturing/report', ar: 'تقرير الإنتاج', en: 'Production report' },
+  { prefix: '/manufacturing', ar: 'أوامر الإنتاج', en: 'Production orders' },
   { prefix: '/representatives/monitor', ar: 'متابعة المناديب', en: 'Rep monitoring' },
   { prefix: '/representatives', ar: 'المناديب', en: 'Representatives' },
   { prefix: '/commission-rules', ar: 'قواعد العمولات', en: 'Commission rules' },

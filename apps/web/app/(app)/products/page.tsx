@@ -26,6 +26,7 @@ import {
 import { useApi, useDebounced, usePaged, useUrlParam } from '@/lib/hooks';
 import { del, post, patch, put } from '@/lib/api';
 import { queryString } from '@/lib/format';
+import { ITEM_TYPES, ItemType, itemTypeLabel } from '@/lib/manufacturing';
 import { invalidateProductPickerCache } from '@/components/ProductPicker';
 
 interface Unit { id: string; code: string; nameAr: string; nameEn: string }
@@ -34,6 +35,7 @@ interface ProductUnit { id?: string; unitId: string; factor: string; barcode?: s
 interface Product {
   id: string;
   code: string;
+  itemType: ItemType;
   barcode: string | null;
   nameAr: string;
   nameEn: string;
@@ -54,6 +56,7 @@ interface Product {
 
 const EMPTY: Record<string, string | boolean> = {
   code: '',
+  itemType: 'TRADE',
   barcode: '',
   nameAr: '',
   nameEn: '',
@@ -76,6 +79,7 @@ export default function ProductsPage() {
   const q = useDebounced(draft, 350).trim();
   const [categoryId, setCategoryId] = useState('');
   const [active, setActive] = useState('');
+  const [itemType, setItemType] = useState('');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [detail, setDetail] = useState<Product | null>(null);
@@ -86,15 +90,15 @@ export default function ProductsPage() {
   }, [urlProduct.data]);
   const categories = useApi<Category[]>('product-categories');
   const path = useMemo(
-    () => `products${queryString({ page, pageSize, q, categoryId, active })}`,
-    [page, pageSize, q, categoryId, active],
+    () => `products${queryString({ page, pageSize, q, categoryId, active, itemType })}`,
+    [page, pageSize, q, categoryId, active, itemType],
   );
   const { data, error, loading, reload } = usePaged<Product>(path);
   const confirm = useConfirm();
   const toast = useToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => setPage(1), [q, categoryId, active]);
+  useEffect(() => setPage(1), [q, categoryId, active, itemType]);
 
   async function remove(p: Product) {
     const ok = await confirm({
@@ -138,6 +142,10 @@ export default function ProductsPage() {
             {(categories.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>{lang === 'ar' ? c.nameAr : c.nameEn}</option>
             ))}
+          </Select>
+          <Select value={itemType} aria-label={tr('نوع الصنف', 'Item type')} onChange={(e) => setItemType(e.target.value)} style={{ width: 'auto', minWidth: 140 }}>
+            <option value="">{tr('كل الأنواع', 'All types')}</option>
+            {ITEM_TYPES.map((t) => <option key={t} value={t}>{itemTypeLabel(t, tr)}</option>)}
           </Select>
           <Select value={active} onChange={(e) => setActive(e.target.value)} style={{ width: 'auto', minWidth: 130 }}>
             <option value="">{tr('كل الحالات', 'All statuses')}</option>
@@ -226,6 +234,7 @@ function ProductForm({ open, product, onClose, onSaved }: { open: boolean; produ
     if (product) {
       setValues({
         code: product.code,
+        itemType: product.itemType,
         barcode: product.barcode ?? '',
         nameAr: product.nameAr,
         nameEn: product.nameEn,
@@ -309,6 +318,11 @@ function ProductForm({ open, product, onClose, onSaved }: { open: boolean; produ
             <Select value={String(values.baseUnitId)} required disabled={Boolean(product)} onChange={(e) => set('baseUnitId', e.target.value)}>
               <option value="">—</option>
               {(units.data ?? []).map((u) => <option key={u.id} value={u.id}>{lang === 'ar' ? u.nameAr : u.nameEn}</option>)}
+            </Select>
+          </Field>
+          <Field label={tr('نوع الصنف', 'Item type')} className="col-4">
+            <Select value={String(values.itemType)} onChange={(e) => set('itemType', e.target.value)}>
+              {ITEM_TYPES.map((t) => <option key={t} value={t}>{itemTypeLabel(t, tr)}</option>)}
             </Select>
           </Field>
           <Field label={tr('حد إعادة الطلب', 'Reorder level')} className="col-4">
@@ -419,6 +433,7 @@ function ProductDetail({ product, onChanged }: { product: Product; onChanged: ()
           <DetailGrid
             items={[
               { label: tr('الكود', 'Code'), value: <span className="mono">{product.code}</span> },
+              { label: tr('نوع الصنف', 'Item type'), value: itemTypeLabel(product.itemType, tr) },
               { label: tr('الباركود', 'Barcode'), value: product.barcode || '—' },
               { label: tr('الاسم', 'Name'), value: lang === 'ar' ? product.nameAr : product.nameEn },
               { label: tr('التصنيف', 'Category'), value: product.category ? (lang === 'ar' ? product.category.nameAr : product.category.nameEn) : '—' },
