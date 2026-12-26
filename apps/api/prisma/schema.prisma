@@ -92,6 +92,7 @@ model Branch {
 
   @@index([isActive])
   @@unique([organizationId, code])
+  productionOrders ProductionOrder[]
 }
 
 model Role {
@@ -409,9 +410,19 @@ model ProductCategory {
   @@index([organizationId])
 }
 
+enum ProductItemType {
+  /// Bought and resold as is.
+  TRADE
+  RAW_MATERIAL
+  SEMI_FINISHED
+  FINISHED
+}
+
 model Product {
   id             String   @id @default(uuid())
   code           String
+  /// Role of the item in the factory. A label and a filter: it never blocks a sale or a purchase.
+  itemType       ProductItemType @default(TRADE)
   barcode        String?
   nameAr         String
   nameEn         String
@@ -445,6 +456,10 @@ model Product {
   purchaseLines PurchaseInvoiceLine[]
   receiptLines  GoodsReceiptLine[] @relation("GoodsReceiptProduct")
   issueLines    GoodsIssueLine[] @relation("GoodsIssueProduct")
+  boms          Bom[]
+  bomLines      BomLine[]
+  productionOrders ProductionOrder[]
+  productionLines  ProductionOrderLine[]
 
   @@index([categoryId])
   @@index([nameAr])
@@ -600,6 +615,8 @@ model Warehouse {
   purchaseOrders PurchaseOrder[]
   salesOrders SalesOrder[]
   zones         StorageZone[]
+  productionMaterials ProductionOrder[] @relation("ProductionMaterialWarehouse")
+  productionOutputs   ProductionOrder[] @relation("ProductionOutputWarehouse")
   organizationId String? @default(dbgenerated("default_org_id()"))
   @@index([organizationId])
   @@index([managerId])
@@ -724,6 +741,10 @@ enum MovementType {
   TRANSFER_IN
   ADJUSTMENT_IN
   ADJUSTMENT_OUT
+  /// Finished goods received from a production order (or its materials returned by a cancellation).
+  PRODUCTION_IN
+  /// Materials issued to a production order.
+  PRODUCTION_OUT
 }
 
 /// Append-only ledger of every quantity change (trigger in immutability.sql).
@@ -2443,5 +2464,151 @@ model CrmActivity {
   @@index([leadId])
   @@index([ticketId])
   @@index([branchId])
+  @@index([organizationId])
+}
+
+// ============================================================================
+// Manufacturing
+// ============================================================================
+
+enum ProductionOrderStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductionCostKind {
+  LABOUR
+  OVERHEAD
+}
+
+/// Recipe (bill of materials): what is consumed to make `outputQty` base units of the product.
+model Bom {
+  id              String   @id @default(uuid())
+  number          Int      @unique @default(autoincrement())
+  name            String
+  productId       String
+  outputQty       Decimal  @default(1) @db.Decimal(18, 4)
+  /// Expected loss added to every material, in percent.
+  wastePercent    Decimal  @default(0) @db.Decimal(5, 2)
+  /// Standard conversion cost per base unit of the product.
+  labourPerUnit   Decimal  @default(0) @db.Decimal(18, 4)
+  overheadPerUnit Decimal  @default(0) @db.Decimal(18, 4)
+  isActive        Boolean  @default(true)
+  note            String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  product        Product           @relation(fields: [productId], references: [id])
+  lines          BomLine[]
+  orders         ProductionOrder[]
+  organizationId String?           @default(dbgenerated("default_org_id()"))
+
+  @@index([productId])
+  @@index([organizationId])
+}
+
+model BomLine {
+  id         String  @id @default(uuid())
+  bomId      String
+  productId  String
+  quantity   Decimal @db.Decimal(18, 4)
+  /// Countable pieces (bottles, cartons): the required quantity is rounded up.
+  wholeUnits Boolean @default(false)
+
+  bom            Bom     @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id])
+  organizationId String? @default(dbgenerated("default_org_id()"))
+
+  @@unique([bomId, productId])
+  @@index([productId])
+  @@index([organizationId])
+}
+
+model ProductionOrder {
+  id                  String                @id @default(uuid())
+  number              Int                   @unique @default(autoincrement())
+  status              ProductionOrderStatus @default(DRAFT)
+  bomId               String
+  productId           String
+  plannedQty          Decimal               @db.Decimal(18, 4)
+  goodQty             Decimal?              @db.Decimal(18, 4)
+  materialWarehouseId String
+  outputWarehouseId   String
+  orderDate           DateTime              @db.Date
+  issuedDate          DateTime?             @db.Date
+  completedDate       DateTime?             @db.Date
+  batchNo             String?
+  expiryDate          DateTime?             @db.Date
+  /// Expected total cost when the order was created.
+  estimatedCost       Decimal               @default(0) @db.Decimal(18, 2)
+  materialCost        Decimal               @default(0) @db.Decimal(18, 2)
+  labourCost          Decimal               @default(0) @db.Decimal(18, 2)
+  overheadCost        Decimal               @default(0) @db.Decimal(18, 2)
+  /// Actual cost per good base unit, set on completion.
+  unitCost            Decimal?              @db.Decimal(18, 4)
+  note                String?
+  cancelReason        String?
+  cancelledAt         DateTime?
+  idempotencyKey      String?               @unique
+  createdById         String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  bom               Bom                   @relation(fields: [bomId], references: [id])
+  product           Product               @relation(fields: [productId], references: [id])
+  materialWarehouse Warehouse             @relation("ProductionMaterialWarehouse", fields: [materialWarehouseId], references: [id])
+  outputWarehouse   Warehouse             @relation("ProductionOutputWarehouse", fields: [outputWarehouseId], references: [id])
+  lines             ProductionOrderLine[]
+  costs             ProductionCost[]
+  organizationId    String?               @default(dbgenerated("default_org_id()"))
+  branchId          String?
+  branch            Branch?               @relation(fields: [branchId], references: [id])
+
+  @@index([status, orderDate])
+  @@index([productId])
+  @@index([bomId])
+  @@index([materialWarehouseId])
+  @@index([outputWarehouseId])
+  @@index([organizationId])
+  @@index([branchId])
+}
+
+/// Copied from the recipe when the order is created; later recipe edits never change an order.
+model ProductionOrderLine {
+  id          String   @id @default(uuid())
+  orderId     String
+  productId   String
+  requiredQty Decimal  @db.Decimal(18, 4)
+  issuedQty   Decimal? @db.Decimal(18, 4)
+  unitCost    Decimal? @db.Decimal(18, 4)
+
+  order          ProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id])
+  organizationId String?         @default(dbgenerated("default_org_id()"))
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@index([organizationId])
+}
+
+/// Labour or overhead charged to an order while it is in progress.
+model ProductionCost {
+  id             String             @id @default(uuid())
+  orderId        String
+  kind           ProductionCostKind
+  amount         Decimal            @db.Decimal(18, 2)
+  costDate       DateTime           @db.Date
+  note           String?
+  idempotencyKey String?            @unique
+  createdById    String?
+  createdAt      DateTime           @default(now())
+
+  order          ProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  organizationId String?         @default(dbgenerated("default_org_id()"))
+
+  @@index([orderId])
   @@index([organizationId])
 }

@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -14,6 +15,8 @@ import {
 
 export const PRICE = /^\d{1,14}(\.\d{1,4})?$/;
 export const FACTOR = /^(?!0+(\.0+)?$)\d{1,14}(\.\d{1,4})?$/; // strictly positive
+
+export const ITEM_TYPES = ['TRADE', 'RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED'] as const;
 
 export class CreateUnitDto {
   @Matches(/^[A-Za-z0-9_-]{1,20}$/)
@@ -52,6 +55,9 @@ export class ProductUnitDto {
 export class CreateProductDto {
   @Matches(/^[A-Za-z0-9._-]{1,40}$/)
   code!: string;
+
+  @IsOptional() @IsIn(ITEM_TYPES)
+  itemType?: (typeof ITEM_TYPES)[number];
 
   @IsOptional() @IsString() @MaxLength(64)
   barcode?: string;
@@ -97,6 +103,9 @@ export class CreateProductDto {
 }
 
 export class UpdateProductDto {
+  @IsOptional() @IsIn(ITEM_TYPES)
+  itemType?: (typeof ITEM_TYPES)[number];
+
   @IsOptional() @IsString() @MaxLength(64)
   barcode?: string;
 

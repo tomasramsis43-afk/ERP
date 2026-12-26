@@ -29,6 +29,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...crud('suppliers', ['view']),
     ...crud('sales', ['view']),
     ...crud('purchases', ['view']),
+    ...crud('manufacturing', ['view']),
     ...crud('reports', ['view']),
     ...crud('branches', ['view']),
     ...crud('cheques'),
@@ -44,6 +45,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
   // so cross-branch hiding does not require broadening this role (see idor-sweep e2e).
   WAREHOUSE_KEEPER: [
     ...crud('inventory', ['view', 'create', 'update', 'approve']),
+    ...crud('manufacturing', ['view', 'create', 'update']),
     ...crud('products', ['view', 'create', 'update']),
     ...crud('purchases', ['view']),
     ...crud('reports', ['view']),

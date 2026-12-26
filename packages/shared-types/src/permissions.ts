@@ -11,6 +11,7 @@ export const RESOURCES = [
   'suppliers',
   'products',
   'inventory',
+  'manufacturing',
   'sales',
   'purchases',
   'treasury',
